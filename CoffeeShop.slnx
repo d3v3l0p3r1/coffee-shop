@@ -1,0 +1,26 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/CoffeeShop.Contracts/CoffeeShop.Contracts.csproj" />
+    <Project Path="src/BuildingBlocks/CoffeeShop.Messaging/CoffeeShop.Messaging.csproj" />
+  </Folder>
+  <Folder Name="/src/Gateway/">
+    <Project Path="src/Gateway/CoffeeShop.Gateway/CoffeeShop.Gateway.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/" />
+  <Folder Name="/src/Services/Catalog/">
+    <Project Path="src/Services/Catalog/CoffeeShop.Catalog.Api/CoffeeShop.Catalog.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Inventory/">
+    <Project Path="src/Services/Inventory/CoffeeShop.Inventory.Api/CoffeeShop.Inventory.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Loyalty/">
+    <Project Path="src/Services/Loyalty/CoffeeShop.Loyalty.Api/CoffeeShop.Loyalty.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Ordering/">
+    <Project Path="src/Services/Ordering/CoffeeShop.Ordering.Api/CoffeeShop.Ordering.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Payments/">
+    <Project Path="src/Services/Payments/CoffeeShop.Payments.Api/CoffeeShop.Payments.Api.csproj" />
+  </Folder>
+</Solution>
