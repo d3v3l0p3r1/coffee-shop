@@ -1,0 +1,79 @@
+using System.Net;
+using CoffeeShop.Modularity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace CoffeeShop.Host.Tests;
+
+public sealed class ModuleSwitchTests
+{
+    [Fact]
+    public void Disabled_module_has_no_endpoints_and_no_consumers()
+    {
+        using var all = Start();
+        using var withoutOrdering = Start(("Modules:Ordering:Enabled", "false"));
+
+        Assert.Contains(Routes(all), r => r.StartsWith("/api/ordering", StringComparison.Ordinal));
+        Assert.DoesNotContain(Routes(withoutOrdering), r => r.StartsWith("/api/ordering", StringComparison.Ordinal));
+
+        Assert.Contains(ConsumerNames(all), n => n.Contains("PaymentCompletedHandler", StringComparison.Ordinal));
+        Assert.DoesNotContain(ConsumerNames(withoutOrdering), n => n.Contains("PaymentCompletedHandler", StringComparison.Ordinal));
+        Assert.DoesNotContain(withoutOrdering.Services.GetRequiredService<ModuleCatalog>().Enabled, m => m.Name == "ordering");
+    }
+
+    [Fact]
+    public void Loyalty_and_notifications_are_off_by_default()
+    {
+        using var host = Start();
+
+        var enabled = host.Services.GetRequiredService<ModuleCatalog>().Enabled.Select(m => m.Name);
+
+        Assert.Equal(["catalog", "ordering", "payments", "barista", "inventory"], enabled);
+    }
+
+    [Fact]
+    public void Disabling_a_module_whose_query_interface_is_needed_fails_at_startup()
+    {
+        var ex = Assert.ThrowsAny<Exception>(() =>
+        {
+            using var host = Start(("Modules:Catalog:Enabled", "false"));
+            _ = host.Services;
+        });
+
+        Assert.Contains("ICatalogQueries", ex.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Health_is_503_when_postgres_is_unreachable()
+    {
+        using var host = Start(("ConnectionStrings:coffeeshop", "Host=127.0.0.1;Port=1;Database=coffeeshop;Username=x;Password=x;Timeout=1"));
+        using var client = host.CreateClient();
+
+        using var alive = await client.GetAsync(new Uri("/alive", UriKind.Relative), TestContext.Current.CancellationToken);
+        using var health = await client.GetAsync(new Uri("/health", UriKind.Relative), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, alive.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, health.StatusCode);
+    }
+
+    private static WebApplicationFactory<Program> Start(params (string Key, string Value)[] settings)
+    {
+        var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
+        {
+            foreach (var (key, value) in settings)
+            {
+                web.UseSetting(key, value);
+            }
+        });
+        _ = factory.Server; // build and start the host
+        return factory;
+    }
+
+    private static List<string> Routes(WebApplicationFactory<Program> host) =>
+        [.. host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().Select(e => "/" + e.RoutePattern.RawText!.TrimStart('/'))];
+
+    private static List<string> ConsumerNames(WebApplicationFactory<Program> host) =>
+        [.. host.Services.GetServices<IHostedService>().Select(s => s.GetType().ToString())];
+}

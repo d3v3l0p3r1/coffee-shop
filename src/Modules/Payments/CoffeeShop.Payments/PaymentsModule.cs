@@ -14,42 +14,32 @@ using Microsoft.Extensions.Hosting;
 namespace CoffeeShop.Payments;
 
 /// <summary>Payments module: charges and refunds. Owns the <c>payments</c> schema.</summary>
-public static class PaymentsModule
+public sealed class PaymentsModule : IModule
 {
     /// <summary>Module name: route prefix, schema and consumer group.</summary>
     public const string Name = "payments";
 
-    /// <summary>Registers the module's services when <c>Modules:Payments:Enabled</c> is true (default).</summary>
-    public static IHostApplicationBuilder AddPaymentsModule(this IHostApplicationBuilder builder)
+    string IModule.Name => Name;
+
+    /// <inheritdoc />
+    public void Register(IHostApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        if (!builder.Configuration.IsModuleEnabled("Payments"))
-        {
-            return builder;
-        }
-
         builder.Services.Configure<JsonOptions>(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         builder.Services.AddDbContext<PaymentsDbContext>(o => o.UseNpgsql(
             builder.Configuration.GetConnectionString("coffeeshop"),
             npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history", Name)));
         builder.Services.AddSingleton<IPaymentGateway, FakePaymentGateway>();
         builder.Services.AddEventHandler<OrderPlaced, OrderPlacedHandler>(Name);
-        return builder;
     }
 
-    /// <summary>Maps the module's endpoints under <c>/api/payments</c>.</summary>
-    public static WebApplication MapPaymentsModule(this WebApplication app)
+    /// <inheritdoc />
+    public void Map(WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        if (!app.Configuration.IsModuleEnabled("Payments"))
-        {
-            return app;
-        }
-
         var payments = app.MapGroup($"/api/{Name}").WithTags(Name);
         payments.MapGet("/by-order/{orderId:guid}", GetByOrder);
         payments.MapPost("/{id:guid}/refund", Refund);
-        return app;
     }
 
     private static async Task<IResult> GetByOrder(Guid orderId, PaymentsDbContext db, CancellationToken ct) =>

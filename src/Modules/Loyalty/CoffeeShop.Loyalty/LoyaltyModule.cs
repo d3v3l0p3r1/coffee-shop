@@ -15,41 +15,34 @@ namespace CoffeeShop.Loyalty;
 /// Loyalty module: customer points. Phase 2 (T36), so it is switched off by default
 /// (<c>Modules:Loyalty:Enabled=false</c>). Owns the <c>loyalty</c> schema.
 /// </summary>
-public static class LoyaltyModule
+public sealed class LoyaltyModule : IModule
 {
     /// <summary>Module name: route prefix, schema and consumer group.</summary>
     public const string Name = "loyalty";
 
-    /// <summary>Registers the module's services when <c>Modules:Loyalty:Enabled</c> is true (default false).</summary>
-    public static IHostApplicationBuilder AddLoyaltyModule(this IHostApplicationBuilder builder)
+    string IModule.Name => Name;
+
+    /// <inheritdoc />
+    public bool EnabledByDefault => false;
+
+    /// <inheritdoc />
+    public void Register(IHostApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        if (!builder.Configuration.IsModuleEnabled("Loyalty", defaultValue: false))
-        {
-            return builder;
-        }
-
         builder.Services.Configure<LoyaltyOptions>(builder.Configuration.GetSection("Modules:Loyalty"));
         builder.Services.AddDbContext<LoyaltyDbContext>(o => o.UseNpgsql(
             builder.Configuration.GetConnectionString("coffeeshop"),
             npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history", Name)));
         builder.Services.AddEventHandler<OrderCompleted, OrderCompletedHandler>(Name);
-        return builder;
     }
 
-    /// <summary>Maps the module's endpoints under <c>/api/loyalty</c>.</summary>
-    public static WebApplication MapLoyaltyModule(this WebApplication app)
+    /// <inheritdoc />
+    public void Map(WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        if (!app.Configuration.IsModuleEnabled("Loyalty", defaultValue: false))
-        {
-            return app;
-        }
-
         var loyalty = app.MapGroup($"/api/{Name}").WithTags(Name);
         loyalty.MapGet("/{customerId}", GetAccount);
         loyalty.MapPost("/{customerId}/redeem", Redeem);
-        return app;
     }
 
     private static async Task<IResult> GetAccount(string customerId, LoyaltyDbContext db, CancellationToken ct) =>

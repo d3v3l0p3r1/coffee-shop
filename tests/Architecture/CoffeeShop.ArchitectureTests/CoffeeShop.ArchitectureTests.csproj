@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Host\CoffeeShop.Host\CoffeeShop.Host.csproj" />
+    <ProjectReference Include="..\CoffeeShop.Bad\CoffeeShop.Bad.csproj" />
+  </ItemGroup>
+</Project>
