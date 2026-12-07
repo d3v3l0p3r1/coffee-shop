@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Test fixture: a module that breaks every architecture rule on purpose. Never referenced by the host. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\CoffeeShop.Messaging\CoffeeShop.Messaging.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\CoffeeShop.Modularity\CoffeeShop.Modularity.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Catalog\CoffeeShop.Catalog\CoffeeShop.Catalog.csproj" />
+    <ProjectReference Include="..\CoffeeShop.Bad.Contracts\CoffeeShop.Bad.Contracts.csproj" />
+  </ItemGroup>
+</Project>
