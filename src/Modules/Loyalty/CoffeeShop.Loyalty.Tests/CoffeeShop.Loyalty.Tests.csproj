@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\CoffeeShop.Loyalty\CoffeeShop.Loyalty.csproj" />
+  </ItemGroup>
+</Project>

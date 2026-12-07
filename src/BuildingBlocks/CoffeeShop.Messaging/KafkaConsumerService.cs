@@ -9,16 +9,17 @@ using Microsoft.Extensions.Options;
 namespace CoffeeShop.Messaging;
 
 /// <summary>
-/// Consumes one topic and dispatches each message to <see cref="IEventHandler{TEvent}"/>.
-/// Offsets are committed only after the handler succeeds, so delivery is at-least-once:
-/// handlers must be idempotent.
+/// Consumes one topic in the consumer group <paramref name="groupId"/> (the module name) and dispatches
+/// each message to <typeparamref name="THandler"/>. Offsets are committed only after the handler succeeds,
+/// so delivery is at-least-once: handlers must be idempotent. Replaced by the module consumer host in T08.
 /// </summary>
-internal sealed class KafkaConsumerService<TEvent>(
+internal sealed class KafkaConsumerService<TEvent, THandler>(
+    string groupId,
     IServiceScopeFactory scopeFactory,
     IOptions<KafkaOptions> options,
-    IHostEnvironment environment,
-    ILogger<KafkaConsumerService<TEvent>> logger) : BackgroundService
+    ILogger<KafkaConsumerService<TEvent, THandler>> logger) : BackgroundService
     where TEvent : IntegrationEvent
+    where THandler : class, IEventHandler<TEvent>
 {
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
         Task.Run(() => ConsumeLoop(stoppingToken), stoppingToken);
@@ -28,7 +29,7 @@ internal sealed class KafkaConsumerService<TEvent>(
         var topic = EventSerializer.TopicFor(typeof(TEvent));
         var config = new ConsumerConfig
         {
-            GroupId = options.Value.GroupId ?? environment.ApplicationName,
+            GroupId = groupId,
             AutoOffsetReset = AutoOffsetReset.Earliest,
             EnableAutoCommit = false,
             AllowAutoCreateTopics = true,
@@ -48,7 +49,7 @@ internal sealed class KafkaConsumerService<TEvent>(
                     ?? throw new InvalidOperationException($"Empty message on {topic}");
 
                 await using var scope = scopeFactory.CreateAsyncScope();
-                var handler = scope.ServiceProvider.GetRequiredService<IEventHandler<TEvent>>();
+                var handler = scope.ServiceProvider.GetRequiredService<THandler>();
                 await handler.HandleAsync(@event, stoppingToken);
 
                 consumer.Commit(result);
