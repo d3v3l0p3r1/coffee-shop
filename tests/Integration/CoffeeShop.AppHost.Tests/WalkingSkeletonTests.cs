@@ -1,0 +1,150 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Aspire.Hosting.Testing;
+using CoffeeShop.Messaging;
+using Confluent.Kafka;
+using Npgsql;
+
+namespace CoffeeShop.AppHost.Tests;
+
+/// <summary>
+/// T13 locally (the first end-to-end test): an HTTP request creates an order in Ordering, OrderCreated goes through
+/// Ordering's outbox to Kafka, Payments consumes it through its own group and inbox and charges, PaymentSucceeded
+/// comes back the same way and Ordering marks the order paid. A redelivered OrderCreated has no second effect.
+/// </summary>
+[Trait("Category", "Integration")]
+public sealed class WalkingSkeletonTests(AspireFixture aspire)
+{
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task An_order_is_paid_through_kafka_and_a_redelivered_event_has_one_effect()
+    {
+        using var client = aspire.App.CreateHttpClient("host");
+        var storeId = Guid.CreateVersion7();
+
+        using var created = await client.PostAsJsonAsync("/api/catalog/menu", new
+        {
+            name = "Latte",
+            category = "coffee",
+            sizes = new[] { new { size = "M", price = 4.50m } },
+        }, Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var menuItemId = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+
+        var started = Stopwatch.StartNew();
+        using var placed = await client.PostAsJsonAsync("/api/ordering/orders", new
+        {
+            customerId = (Guid?)null,
+            storeId,
+            lines = new[] { new { menuItemId, size = "M", quantity = 2 } },
+        }, Ct);
+        Assert.Equal(HttpStatusCode.Created, placed.StatusCode);
+        var orderId = (await placed.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+
+        var payment = await UntilAsync(async () =>
+        {
+            using var response = await client.GetAsync(new Uri($"/api/payments/by-order/{orderId}", UriKind.Relative), Ct);
+            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<JsonElement>(Ct) : (JsonElement?)null;
+        });
+        var paymentLatency = started.Elapsed;
+        Assert.Equal("Succeeded", payment.GetProperty("status").GetString());
+        Assert.Equal(9.00m, payment.GetProperty("amount").GetDecimal());
+
+        await UntilAsync(async () =>
+        {
+            var order = await client.GetFromJsonAsync<JsonElement>($"/api/ordering/orders/{orderId}", Ct);
+            return order.GetProperty("status").GetString() == "Paid" ? order : (JsonElement?)null;
+        });
+        TestContext.Current.SendDiagnosticMessage($"order → payment row in {paymentLatency.TotalMilliseconds:F0} ms");
+
+        // Redeliver the original OrderCreated (same ce_id), as a replay or a broker redelivery would.
+        var bootstrap = await aspire.App.GetConnectionStringAsync("kafka", Ct);
+        var original = ReadOrderCreated(bootstrap!, orderId.ToString());
+        var messageId = Guid.Parse(Encoding.UTF8.GetString(original.Headers.GetLastBytes(EventHeaders.Id)));
+        using (var producer = new ProducerBuilder<string, string>(new ProducerConfig { BootstrapServers = bootstrap }).Build())
+        {
+            await producer.ProduceAsync(original.Topic, new Message<string, string> { Key = original.Key, Value = original.Value, Headers = original.Headers }, Ct);
+        }
+
+        await using var db = new NpgsqlConnection(await aspire.App.GetConnectionStringAsync("coffeeshop", Ct));
+        await db.OpenAsync(Ct);
+        await Task.Delay(TimeSpan.FromSeconds(3), Ct); // let the duplicate be consumed
+        Assert.Equal(1L, await ScalarAsync(db, "SELECT count(*) FROM payments.payments WHERE order_id = $1", orderId));
+        Assert.Equal(1L, await ScalarAsync(db, "SELECT count(*) FROM payments.processed_messages WHERE message_id = $1", messageId));
+        Assert.Equal(0L, await ScalarAsync(db, "SELECT count(*) FROM ordering.outbox_messages WHERE sent_at IS NULL AND message_key = $1", orderId.ToString()));
+    }
+
+    private sealed record Original(string Topic, string Key, string Value, Headers Headers);
+
+    private static Original ReadOrderCreated(string bootstrap, string key)
+    {
+        const string topic = "ordering.order-events.v1";
+        using var consumer = new ConsumerBuilder<string, string>(new ConsumerConfig
+        {
+            BootstrapServers = bootstrap,
+            GroupId = $"e2e-{Guid.NewGuid():N}",
+            EnableAutoCommit = false,
+            EnablePartitionEof = true,
+        }).Build();
+        using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = bootstrap }).Build();
+        var partitions = admin.GetMetadata(topic, TimeSpan.FromSeconds(10)).Topics.Single().Partitions
+            .Select(p => new TopicPartitionOffset(topic, p.PartitionId, Offset.Beginning)).ToList();
+        consumer.Assign(partitions);
+        var eof = new HashSet<int>();
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (eof.Count < partitions.Count && DateTime.UtcNow < deadline)
+        {
+            var result = consumer.Consume(TimeSpan.FromMilliseconds(500));
+            if (result is null)
+            {
+                continue;
+            }
+
+            if (result.IsPartitionEOF)
+            {
+                eof.Add(result.Partition.Value);
+                continue;
+            }
+
+            if (result.Message.Key == key
+                && result.Message.Headers.TryGetLastBytes(EventHeaders.Type, out var type)
+                && Encoding.UTF8.GetString(type) == "coffeeshop.ordering.OrderCreated.v1")
+            {
+                return new Original(topic, result.Message.Key, result.Message.Value, result.Message.Headers);
+            }
+        }
+
+        throw new InvalidOperationException($"OrderCreated for {key} not found on {topic}.");
+    }
+
+    private static async Task<long> ScalarAsync(NpgsqlConnection db, string sql, object value)
+    {
+        await using var command = new NpgsqlCommand(sql, db) { Parameters = { new() { Value = value } } };
+        return Convert.ToInt64(await command.ExecuteScalarAsync(Ct), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<JsonElement> UntilAsync(Func<Task<JsonElement?>> probe)
+    {
+        var deadline = DateTime.UtcNow + Wait;
+        while (true)
+        {
+            if (await probe() is { } value)
+            {
+                return value;
+            }
+
+            if (DateTime.UtcNow > deadline)
+            {
+                Assert.Fail("Condition not met in time.");
+            }
+
+            await Task.Delay(200, Ct);
+        }
+    }
+}
