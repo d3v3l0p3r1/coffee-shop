@@ -1,3 +1,4 @@
+using CoffeeShop.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace CoffeeShop.Payments;
@@ -16,13 +17,14 @@ internal sealed class Payment
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
-internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : DbContext(options)
+internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : CoffeeShopDbContext(options)
 {
+    public override string Schema => PaymentsModule.Name;
+
     public DbSet<Payment> Payments => Set<Payment>();
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
-        modelBuilder.HasDefaultSchema(PaymentsModule.Name);
         modelBuilder.Entity<Payment>(payment =>
         {
             payment.HasIndex(x => x.OrderId).IsUnique(); // one charge per order, makes redelivery safe

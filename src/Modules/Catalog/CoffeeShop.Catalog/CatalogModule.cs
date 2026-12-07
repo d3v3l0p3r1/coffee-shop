@@ -2,11 +2,11 @@ using CoffeeShop.Catalog.Contracts;
 using CoffeeShop.Contracts;
 using CoffeeShop.Messaging;
 using CoffeeShop.Modularity;
+using CoffeeShop.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -27,9 +27,7 @@ public sealed class CatalogModule : IModule
     public void Register(IHostApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.Services.AddDbContext<CatalogDbContext>(o => o.UseNpgsql(
-            builder.Configuration.GetConnectionString("coffeeshop"),
-            npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history", Name)));
+        builder.AddModuleDbContext<CatalogDbContext>(Name);
         builder.Services.AddScoped<ICatalogQueries, CatalogQueries>();
     }
 

@@ -33,7 +33,7 @@ var app = builder.Build();
 
 if (args is ["migrate", ..])
 {
-    return await app.MigrateModulesAsync();   // T06 fills in the real migrations
+    return await app.MigrateModulesAsync(args);
 }
 
 if (app.Environment.IsDevelopment())

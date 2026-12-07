@@ -64,3 +64,7 @@ dotnet_diagnostic.CA1716.severity = none         # `@event` parameters: C# only,
 [{tests,**/*.Tests}/**.cs]
 dotnet_diagnostic.CA1707.severity = none         # underscores in test names
 dotnet_diagnostic.CA2007.severity = none
+
+# EF Core migrations are generated: no style rules
+[**/Persistence/Migrations/*.cs]
+generated_code = true

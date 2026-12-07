@@ -84,8 +84,9 @@ internal static class ArchitectureRules
     }
 
     /// <summary>Rule 5: the module class is the only public type of an implementation project.</summary>
+    /// EF Core migrations and the model snapshot are generated as public and are not API, so they are ignored.
     public static IEnumerable<string> OnlyModuleClassIsPublic(Assembly module) =>
-        module.GetExportedTypes().Where(t => !IsModuleClass(t)).Select(t => $"{module.GetName().Name} exposes public type {t.FullName}");
+        module.GetExportedTypes().Where(t => !IsModuleClass(t) && !IsGeneratedMigration(t)).Select(t => $"{module.GetName().Name} exposes public type {t.FullName}");
 
     /// <summary>Rule 6: a module does not consume, through Kafka, events it publishes itself (its own .Contracts).</summary>
     public static IEnumerable<string> NoSelfConsumedEvents(Assembly module)
@@ -105,6 +106,10 @@ internal static class ArchitectureRules
         var type = module.GetTypes().Single(t => typeof(IModule).IsAssignableFrom(t) && !t.IsAbstract);
         return ((IModule)Activator.CreateInstance(type)!).Name;
     }
+
+    private static bool IsGeneratedMigration(Type type) =>
+        typeof(Microsoft.EntityFrameworkCore.Migrations.Migration).IsAssignableFrom(type)
+        || typeof(Microsoft.EntityFrameworkCore.Infrastructure.ModelSnapshot).IsAssignableFrom(type);
 
     private static bool IsModuleClass(Type type) => typeof(IModule).IsAssignableFrom(type) && type.IsSealed;
 

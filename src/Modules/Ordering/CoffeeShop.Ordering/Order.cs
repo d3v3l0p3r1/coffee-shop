@@ -1,4 +1,5 @@
 using CoffeeShop.Contracts;
+using CoffeeShop.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace CoffeeShop.Ordering;
@@ -39,13 +40,14 @@ internal sealed class OrderItem
     public decimal UnitPrice { get; set; }
 }
 
-internal sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> options) : DbContext(options)
+internal sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> options) : CoffeeShopDbContext(options)
 {
+    public override string Schema => OrderingModule.Name;
+
     public DbSet<Order> Orders => Set<Order>();
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
-        modelBuilder.HasDefaultSchema(OrderingModule.Name);
         modelBuilder.Entity<Order>(order =>
         {
             order.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);

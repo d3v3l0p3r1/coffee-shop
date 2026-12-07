@@ -2,12 +2,12 @@ using System.Text.Json.Serialization;
 using CoffeeShop.Contracts;
 using CoffeeShop.Messaging;
 using CoffeeShop.Modularity;
+using CoffeeShop.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -26,9 +26,7 @@ public sealed class PaymentsModule : IModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.Configure<JsonOptions>(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-        builder.Services.AddDbContext<PaymentsDbContext>(o => o.UseNpgsql(
-            builder.Configuration.GetConnectionString("coffeeshop"),
-            npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history", Name)));
+        builder.AddModuleDbContext<PaymentsDbContext>(Name);
         builder.Services.AddSingleton<IPaymentGateway, FakePaymentGateway>();
         builder.Services.AddEventHandler<OrderPlaced, OrderPlacedHandler>(Name);
     }

@@ -3,12 +3,11 @@ using CoffeeShop.Catalog.Contracts;
 using CoffeeShop.Contracts;
 using CoffeeShop.Messaging;
 using CoffeeShop.Modularity;
+using CoffeeShop.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -30,9 +29,7 @@ public sealed class OrderingModule : IModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.Configure<JsonOptions>(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-        builder.Services.AddDbContext<OrderingDbContext>(o => o.UseNpgsql(
-            builder.Configuration.GetConnectionString("coffeeshop"),
-            npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history", Name)));
+        builder.AddModuleDbContext<OrderingDbContext>(Name);
         builder.Services
             .AddEventHandler<PaymentCompleted, PaymentCompletedHandler>(Name)
             .AddEventHandler<PaymentFailed, PaymentFailedHandler>(Name);
