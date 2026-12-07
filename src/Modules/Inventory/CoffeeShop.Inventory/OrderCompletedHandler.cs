@@ -7,7 +7,7 @@ namespace CoffeeShop.Inventory;
 
 internal sealed class OrderCompletedHandler(InventoryDbContext db, IEventPublisher events) : IEventHandler<OrderCompleted>
 {
-    public async Task HandleAsync(OrderCompleted @event, CancellationToken cancellationToken)
+    public async Task HandleAsync(OrderCompleted @event, MessageContext context, CancellationToken cancellationToken)
     {
         if (await db.ProcessedOrders.AnyAsync(p => p.OrderId == @event.OrderId, cancellationToken))
         {

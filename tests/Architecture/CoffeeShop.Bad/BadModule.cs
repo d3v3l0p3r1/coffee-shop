@@ -41,5 +41,5 @@ internal sealed class Thing
 /// <summary>Rule 6: handles an event its own module publishes.</summary>
 internal sealed class BadEventHandler : IEventHandler<BadEvent>
 {
-    public Task HandleAsync(BadEvent @event, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task HandleAsync(BadEvent @event, MessageContext context, CancellationToken cancellationToken) => Task.CompletedTask;
 }

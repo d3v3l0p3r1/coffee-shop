@@ -14,7 +14,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
 builder.Services.AddOpenApi();
-builder.Services.AddKafkaMessaging(builder.Configuration);
+builder.AddKafkaMessaging();
 if (builder.Configuration.GetConnectionString("coffeeshop") is { Length: > 0 } database)
 {
     builder.Services.AddHealthChecks().AddNpgSql(database, name: "postgres", tags: ["ready"]);

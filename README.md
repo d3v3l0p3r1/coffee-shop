@@ -18,7 +18,7 @@ src/
   BuildingBlocks/
     CoffeeShop.Modularity/         IModule, AddModules/MapModules, Modules:<Name>:Enabled
     CoffeeShop.Messaging.Abstractions/  IntegrationEvent, [EventType], envelope headers, JSON options, EventTypeRegistry
-    CoffeeShop.Messaging/          Kafka publisher, one consumer per module, topic catalogue (rebuilt in T08/T09)
+    CoffeeShop.Messaging/          Kafka producer, one consumer per module, retry/DLQ, topic catalogue
     CoffeeShop.Persistence/        EF Core base DbContext, Money, store filter, migration runner
   Modules/<Name>/
     CoffeeShop.<Name>/             implementation, internal types, one public <Name>Module class
@@ -26,8 +26,9 @@ src/
     CoffeeShop.<Name>.Tests/
 tests/Contracts/                   event schemas (schemas/*.json) + compatibility and round-trip tests
 tests/Architecture/                module rules (run on every PR) + a deliberately broken fixture module
-tests/Integration/                 host tests (WebApplicationFactory) and the Aspire smoke test (Docker)
+tests/Integration/                 host, persistence and Kafka messaging tests (Testcontainers) and the Aspire smoke test
 templates/module/                  `dotnet new coffeeshop-module` template
+tools/DlqReplay/                   list / replay platform.dlq.v1 (docs/runbooks/dlq-replay.md)
 infra/                             Bicep
 docs/{adr,runbooks,diagrams,ux,plan}/
 ```

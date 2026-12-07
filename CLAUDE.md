@@ -25,6 +25,7 @@ Coffee shop platform: a **.NET 10 modular monolith** (one deployable, `CoffeeSho
 | Modules | [[src/Modules/README\|Modules]] | Catalog, Ordering, Payments, Barista, Inventory, Loyalty, Notifications |
 | Tests | [[tests/README\|tests]] | architecture rules, event contract tests, host and Aspire integration tests |
 | Module template | [[templates/README\|templates]] | `dotnet new coffeeshop-module` |
+| Tools | [[tools/DlqReplay/README\|DlqReplay]] | CLI to list and replay dead-lettered messages |
 | Infrastructure | [[infra/README\|infra]] | Bicep for Azure |
 | Docs | [[docs/README\|docs]] | plan, 44 task specs, decisions, ADRs, runbooks |
 

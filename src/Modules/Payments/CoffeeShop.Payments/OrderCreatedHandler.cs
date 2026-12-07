@@ -12,7 +12,7 @@ namespace CoffeeShop.Payments;
 /// </summary>
 internal sealed class OrderCreatedHandler(PaymentsDbContext db, IPaymentGateway gateway, IEventPublisher events) : IEventHandler<OrderCreated>
 {
-    public async Task HandleAsync(OrderCreated @event, CancellationToken cancellationToken)
+    public async Task HandleAsync(OrderCreated @event, MessageContext context, CancellationToken cancellationToken)
     {
         var payment = await db.Payments.SingleOrDefaultAsync(p => p.OrderId == @event.OrderId, cancellationToken);
         if (payment is null)

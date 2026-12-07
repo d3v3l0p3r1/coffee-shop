@@ -12,7 +12,7 @@ internal sealed class LoyaltyOptions
 
 internal sealed class OrderCompletedHandler(LoyaltyDbContext db, IOptions<LoyaltyOptions> options) : IEventHandler<OrderCompleted>
 {
-    public async Task HandleAsync(OrderCompleted @event, CancellationToken cancellationToken)
+    public async Task HandleAsync(OrderCompleted @event, MessageContext context, CancellationToken cancellationToken)
     {
         if (@event.CustomerId?.ToString() is not { } customerId)
         {

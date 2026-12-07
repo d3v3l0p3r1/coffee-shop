@@ -30,7 +30,7 @@ public sealed class LoyaltyModule : IModule
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.Configure<LoyaltyOptions>(builder.Configuration.GetSection("Modules:Loyalty"));
         builder.AddModuleDbContext<LoyaltyDbContext>(Name);
-        builder.Services.AddEventHandler<OrderCompleted, OrderCompletedHandler>(Name);
+        builder.AddModuleConsumer(Name, c => c.AddEventHandler<OrderCompleted, OrderCompletedHandler>());
     }
 
     /// <inheritdoc />

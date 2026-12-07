@@ -23,7 +23,7 @@ public sealed class InventoryModule : IModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.AddModuleDbContext<InventoryDbContext>(Name);
-        builder.Services.AddEventHandler<OrderCompleted, OrderCompletedHandler>(Name);
+        builder.AddModuleConsumer(Name, c => c.AddEventHandler<OrderCompleted, OrderCompletedHandler>());
     }
 
     /// <inheritdoc />
