@@ -480,3 +480,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Obsidian vault settings (the repo doubles as a vault; keep personal settings local)
+.obsidian/

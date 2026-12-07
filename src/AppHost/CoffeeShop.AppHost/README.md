@@ -1,0 +1,25 @@
+---
+tags:
+  - type/project
+  - layer/hosting
+aliases:
+  - AppHost
+  - Aspire AppHost
+---
+
+# CoffeeShop.AppHost
+
+Aspire AppHost for **local development only** (never deployed). Part of [[src/README|src]].
+
+`AppHost.cs` starts:
+
+| Resource | What |
+|---|---|
+| `kafka` | Kafka container with Kafka UI and a data volume |
+| `pg` / `coffeeshop` | Postgres container with pgAdmin; database `coffeeshop` |
+| `migrate` | [[src/Host/CoffeeShop.Host/README\|CoffeeShop.Host]] run with `migrate`, waits for the database |
+| `host` | CoffeeShop.Host with `Kafka__CreateTopics=true`; waits for Kafka, Postgres and for `migrate` to complete |
+
+Run: `aspire run` or `dotnet run --project src/AppHost/CoffeeShop.AppHost` (needs Docker). POS and admin PWAs join here in T20/T22.
+
+Tested by `CoffeeShop.AppHost.Tests` in [[tests/Integration/README|tests/Integration]] (needs Docker).

@@ -1,3 +1,11 @@
+---
+tags:
+  - type/docs
+  - docs/tasks
+aliases:
+  - Task index
+---
+
 # Coffee Shop Platform: Task Index
 
 This folder splits the [project plan](../README.md) (v0.4, 7 Dec 2026: all decisions closed) into **44 ordered tasks**. Each task has its own spec that a developer can implement from: goal, scope, dependencies, APIs, events, data model and acceptance criteria.
