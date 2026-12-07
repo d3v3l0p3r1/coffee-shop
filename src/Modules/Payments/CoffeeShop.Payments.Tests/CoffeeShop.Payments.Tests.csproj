@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\CoffeeShop.Payments\CoffeeShop.Payments.csproj" />
+  </ItemGroup>
+</Project>

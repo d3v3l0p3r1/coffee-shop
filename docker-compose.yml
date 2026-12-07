@@ -1,4 +1,5 @@
-# Local infrastructure for development. Run the .NET services with `dotnet run` (see README).
+# Local infrastructure for development until the Aspire AppHost (T05) replaces this file.
+# Run the host with `dotnet run --project src/Host/CoffeeShop.Host` (see README).
 name: coffee-shop
 
 services:
@@ -27,19 +28,9 @@ services:
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
     depends_on: [kafka]
 
-  sqlserver:                           # Catalog, Ordering, Payments (Azure SQL in the cloud)
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    ports: ["1433:1433"]
-    environment:
-      ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: "CoffeeShop_Dev1!"
-
-  postgres:                            # Inventory (Azure Database for PostgreSQL in the cloud)
+  postgres:                            # one database, schema per module (Azure Database for PostgreSQL in the cloud)
     image: postgres:17
     ports: ["5432:5432"]
     environment:
-      POSTGRES_PASSWORD: "CoffeeShop_Dev1!"
-
-  cosmos:                              # Loyalty (Azure Cosmos DB in the cloud)
-    image: mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-preview
-    ports: ["8081:8081", "1234:1234"]
+      POSTGRES_DB: coffeeshop
+      POSTGRES_PASSWORD: postgres

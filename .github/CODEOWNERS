@@ -1,0 +1,6 @@
+# Contract changes affect other modules: building blocks, *.Contracts projects and infra need the tech lead.
+*                                   @d3v3l0p3r1
+/src/BuildingBlocks/                @d3v3l0p3r1
+/src/Modules/**/*.Contracts/        @d3v3l0p3r1
+/infra/                             @d3v3l0p3r1
+/.github/                           @d3v3l0p3r1

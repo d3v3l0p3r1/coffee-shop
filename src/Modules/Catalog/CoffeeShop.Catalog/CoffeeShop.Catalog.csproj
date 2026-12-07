@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Messaging\CoffeeShop.Messaging.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Modularity\CoffeeShop.Modularity.csproj" />
+    <ProjectReference Include="..\CoffeeShop.Catalog.Contracts\CoffeeShop.Catalog.Contracts.csproj" />
+  </ItemGroup>
+</Project>

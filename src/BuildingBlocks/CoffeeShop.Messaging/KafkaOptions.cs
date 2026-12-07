@@ -16,9 +16,6 @@ public sealed class KafkaOptions
     /// <summary>Event Hubs connection string. When set, SASL_SSL/PLAIN is used.</summary>
     public string? ConnectionString { get; set; }
 
-    /// <summary>Consumer group id. Defaults to the service name.</summary>
-    public string? GroupId { get; set; }
-
     internal void Apply(ClientConfig config)
     {
         config.BootstrapServers = BootstrapServers;

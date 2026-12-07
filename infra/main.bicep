@@ -14,10 +14,6 @@ param imageTag string = 'latest'
 @description('Set to false for the first deploy, before any images exist in the registry.')
 param deployApps bool = true
 
-param sqlAdminLogin string = 'cafeadmin'
-@secure()
-param sqlAdminPassword string
-
 param postgresAdminLogin string = 'cafeadmin'
 @secure()
 param postgresAdminPassword string
@@ -82,32 +78,8 @@ resource eventHubsAuth 'Microsoft.EventHub/namespaces/authorizationRules@2024-01
   properties: { rights: ['Listen', 'Send'] }
 }
 
-// ---------- Databases ----------
-resource sql 'Microsoft.Sql/servers@2023-08-01' = {
-  name: '${prefix}-sql-${suffix}'
-  location: location
-  properties: {
-    administratorLogin: sqlAdminLogin
-    administratorLoginPassword: sqlAdminPassword
-    minimalTlsVersion: '1.2'
-  }
-}
-
-resource sqlAllowAzure 'Microsoft.Sql/servers/firewallRules@2023-08-01' = {
-  parent: sql
-  name: 'AllowAzureServices'
-  properties: { startIpAddress: '0.0.0.0', endIpAddress: '0.0.0.0' }
-}
-
-// Serverless General Purpose: pauses when idle, which suits a single shop's traffic.
-resource sqlDbs 'Microsoft.Sql/servers/databases@2023-08-01' = [for db in ['catalog', 'ordering', 'payments']: {
-  parent: sql
-  name: db
-  location: location
-  sku: { name: 'GP_S_Gen5_1', tier: 'GeneralPurpose' }
-  properties: { autoPauseDelay: 60, minCapacity: json('0.5') }
-}]
-
+// ---------- Database: PostgreSQL, one database, schema per module (D8) ----------
+// Password auth until T11 switches the host to Entra ID (managed identity).
 resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
   name: '${prefix}-pg-${suffix}'
   location: location
@@ -128,31 +100,10 @@ resource postgresAllowAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallR
   properties: { startIpAddress: '0.0.0.0', endIpAddress: '0.0.0.0' }
 }
 
-resource inventoryDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
+resource coffeeshopDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
   parent: postgres
-  name: 'inventory'
+  name: 'coffeeshop'
 }
-
-resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2024-11-15' = {
-  name: '${prefix}-cosmos-${suffix}'
-  location: location
-  kind: 'GlobalDocumentDB'
-  properties: {
-    databaseAccountOfferType: 'Standard'
-    locations: [{ locationName: location, failoverPriority: 0 }]
-    capabilities: [{ name: 'EnableServerless' }]
-    consistencyPolicy: { defaultConsistencyLevel: 'Session' }
-  }
-}
-
-resource loyaltyDb 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2024-11-15' = {
-  parent: cosmos
-  name: 'loyalty'
-  properties: { resource: { id: 'loyalty' } }
-}
-
-// The 'accounts' container is created by the Loyalty service at startup, so its partition key
-// always matches the EF Core model.
 
 // ---------- Container Apps ----------
 resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
@@ -169,93 +120,40 @@ resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
   }
 }
 
-var sqlConnection = 'Server=tcp:${sql.properties.fullyQualifiedDomainName},1433;User ID=${sqlAdminLogin};Password=${sqlAdminPassword};Encrypt=True;Database='
 var kafkaEnv = [
   { name: 'Kafka__BootstrapServers', value: '${eventHubs.name}.servicebus.windows.net:9093' }
   { name: 'Kafka__ConnectionString', secretRef: 'kafka-connection' }
 ]
 
-var apps = [
-  {
-    name: 'catalog'
-    project: 'CoffeeShop.Catalog.Api'
-    external: false
-    secrets: [{ name: 'db', value: '${sqlConnection}catalog' }]
-    env: [{ name: 'ConnectionStrings__CatalogDb', secretRef: 'db' }]
-  }
-  {
-    name: 'ordering'
-    project: 'CoffeeShop.Ordering.Api'
-    external: false
-    secrets: [{ name: 'db', value: '${sqlConnection}ordering' }]
-    env: [
-      { name: 'ConnectionStrings__OrderingDb', secretRef: 'db' }
-      { name: 'Services__Catalog', value: 'http://catalog' }
-    ]
-  }
-  {
-    name: 'payments'
-    project: 'CoffeeShop.Payments.Api'
-    external: false
-    secrets: [{ name: 'db', value: '${sqlConnection}payments' }]
-    env: [{ name: 'ConnectionStrings__PaymentsDb', secretRef: 'db' }]
-  }
-  {
-    name: 'inventory'
-    project: 'CoffeeShop.Inventory.Api'
-    external: false
-    secrets: [{ name: 'db', value: 'Host=${postgres.properties.fullyQualifiedDomainName};Database=inventory;Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require' }]
-    env: [{ name: 'ConnectionStrings__InventoryDb', secretRef: 'db' }]
-  }
-  {
-    name: 'loyalty'
-    project: 'CoffeeShop.Loyalty.Api'
-    external: false
-    secrets: [{ name: 'db', value: cosmos.listConnectionStrings().connectionStrings[0].connectionString }]
-    env: [{ name: 'ConnectionStrings__LoyaltyDb', secretRef: 'db' }]
-  }
-  {
-    name: 'gateway'
-    project: 'CoffeeShop.Gateway'
-    external: true
-    secrets: []
-    env: [
-      { name: 'ReverseProxy__Clusters__catalog__Destinations__d1__Address', value: 'http://catalog' }
-      { name: 'ReverseProxy__Clusters__ordering__Destinations__d1__Address', value: 'http://ordering' }
-      { name: 'ReverseProxy__Clusters__payments__Destinations__d1__Address', value: 'http://payments' }
-      { name: 'ReverseProxy__Clusters__inventory__Destinations__d1__Address', value: 'http://inventory' }
-      { name: 'ReverseProxy__Clusters__loyalty__Destinations__d1__Address', value: 'http://loyalty' }
-    ]
-  }
-]
-
-resource containerApps 'Microsoft.App/containerApps@2024-03-01' = [for app in apps: if (deployApps) {
-  name: app.name
+// The one deployable (modular monolith, D1). T11 reworks this into the final, sub-$100/month setup.
+resource hostApp 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
+  name: 'host'
   location: location
   identity: { type: 'UserAssigned', userAssignedIdentities: { '${identity.id}': {} } }
   dependsOn: [acrPull]
   properties: {
     managedEnvironmentId: environment.id
     configuration: {
-      ingress: { external: app.external, targetPort: 8080 }
+      ingress: { external: true, targetPort: 8080 }
       registries: [{ server: registry.properties.loginServer, identity: identity.id }]
-      secrets: concat(app.secrets, app.name == 'gateway' ? [] : [
+      secrets: [
+        { name: 'db', value: 'Host=${postgres.properties.fullyQualifiedDomainName};Database=${coffeeshopDb.name};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require' }
         { name: 'kafka-connection', value: eventHubsAuth.listKeys().primaryConnectionString }
-      ])
+      ]
     }
     template: {
       containers: [{
-        name: app.name
-        image: '${registry.properties.loginServer}/coffee-shop/${app.name}:${imageTag}'
-        resources: { cpu: json('0.25'), memory: '0.5Gi' }
-        env: concat(app.env, app.name == 'gateway' ? [] : kafkaEnv)
-        probes: [{ type: 'Liveness', httpGet: { path: '/health', port: 8080 } }]
+        name: 'host'
+        image: '${registry.properties.loginServer}/coffee-shop/host:${imageTag}'
+        resources: { cpu: json('0.5'), memory: '1Gi' }
+        env: concat([{ name: 'ConnectionStrings__coffeeshop', secretRef: 'db' }], kafkaEnv)
+        probes: [{ type: 'Liveness', httpGet: { path: '/alive', port: 8080 } }]
       }]
-      // Services with Kafka consumers keep one replica running so they keep reading topics.
-      scale: { minReplicas: 1, maxReplicas: 3 }
+      // Module consumers live in the host, so one replica keeps reading topics.
+      scale: { minReplicas: 1, maxReplicas: 2 }
     }
   }
-}]
+}
 
 output registryLoginServer string = registry.properties.loginServer
-output gatewayUrl string = deployApps ? 'https://${containerApps[5].properties.configuration.ingress.fqdn}' : ''
+output hostUrl string = deployApps ? 'https://${hostApp!.properties.configuration.ingress.fqdn}' : ''
