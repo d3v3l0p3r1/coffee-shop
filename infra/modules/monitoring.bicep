@@ -1,0 +1,71 @@
+// Log Analytics (30 days, 0.15 GB/day cap) + workspace-based Application Insights (plan §9.1).
+param location string
+param tags object
+param alertEmail string
+
+resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
+  name: 'log-coffeeshop'
+  location: location
+  tags: tags
+  properties: {
+    sku: { name: 'PerGB2018' }
+    retentionInDays: 30
+    workspaceCapping: { dailyQuotaGb: json('0.15') }
+  }
+}
+
+resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
+  name: 'appi-coffeeshop'
+  location: location
+  tags: tags
+  kind: 'web'
+  properties: {
+    Application_Type: 'web'
+    WorkspaceResourceId: logs.id
+    IngestionMode: 'LogAnalytics'
+  }
+}
+
+resource ownerGroup 'Microsoft.Insights/actionGroups@2023-01-01' = {
+  name: 'ag-coffeeshop-owner'
+  location: 'global'
+  tags: tags
+  properties: {
+    groupShortName: 'cs-owner'
+    enabled: true
+    emailReceivers: [ { name: 'owner', emailAddress: alertEmail, useCommonAlertSchema: true } ]
+  }
+}
+
+// 80% of the daily cap (0.12 GB) ingested in the last 24 h.
+resource capAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: 'alert-coffeeshop-log-cap-80'
+  location: location
+  tags: tags
+  properties: {
+    displayName: 'Log Analytics ingestion above 80% of the daily cap'
+    severity: 2
+    enabled: true
+    scopes: [ logs.id ]
+    evaluationFrequency: 'PT1H'
+    windowSize: 'P1D'
+    criteria: {
+      allOf: [
+        {
+          query: 'Usage | where IsBillable == true | summarize GB = sum(Quantity) / 1000'
+          timeAggregation: 'Maximum'
+          metricMeasureColumn: 'GB'
+          operator: 'GreaterThan'
+          threshold: json('0.12')
+          failingPeriods: { numberOfEvaluationPeriods: 1, minFailingPeriodsToAlert: 1 }
+        }
+      ]
+    }
+    actions: { actionGroups: [ ownerGroup.id ] }
+  }
+}
+
+output workspaceId string = logs.id
+output workspaceCustomerId string = logs.properties.customerId
+output appInsightsConnectionString string = appInsights.properties.ConnectionString
+output actionGroupId string = ownerGroup.id

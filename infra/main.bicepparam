@@ -1,6 +1,22 @@
 using './main.bicep'
 
-param prefix = 'cafe'
-// Secrets come from the pipeline or the command line, never from this file:
-//   az deployment group create ... -p postgresAdminPassword=...
-param postgresAdminPassword = readEnvironmentVariable('POSTGRES_ADMIN_PASSWORD', '')
+// No secrets here or anywhere in infra/: every service authenticates with Entra ID.
+param ownerEmail = readEnvironmentVariable('COFFEESHOP_OWNER_EMAIL', 'owner@example.com')
+param postgresAdminObjectId = readEnvironmentVariable('COFFEESHOP_PG_ADMIN_OBJECT_ID', '00000000-0000-0000-0000-000000000000')
+param postgresAdminPrincipalName = readEnvironmentVariable('COFFEESHOP_PG_ADMIN_NAME', 'owner@example.com')
+param postgresAdminPrincipalType = 'User'
+
+// First provision: a public placeholder (no /alive, /health). T12 deploys the real image by digest.
+param hostImage = readEnvironmentVariable('COFFEESHOP_HOST_IMAGE', 'mcr.microsoft.com/dotnet/samples:aspnetapp')
+param enableProbes = bool(readEnvironmentVariable('COFFEESHOP_ENABLE_PROBES', 'false'))
+
+// Opening hours (T17 will make them per store): up 30 min before opening, down 30 min after closing.
+param timeZone = 'America/New_York'
+param scaleUpCron = '30 6 * * *'
+param scaleDownCron = '30 21 * * *'
+
+param customDomain = readEnvironmentVariable('COFFEESHOP_DOMAIN', '')
+param bindCertificate = bool(readEnvironmentVariable('COFFEESHOP_BIND_CERTIFICATE', 'false'))
+
+param budgetStartDate = '2026-12-01'
+param budgetAmount = 100

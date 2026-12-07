@@ -46,7 +46,7 @@ dotnet format CoffeeShop.slnx --verify-no-changes
 aspire run                                           # or: dotnet run --project src/AppHost/CoffeeShop.AppHost (needs Docker)
 ```
 
-CI (`.github/workflows/pr.yml`) runs on every PR: `build` (Release + format), `unit` (architecture and module tests, coverage), `integration` and `contracts` for what changed (`.github/scripts/plan-tests.sh`), `deps` (vulnerable packages), `commits` (conventional PR title), optional `codeql`. Details in the [[README|root README]]. Tests that need Docker carry `[Trait("Category", "Integration")]`. `.github/` also holds the Claude Code workflows, Dependabot config, CODEOWNERS (building blocks, `.Contracts`, `infra/` and `.github/` need the owner) and the PR template. `.mcp.json` configures the SharpLens MCP server for C# navigation.
+CI (`.github/workflows/pr.yml`) runs on every PR: `build` (Release + format), `unit` (architecture and module tests, coverage), `integration` and `contracts` for what changed (`.github/scripts/plan-tests.sh`), `infra` (Bicep build and lint when `infra/` changed), `deps` (vulnerable packages), `commits` (conventional PR title), optional `codeql`. Details in the [[README|root README]]. Tests that need Docker carry `[Trait("Category", "Integration")]`. `.github/` also holds the Claude Code workflows, Dependabot config, CODEOWNERS (building blocks, `.Contracts`, `infra/` and `.github/` need the owner) and the PR template. `.mcp.json` configures the SharpLens MCP server for C# navigation.
 
 ## Working on a task
 

@@ -1,0 +1,15 @@
+{
+  "$comment": "Kafka topics = event hubs (plan 7.2, TopicCatalog.cs). consumerGroups = modules that consume the topic, plus ops tooling. A test (TopologyTests) keeps this file in line with the code.",
+  "retentionDays": 7,
+  "topics": [
+    { "name": "catalog.menu-events.v1", "partitions": 2, "compacted": false, "consumerGroups": ["ordering", "inventory", "barista"] },
+    { "name": "catalog.menu-snapshot.v1", "partitions": 2, "compacted": true, "consumerGroups": ["ordering", "barista"] },
+    { "name": "ordering.order-events.v1", "partitions": 4, "compacted": false, "consumerGroups": ["payments", "barista", "inventory", "loyalty", "notifications"] },
+    { "name": "payments.payment-events.v1", "partitions": 4, "compacted": false, "consumerGroups": ["ordering", "loyalty", "notifications"] },
+    { "name": "barista.ticket-events.v1", "partitions": 2, "compacted": false, "consumerGroups": ["ordering", "notifications"] },
+    { "name": "inventory.stock-events.v1", "partitions": 2, "compacted": false, "consumerGroups": ["catalog", "notifications"] },
+    { "name": "loyalty.points-events.v1", "partitions": 2, "compacted": false, "consumerGroups": ["notifications"] },
+    { "name": "platform.retry.v1", "partitions": 2, "compacted": false, "consumerGroups": ["catalog", "ordering", "payments", "barista", "inventory", "loyalty", "notifications"] },
+    { "name": "platform.dlq.v1", "partitions": 2, "compacted": false, "consumerGroups": ["ops"] }
+  ]
+}

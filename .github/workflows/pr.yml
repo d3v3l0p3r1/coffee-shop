@@ -27,6 +27,7 @@ jobs:
       integration: ${{ steps.plan.outputs.integration }}
       run_integration: ${{ steps.plan.outputs.run_integration }}
       run_contracts: ${{ steps.plan.outputs.run_contracts }}
+      run_infra: ${{ steps.plan.outputs.run_infra }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -175,6 +176,27 @@ jobs:
           # A new event writes its snapshot and fails locally; CI must see it committed.
           git status --porcelain tests/Contracts/schemas
           test -z "$(git status --porcelain tests/Contracts/schemas)"
+
+  infra:
+    needs: plan
+    if: needs.plan.outputs.run_infra == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Bicep build and lint (warnings fail)
+        run: |
+          az bicep install
+          az bicep build --file infra/main.bicep --stdout > /dev/null
+          az bicep build-params --file infra/main.bicepparam --stdout > /dev/null
+          for file in infra/main.bicep infra/modules/*.bicep; do
+            az bicep lint --file "$file" --diagnostics-format sarif > lint.sarif
+            if jq -e '[.runs[].results[]] | length > 0' lint.sarif > /dev/null; then
+              jq -r '.runs[].results[] | "\(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine) \(.ruleId) \(.message.text)"' lint.sarif
+              echo "::error::bicep lint findings in $file"; exit 1
+            fi
+          done
+      # what-if against the real resource group needs Azure credentials (OIDC): added with the deploy workflow in T12.
 
   deps:
     runs-on: ubuntu-latest

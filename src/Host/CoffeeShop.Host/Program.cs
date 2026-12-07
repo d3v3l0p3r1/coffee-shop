@@ -17,7 +17,9 @@ builder.Services.AddOpenApi();
 builder.AddKafkaMessaging();
 if (builder.Configuration.GetConnectionString("coffeeshop") is { Length: > 0 } database)
 {
-    builder.Services.AddHealthChecks().AddNpgSql(database, name: "postgres", tags: ["ready"]);
+    var entraAuth = PostgresDataSources.UsesEntraAuth(builder.Configuration);
+    builder.Services.AddKeyedSingleton("health", (_, _) => PostgresDataSources.Create(database, entraAuth));
+    builder.Services.AddHealthChecks().AddNpgSql(sp => sp.GetRequiredKeyedService<Npgsql.NpgsqlDataSource>("health"), name: "postgres", tags: ["ready"]);
 }
 
 // builder.AddCoffeeShopAuthentication();   // T14
@@ -35,6 +37,11 @@ var app = builder.Build();
 if (args is ["migrate", ..])
 {
     return await app.MigrateModulesAsync(args);
+}
+
+if (args is ["bootstrap-db", ..])
+{
+    return await app.BootstrapDatabaseAsync(args);
 }
 
 if (app.Environment.IsDevelopment())

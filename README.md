@@ -117,9 +117,7 @@ Endpoints: `/alive` (liveness), `/health` (readiness: Postgres, Kafka; 503 when 
 
 ## Deploy to Azure
 
-`infra/main.bicep` creates Log Analytics, Container Registry, Event Hubs (Kafka endpoint), PostgreSQL
-Flexible Server with the `coffeeshop` database, and one container app `host`. T11 reworks it into the final
-sub-$100/month setup with managed identity; T12 adds the deployment pipeline.
+One environment (`prod`, East US 2) from `infra/main.bicep`: Container Apps (one app `ca-coffeeshop-host`, scaled to zero outside opening hours), Event Hubs Standard (Kafka), PostgreSQL B1ms (private, Entra auth only), Key Vault, Storage, Communication Services, monitoring and a $100 budget. No passwords: everything uses managed identities. Estimate ≈ $61–69/month. Steps, custom domain and cost table: [infra/README.md](infra/README.md). The deployment pipeline comes with T12.
 
 ## Events
 

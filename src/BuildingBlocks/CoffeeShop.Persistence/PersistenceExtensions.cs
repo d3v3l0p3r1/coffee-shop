@@ -32,10 +32,16 @@ public static class PersistenceExtensions
         builder.Services.TryAddSingleton<OutboxSignal>();
 
         var connectionString = ModuleConnectionString(builder.Configuration.GetConnectionString(connectionName), schema);
-        builder.Services.AddDbContext<TContext>((sp, options) => options
-            .UseNpgsql(connectionString, npgsql => npgsql
-                .MigrationsHistoryTable(MigrationsHistoryTable, schema)
-                .MigrationsAssembly(typeof(TContext).Assembly.GetName().Name))
+        var entraAuth = PostgresDataSources.UsesEntraAuth(builder.Configuration);
+        if (connectionString.Length > 0)
+        {
+            // One pooled data source per module (its search path), with Entra token passwords in Azure.
+            builder.Services.AddKeyedSingleton(schema, (_, _) => PostgresDataSources.Create(connectionString, entraAuth));
+        }
+
+        builder.Services.AddDbContext<TContext>((sp, options) => (connectionString.Length > 0
+                ? options.UseNpgsql(sp.GetRequiredKeyedService<NpgsqlDataSource>(schema), Npgsql)
+                : options.UseNpgsql(connectionString, Npgsql))
             .UseSnakeCaseNamingConvention()
             .AddInterceptors(
                 new DataRulesInterceptor(sp.GetRequiredService<TimeProvider>(), sp.GetService<ICurrentUser>(), sp.GetService<ICurrentStore>()),
@@ -43,6 +49,10 @@ public static class PersistenceExtensions
 
         builder.Services.AddSingleton(new ModuleDbContext(schema, typeof(TContext)));
         return builder;
+
+        void Npgsql(Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.NpgsqlDbContextOptionsBuilder npgsql) => npgsql
+            .MigrationsHistoryTable(MigrationsHistoryTable, schema)
+            .MigrationsAssembly(typeof(TContext).Assembly.GetName().Name);
     }
 
     /// <summary>Adds <c>Search Path=&lt;schema&gt;</c> to the shared connection string (empty stays empty).</summary>
