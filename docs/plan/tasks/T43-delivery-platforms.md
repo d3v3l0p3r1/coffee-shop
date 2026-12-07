@@ -12,7 +12,7 @@ Orders from delivery apps (e.g. Uber Eats, DoorDash, Grubhub) arrive in Ordering
 T18, T16, T19, T37 (channel model), T39 (reports).
 
 ## Scope
-**In:** an `Integrations.Delivery` adapter (new container app, no own topic: it calls Ordering's API as a client and consumes `catalog.menu-events.v1` to push menus) **(spec choice, keeps topic budget)**; per-platform adapters behind `IDeliveryPlatform`; webhook intake with signature verification; channel `Delivery:<platform>` (extend `OrderChannel`); payment recorded as `Method=Platform` (extend enum, optional field); delivery fee lines taxable; commission per order stored for reports; menu and availability push; order status push back (accepted, ready).
+**In:** an `Integrations.Delivery` adapter (new container app, no own topic: it calls Ordering's API as a client and consumes `catalog.menu-events.v1` to push menus) **(design choice, keeps topic budget)**; per-platform adapters behind `IDeliveryPlatform`; webhook intake with signature verification; channel `Delivery:<platform>` (extend `OrderChannel`); payment recorded as `Method=Platform` (extend enum, optional field); delivery fee lines taxable; commission per order stored for reports; menu and availability push; order status push back (accepted, ready).
 **Out:** own delivery fleet.
 
 ## Acceptance criteria

@@ -18,12 +18,12 @@ T03, T14, T15, T16, T17, T18. Payment screens call T23/T24 (until then a dev stu
 ## Design
 
 ### Tech
-- Blazor WebAssembly standalone, .NET 10, PWA template (service worker, manifest), **component library: MudBlazor** (spec choice; FluentUI Blazor also fine — decide in the first PR and keep).
+- Blazor WebAssembly standalone, .NET 10, PWA template (service worker, manifest), **component library: MudBlazor** (design choice; FluentUI Blazor also fine — decide in the first PR and keep).
 - Auth: `Microsoft.Authentication.WebAssembly.Msal`, app `coffeeshop-pos`, device account; staff token kept in memory only (never in localStorage); auto-lock to PIN screen after 2 min idle (configurable).
 - API client: typed `HttpClient`s generated from the host's OpenAPI document (Kiota or NSwag), base URL = `https://api.<domain>`; handler adds `X-Staff-Token`.
 - State: a small store (Fluxor or plain services with events). Cart lives client-side until "Pay".
 - SignalR client for `/hubs/orders`.
-- Hosting: static files in an ACA app (nginx-free: ASP.NET Core static host or Azure Static Web Apps — **spec choice: ASP.NET Core minimal static host container**, keeps one deployment model).
+- Hosting: static files in an ACA app (nginx-free: ASP.NET Core static host or Azure Static Web Apps — **design choice: ASP.NET Core minimal static host container**, keeps one deployment model).
 
 ### Screens and calls
 | Screen | Calls |

@@ -60,6 +60,7 @@ Worked example (rate 8.875%): to-go latte M $5.25 + oat milk $0.75 = $6.00 (Prep
 | POST | `/orders` | Cashier | body `{ orderId, consumptionMode, ticketLabel?, customerId?, lines:[{ lineId, menuItemId, sizeCode, quantity, modifiers:[{optionId, quantity}], notes?, discount? }], orderDiscount? }`. Client prices are ignored. Idempotent on `orderId`: same body → 200 with existing order; different body → 409. Creates `Pending`, publishes `OrderCreated`. |
 | GET | `/orders/{id}` | Cashier, Barista | |
 | GET | `/orders?businessDate=&status=&number=&cursor=` | Cashier | today by default |
+| POST | `/orders` with `recordedAt` | Manager | paper-slip entry after an outage (T24): priced with menu/tax valid at `recordedAt` (≤ 72 h ago), `business_date` from it, `price_source = PaperSlip` |
 | POST | `/orders/{id}/cancel` | Cashier if `Pending`; Manager (or override) if `Paid`/`InProgress` | body `{ reason }` → `Cancelled`, publishes `OrderCancelled{WasPaid}`. `Completed` orders are not cancelled; use refund (T25). |
 
 ### State machine (event-driven)
@@ -67,7 +68,8 @@ Worked example (rate 8.875%): to-go latte M $5.25 + oat milk $0.75 = $6.00 (Prep
 |---|---|---|---|
 | — | `POST /orders` | Pending | `OrderCreated` |
 | Pending | `PaymentSucceeded` (sum of succeeded payments ≥ total − allowed cash rounding) | Paid | `OrderPlaced` |
-| Pending | `PaymentFailed` | Pending (POS may retry or switch to cash) **(spec choice: §4.3 says Cancelled; retry is allowed because nothing reaches the KDS either way)** | — |
+| Pending (paper-slip order with `recordedAt`) | `PaymentSucceeded` | Completed | `OrderCompleted` only (no KDS ticket) |
+| Pending | `PaymentFailed` | Pending (POS may retry or switch to cash) **(design choice: §4.3 says Cancelled; retry is allowed because nothing reaches the KDS either way)** | — |
 | Pending | cancel, or no payment for 15 min (background job, configurable) | Cancelled | `OrderCancelled{WasPaid=false}` |
 | Paid | `OrderInProgress` | InProgress | — |
 | Paid / InProgress | `OrderReady` | Completed | `OrderCompleted` |

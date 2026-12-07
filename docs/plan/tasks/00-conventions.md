@@ -2,7 +2,7 @@
 
 Read this once before picking up any task. Each task spec only lists what is specific to that task; everything here applies to all of them.
 
-Source plan: [`../README.md`](../README.md) (DRAFT v0.3, 7 Dec 2026: **modular monolith first**). Section numbers in specs (for example "§7.4") refer to that plan.
+Source plan: [`../README.md`](../README.md) (v0.4, 7 Dec 2026: **modular monolith first, all decisions closed**). Section numbers in specs (for example "§7.4") refer to that plan.
 
 ## How to read a spec
 
@@ -20,28 +20,29 @@ Every task file has the same sections:
 | **Open points** | Items to confirm. They do not block starting the task unless marked **blocking**. |
 | **Estimate** | Rough size for one developer: S ≤ 2 days, M ≤ 1 week, L ≤ 2 weeks. |
 
-Where a spec makes a design choice that the plan left open, it is marked **(spec choice)**. Change it through an ADR if the team disagrees.
+Where a spec makes a design choice that the plan left open, it is marked **(design choice)**. Change it through an ADR if the team disagrees.
 
 ## Decisions the specs build on
 
-D1 and D16 are decided. For the others, specs follow the plan's recommendation (§17). If one lands differently in T01, the affected tasks are listed in [the index](README.md#decision-impact).
+**All decisions were closed on 7 December 2026** ([decision log](../../decisions.md)). If one is revisited later, the affected tasks are listed in [the index](README.md#decision-impact).
 
 | ID | Outcome |
 |---|---|
 | D1 | ✅ **Modular monolith first**: one deployable (`CoffeeShop.Host`), 7 modules built to become microservices later |
 | D16 | ✅ Modules exchange events through **Kafka (Event Hubs) from day one** |
-| D2 | MVP is counter only; online ordering is phase 2 |
-| D3 | Blazor WebAssembly PWAs |
-| D4 | Azure Event Hubs Standard with the Kafka endpoint |
-| D5 | JSON payloads + per-module `.Contracts` projects |
-| D6 | Own thin wrapper over `Confluent.Kafka` |
-| D7 | No database HA at launch |
-| D8 | PostgreSQL Flexible Server, one database, schema per module |
-| D9 | Bicep |
-| D10 | Stripe Terminal + Stripe Payments |
-| D12 | East US 2 |
-| D14 | Build our own tax rule table |
-| D15 | No card surcharge |
+| D13 | ✅ **One developer (the owner) with AI coding assistants**, small-business start, **Azure under $100/month** (one environment, no Front Door). MVP leaves out inventory (T29) and the offline POS (T30); load testing is light |
+| D2 | ✅ MVP is counter only (+ manual sold-out); online ordering, loyalty, notifications, inventory, offline POS in phase 2 |
+| D3 | ✅ Blazor WebAssembly PWAs |
+| D4 | ✅ Azure Event Hubs Standard with the Kafka endpoint |
+| D5 | ✅ JSON payloads + per-module `.Contracts` projects |
+| D6 | ✅ Own thin wrapper over `Confluent.Kafka` |
+| D7 | ✅ No database HA at launch |
+| D8 | ✅ PostgreSQL Flexible Server, one database, schema per module |
+| D9 | ✅ Bicep |
+| D10 | ✅ Stripe Terminal + Stripe Payments |
+| D12 | ✅ East US 2 |
+| D14 | ✅ Build our own tax rule table |
+| D15 | ✅ No card surcharge |
 
 ## Module rules (plan §3)
 
@@ -87,7 +88,7 @@ These rules are what keeps a later split into microservices cheap. CI enforces t
 
 ## API rules
 
-- All external traffic enters through Front Door to `CoffeeShop.Host` (T15) at `/api/<module>/...`. Keep these URLs stable: after an extraction a YARP gateway serves the same paths (T44).
+- All external traffic enters through Container Apps ingress (custom domain `app.<domain>`) to `CoffeeShop.Host` (T15) at `/api/<module>/...`. Keep these URLs stable: after an extraction a YARP gateway serves the same paths (T44).
 - JSON, camelCase, `application/problem+json` (RFC 9457) for errors, with `traceId` in the body.
 - Commands that create things accept a client-generated id or an `Idempotency-Key` header; repeating the call returns the original result (HTTP 200/201 with the same body), not a duplicate.
 - Pagination: `?pageSize=&cursor=`, max page size 200.
@@ -104,6 +105,6 @@ These rules are what keeps a later split into microservices cheap. CI enforces t
 2. Acceptance criteria demonstrated (test, screenshot or short recording linked in the PR).
 3. Unit tests for domain logic; integration tests (Testcontainers, host started with only the module under test enabled) for every endpoint and every event handler, including the idempotency test.
 4. OpenTelemetry traces visible for the new endpoints and handlers, tagged with the module name.
-5. Docs updated: module `README.md` (endpoints, events, query interfaces, config), ADR if a spec choice changed, runbook if the task adds an operational procedure.
+5. Docs updated: module `README.md` (endpoints, events, query interfaces, config), ADR if a design choice changed, runbook if the task adds an operational procedure.
 6. No secrets in code or config files. Configuration documented with defaults.
-7. Deployed to Dev and smoke-tested there (once T12 exists).
+7. Deployed as a candidate revision and smoke-tested (once T12 exists).

@@ -1,6 +1,6 @@
 # T33 · System test suites: end-to-end, UI, load and resilience
 
-**Phase:** 4 (E2E and UI start in phase 2 and grow) · **Estimate:** L
+**Phase:** 4 (E2E and UI start in phase 2 and grow) · **Estimate:** M (light scope for a one-developer MVP)
 
 ## Goal
 Automated proof that the full counter flow works across modules, that the UIs work on tablets, that the system handles 3× expected peak, and that orders are never lost or duplicated when parts fail.
@@ -29,8 +29,8 @@ T13 (first E2E), T18–T30.
 ### UI (Playwright, against Aspire app, tablet viewport 1280×800)
 POS: PIN, for-here/to-go, modifiers, card pay, cash pay, orders list, refund with manager override, offline flow (T30). KDS: ticket appears, start, ready, cancel, reconnect. Admin: create item, price change visible on POS.
 
-### Load (k6 or Azure Load Testing, against Dev sized like Prod)
-- Profile: **900 orders/hour** (3× A2 peak) for 30 min with realistic mix (60% card, 40% cash, 1.8 items/order, 30% with modifiers), plus KDS clients connected and menu reads every 30 s per POS.
+### Load (k6, light: run from a laptop against the Prod environment before go-live, outside opening hours)
+- Profile: **300 orders/hour** (A2 peak) for 15 min, plus one 5-minute burst at 600/hour with realistic mix (60% card, 40% cash, 1.8 items/order, 30% with modifiers), plus KDS clients connected and menu reads every 30 s per POS.
 - Pass criteria: p95 `POST /orders` < 300 ms, p95 payment-to-KDS < 2 s, **Kafka consumer lag < 5 s**, 0 errors except injected declines, Postgres CPU < 70%.
 
 ### Resilience scenarios (manual script + automated where possible)
@@ -49,6 +49,6 @@ E2E on PR for changes in `src/**` (≤ 10 min budget; otherwise nightly); Playwr
 ## Acceptance criteria
 1. All 7 E2E scenarios automated and green in CI.
 2. Playwright suite green on the chosen tablet's browser engine (Chromium for Android tablets, WebKit for iPad).
-3. Load test at 900 orders/hour meets all pass criteria; report stored in `tests/Load/results/`.
-4. Every resilience scenario run once with results documented; no lost or duplicated order, payment, ticket, stock movement or points.
+3. Load test at 300 orders/hour (with the 600/hour burst) meets all pass criteria on Postgres B1ms; if not, move to B2s; report stored in `tests/Load/results/`.
+4. Resilience: the host-kill, Kafka-outage and PSP-failure scenarios run once (the others are optional for MVP) with results documented; no lost or duplicated order, payment or ticket.
 5. Domain logic coverage ≥ 80% (§13).

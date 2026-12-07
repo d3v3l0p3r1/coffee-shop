@@ -54,7 +54,7 @@ Histogram `barista.order_to_ready_seconds` (received → ready) and `barista.wai
 Daily job deletes tickets older than 7 days.
 
 ## Acceptance criteria
-1. From `OrderPlaced` produced to `TicketCreated` received by a SignalR client: p95 < 1 s locally, < 2 s in Dev end to end from POS.
+1. From `OrderPlaced` produced to `TicketCreated` received by a SignalR client: p95 < 1 s locally, < 2 s in Azure end to end from POS.
 2. Start/Ready publish exactly one event each, even when the button is pressed twice.
 3. A cancel arriving before or after the ticket is handled correctly (both orders tested).
 4. Station filter returns only tickets with at least one line for that station; lines are tagged with their station.

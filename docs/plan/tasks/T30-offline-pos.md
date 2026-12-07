@@ -1,6 +1,8 @@
 # T30 · Offline-capable POS (queue, sync, offline cash)
 
-**Phase:** 4 · **Estimate:** L
+**Phase:** 6 (phase 2 features; moved out of MVP on 7 Dec 2026) · **Estimate:** L
+
+> At launch the shop uses a 4G/5G backup router and the paper cash fallback with later entry (T24, T31 runbook). This task replaces the paper step with an offline-capable POS.
 
 ## Goal
 When the shop's internet, Azure or the PSP is down, the counter keeps selling: menu stays available, cash orders are taken and printed locally, orders are queued in the tablet and sync automatically and exactly once when the connection returns.
@@ -25,10 +27,10 @@ T20, T23, T24, T26, T18; T23 open point on PSP offline mode.
 | `orders` | local copy of orders created on this device today (for the orders list while offline) |
 | `drawer` | current drawer session id and running expected cash |
 
-Staff PIN offline: roster includes a **device-local PIN verifier** (salted PBKDF2 hash per staff) **(spec choice)** so PIN switch works offline; staff token is not available offline, so actions are recorded with `staffId` and validated by the server on sync using the device token + `X-Offline-Staff-Id` (accepted only for synced offline commands, audited).
+Staff PIN offline: roster includes a **device-local PIN verifier** (salted PBKDF2 hash per staff) **(design choice)** so PIN switch works offline; staff token is not available offline, so actions are recorded with `staffId` and validated by the server on sync using the device token + `X-Offline-Staff-Id` (accepted only for synced offline commands, audited).
 
 ### Offline detection
-Online = last call to `/alive` of the host through Front Door succeeded within 10 s **and** SignalR connected. Banner shows "Offline – N orders waiting to sync".
+Online = last call to `/alive` of the host succeeded within 10 s **and** SignalR connected. Banner shows "Offline – N orders waiting to sync".
 
 ### Offline order flow
 1. Same UI. Totals are computed **on the client** with a shared C# `OrderCalculator` (the T18 domain library compiled into the WASM app; one code base, so results match the server). Uses the cached tax rules/rate.

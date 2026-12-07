@@ -12,7 +12,7 @@ Managers and the owner manage menu, store settings and staff, and (later) see re
 T14, T15, T16, T17. Later pages: T27, T28 (reports), T29 (inventory).
 
 ## Scope
-**In:** Blazor WASM app `src/Web/Admin` (**spec choice: WASM**, same stack as POS, static hosting), Entra sign-in (`coffeeshop-admin`, roles Manager/Owner/Admin); pages below.
+**In:** Blazor WASM app `src/Web/Admin` (**design choice: WASM**, same stack as POS, static hosting), Entra sign-in (`coffeeshop-admin`, roles Manager/Owner/Admin); pages below.
 **Out:** analytics dashboards (T39).
 
 ## Design — pages
@@ -25,7 +25,7 @@ T14, T15, T16, T17. Later pages: T27, T28 (reports), T29 (inventory).
 | Staff: list, add, deactivate, reset PIN, role | Catalog `/staff/*` | Manager |
 | Audit log viewer (filter by entity / user / date) | Catalog/Payments/Inventory `/admin/audit` | Owner |
 | Reports (phase 3): Z reports, quarterly sales tax export, tips export | Payments (T27, T28) | Manager/Owner |
-| Stock (phase 4): ingredients, levels, adjustments | Inventory (T29) | Manager |
+| Stock (phase 2): ingredients, levels, adjustments | Inventory (T29) | Manager |
 
 UX: form validation mirrors server rules; server problem details mapped to fields; unsaved changes warning; tax-rule matrix shows the accountant sign-off date (stored in store settings note).
 

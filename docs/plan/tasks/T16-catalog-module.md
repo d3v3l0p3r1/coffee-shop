@@ -60,7 +60,8 @@ Examples: size codes `S`,`M`,`L`; modifier group "Milk" (min 0, max 1) with opti
 | Recipe change | `RecipeChanged` |
 | Every one of the above | also write the latest full state to `catalog.menu-snapshot.v1` (key `menu:{id}` / `recipe:{id}`); a delete writes a tombstone (null value) |
 
-### Consumed events (`inventory.stock-events.v1`)
+### Consumed events (`inventory.stock-events.v1`) — active from phase 2
+In MVP there is no Inventory module (T29 moved to phase 2); staff mark items sold out by hand with `PATCH /admin/items/{id}/availability` (also from the POS). Build the handlers below when T29 lands.
 | Event | Handling |
 |---|---|
 | `StockDepleted` | insert `depleted_ingredients`; for every item whose recipe (any size) needs the ingredient as a **base** line (not only via an optional modifier), set unavailable with reason `StockDepleted`; options whose effect needs it become unavailable. |
@@ -68,12 +69,12 @@ Examples: size codes `S`,`M`,`L`; modifier group "Milk" (min 0, max 1) with opti
 | `StockLevelLow` | no state change (shown in admin as a warning via Inventory API). |
 
 ### Caching
-In-memory cache of the `/menu` response per store, invalidated on any change in this replica (single replica in MVP; Redis in T40 when scaling out). Front Door caches images (T32).
+In-memory cache of the `/menu` response per store, invalidated on any change in this replica (single replica in MVP; Redis in T40 when scaling out). The host serves images from blob with long cache headers (no CDN at launch).
 
 ## Acceptance criteria
 1. A manager creates "Latte" with sizes S/M/L, milk and syrup modifiers, allergens and a recipe; the POS menu shows it within 2 s (event + cache).
 2. Invalid input returns 400 problem details with field errors for every rule above.
-3. `StockDepleted` for oat milk makes "Oat milk" option unavailable but "Latte" stays available; `StockDepleted` for espresso beans makes all espresso drinks unavailable; a later `StockAdjusted` restores only items that were auto-disabled.
+3. (Phase 2, with T29) `StockDepleted` for oat milk makes "Oat milk" option unavailable but "Latte" stays available; `StockDepleted` for espresso beans makes all espresso drinks unavailable; a later `StockAdjusted` restores only items that were auto-disabled.
 4. Every change produces the right events with increasing `version`; consumers can rebuild the full menu from `catalog.menu-snapshot.v1` alone.
 5. `GET /menu` p95 < 50 ms from cache; 304 when unchanged.
 6. Image upload stores two resized WebP files and returns their URLs.

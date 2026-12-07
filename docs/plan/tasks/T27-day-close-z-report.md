@@ -6,7 +6,7 @@
 At the end of each business day a manager counts the drawer and closes the day; the system produces an immutable Z report (sales, tax, payments by method, tips per staff, refunds, cash variance) that reconciles with the PSP, plus a tips export for payroll.
 
 ## Plan refs
-§4.2 (end-of-day Z report, cash drawer reconciliation), §10.1 tips (card and cash tips per shift, export to payroll; no tip split logic), §15 phase 3 exit ("card and cash sales reconcile with PSP report"), ADR-016 (reports in Payments, spec choice).
+§4.2 (end-of-day Z report, cash drawer reconciliation), §10.1 tips (card and cash tips per shift, export to payroll; no tip split logic), §15 phase 3 exit ("card and cash sales reconcile with PSP report"), ADR-016 (reports in Payments, design choice).
 
 ## Depends on
 T23, T24, T25, T26, T02 B3 (tip policy) and B7 (payroll import format).

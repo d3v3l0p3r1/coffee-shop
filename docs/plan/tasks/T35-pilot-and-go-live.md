@@ -22,14 +22,15 @@ All MVP tasks T01–T34; T02 B1 (certificate) is **blocking**.
 - [ ] Accountant sign-off on tax rules (T17) and on a sample tax report (T28).
 - [ ] PSP live keys in Prod Key Vault; live terminals registered (T23); a $1 live card sale and refund done.
 - [ ] Printers, cash drawer, tablets, KDS screens installed on staff VLAN; 4G failover tested.
-- [ ] Final menu, prices, recipes and opening stock entered (T22, T29).
+- [ ] Final menu and prices entered (T22); recipes optional until inventory (T29, phase 2).
+- [ ] Paper cash fallback kit at the counter: numbered slip pad, printed price list with tax table, pen; staff drilled once.
 - [ ] Staff accounts and PINs created; device accounts signed in.
 - [ ] Security checklist (T32), load test (T33), restore test (T34) done.
 - [ ] Alerts route to the on-call phone; on-call rota for opening hours of the first 2 weeks.
-- [ ] Runbooks printed at the counter: internet down, PSP down, cash only.
+- [ ] Runbooks printed at the counter: internet down (paper cash fallback), PSP down, cash only.
 
 ### Training (2 sessions of 1 hour + practice in a "training store")
-Create a second store `TRAINING` in Prod-like Dev with Fake PSP. Topics: PIN switch, for-here/to-go and why (tax), modifiers, card and cash, rounding, tips, refunds (manager), 86 an item, offline mode drill, day close.
+Before the data reset (T11), use the Azure environment with the Fake PSP for training; after go-live use a `TRAINING` store with the Fake PSP enabled only for that store. Topics: PIN switch, for-here/to-go and why (tax), modifiers, card and cash, rounding, tips, refunds (manager), 86 an item, paper cash fallback drill and later entry, day close.
 
 ### Soft opening week
 - Daily: Z report vs PSP vs counted cash; any variance investigated the same day.

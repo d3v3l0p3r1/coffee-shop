@@ -72,7 +72,7 @@ public interface IKafkaProducer { Task ProduceAsync(OutgoingMessage message, Can
 - Metrics: messages consumed/produced, handler duration, failures, retry count, DLQ count. Consumer lag is measured by KEDA/Event Hubs metrics (T31).
 
 ## Acceptance criteria
-1. A sample producer module and consumer module in the host exchange an event through local Kafka (Aspire) and through Event Hubs Standard in Dev using managed identity, without code changes (config only).
+1. A sample producer module and consumer module in the host exchange an event through local Kafka (Aspire) and through Event Hubs Standard in Azure using managed identity, without code changes (config only).
 2. A handler that throws a transient exception 2 times then succeeds processes the message once, with no retry-topic message.
 3. A handler that always throws: message goes to `platform.retry.v1` 3 times with growing delays, then to `platform.dlq.v1` with error headers; the consumer keeps processing other messages meanwhile.
 4. A message with invalid JSON goes straight to DLQ.
@@ -83,8 +83,8 @@ public interface IKafkaProducer { Task ProduceAsync(OutgoingMessage message, Can
 9. The scaffold's `KafkaConsumerService`/`KafkaEventPublisher` are replaced.
 
 ## Tests
-Integration tests with Testcontainers Kafka for criteria 2–7. Unit tests for header mapping and backoff schedule. One manual test against Dev Event Hubs (criterion 1), documented in the PR.
+Integration tests with Testcontainers Kafka for criteria 2–7. Unit tests for header mapping and backoff schedule. One manual test against Azure Event Hubs (criterion 1), documented in the PR.
 
 ## Open points
 - Event Hubs Kafka endpoint limits: check consumer groups per hub (20 on Standard) against the topic table.
-- **Test transport:** an in-memory transport (`AddInMemoryMessaging()`) for fast unit/integration tests of a single module only. Dev, Azure test environments and Prod always use Kafka (D16).
+- **Test transport:** an in-memory transport (`AddInMemoryMessaging()`) for fast unit/integration tests of a single module only. The Azure environment always uses Kafka (D16).
