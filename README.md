@@ -12,16 +12,20 @@ so any module can later move into its own microservice.
 
 ```
 src/
+  AppHost/CoffeeShop.AppHost/      Aspire: local Kafka + Kafka UI, Postgres + pgAdmin, migrate, host
+  ServiceDefaults/                 OpenTelemetry, /health and /alive, resilience, problem details
   Host/CoffeeShop.Host/            the one deployable: composes modules, no business logic
   BuildingBlocks/
-    CoffeeShop.Modularity/         module settings (Modules:<Name>:Enabled); IModule in T05
+    CoffeeShop.Modularity/         IModule, AddModules/MapModules, Modules:<Name>:Enabled
     CoffeeShop.Messaging/          Kafka publisher and consumers (rebuilt in T08/T09)
     CoffeeShop.Contracts/          scaffold events (split into per-module .Contracts in T07)
   Modules/<Name>/
     CoffeeShop.<Name>/             implementation, internal types, one public <Name>Module class
     CoffeeShop.<Name>.Contracts/   public surface: events, query interfaces, DTOs
     CoffeeShop.<Name>.Tests/
-tests/Integration/                 host-level tests
+tests/Architecture/                module rules (run on every PR) + a deliberately broken fixture module
+tests/Integration/                 host tests (WebApplicationFactory) and the Aspire smoke test (Docker)
+templates/module/                  `dotnet new coffeeshop-module` template
 infra/                             Bicep
 docs/{adr,runbooks,diagrams,ux,plan}/
 ```
@@ -38,7 +42,7 @@ docs/{adr,runbooks,diagrams,ux,plan}/
 | Loyalty | `loyalty` | scaffold code, T36 (phase 2) | no |
 | Notifications | `notifications` | empty, T38 (phase 2) | no |
 
-Module rules (enforced by architecture tests from T05):
+Module rules (enforced by `tests/Architecture`):
 - A module references only BuildingBlocks and other modules' `.Contracts` projects, never another module's implementation.
 - State changes between modules only through integration events over Kafka; read-only queries through a `.Contracts` query interface (e.g. `ICatalogQueries`).
 - Each module owns one Postgres schema named after it, its own consumer group and (from T09) its own outbox.
@@ -46,7 +50,7 @@ Module rules (enforced by architecture tests from T05):
 
 ## Build and test
 
-Requirements: .NET 10 SDK (pinned in `global.json`), Docker for local infrastructure.
+Requirements: .NET 10 SDK (pinned in `global.json`). Docker for the Aspire smoke test and local runs.
 
 ```bash
 dotnet build CoffeeShop.slnx              # zero warnings: warnings are errors
@@ -56,16 +60,25 @@ dotnet format CoffeeShop.slnx --verify-no-changes
 
 ## Run locally
 
-Until the Aspire AppHost lands (T05):
+Requirements: Docker and the Aspire CLI (`dotnet tool install -g Aspire.Cli`) or just the .NET SDK.
 
 ```bash
-docker compose up -d                                  # Kafka, Kafka UI (http://localhost:8080), Postgres
-dotnet run --project src/Host/CoffeeShop.Host         # http://localhost:5000
-curl localhost:5000/alive
+aspire run                                            # or: dotnet run --project src/AppHost/CoffeeShop.AppHost
 ```
 
-Database schemas are created by migrations through the host's `migrate` command (T06); the host never
-changes the schema on startup.
+The Aspire dashboard opens with Kafka (+ Kafka UI), Postgres (+ pgAdmin), the `migrate` job and the `host`.
+The host waits for `migrate` to finish; it never changes the schema on startup. All catalogue topics
+(`TopicCatalog`) are created with their partition counts.
+
+## New module
+
+```bash
+dotnet new install ./templates/module
+cd src/Modules && dotnet new coffeeshop-module -n Bakery
+```
+
+Then add the three projects to `CoffeeShop.slnx`, reference `CoffeeShop.Bakery` from the host and add
+`typeof(BakeryModule)` to `AddModules` in `src/Host/CoffeeShop.Host/Program.cs`.
 
 ## Configuration
 
@@ -74,7 +87,13 @@ changes the schema on startup.
 | `ConnectionStrings:coffeeshop` | local Postgres in Development | the one database; each module uses its own schema |
 | `Kafka:BootstrapServers` | `localhost:9092` | Kafka or the Event Hubs Kafka endpoint (`<ns>.servicebus.windows.net:9093`) |
 | `Kafka:ConnectionString` | empty | Event Hubs connection string (SASL PLAIN); managed identity replaces it in T08 |
+| `ConnectionStrings:kafka` | set by Aspire | overrides `Kafka:BootstrapServers` |
+| `Kafka:CreateTopics` | `false` (`true` from the AppHost) | create the catalogue topics at startup (local only) |
 | `Modules:<Name>:Enabled` | `true` (Loyalty, Notifications `false`) | switch a module on or off |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | set by Aspire | export traces, metrics, logs over OTLP |
+| `APPLICATIONINSIGHTS_CONNECTION_STRING` | empty | export to Azure Monitor |
+
+Endpoints: `/alive` (liveness), `/health` (readiness: Postgres, Kafka; 503 when one is down), `/openapi/v1.json` in Development.
 
 ## Deploy to Azure
 

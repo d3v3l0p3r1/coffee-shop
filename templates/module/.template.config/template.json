@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Coffee Shop",
+  "classifications": ["CoffeeShop", "Module"],
+  "identity": "CoffeeShop.Module",
+  "name": "Coffee Shop module",
+  "shortName": "coffeeshop-module",
+  "description": "A module for the CoffeeShop modular monolith: implementation, .Contracts and .Tests projects (run from src/Modules/<Name>).",
+  "tags": { "language": "C#", "type": "project" },
+  "sourceName": "Sample",
+  "preferNameDirectory": true,
+  "symbols": {
+    "nameLower": {
+      "type": "generated",
+      "generator": "casing",
+      "parameters": { "source": "name", "toLower": true },
+      "replaces": "sample"
+    }
+  },
+  "postActions": []
+}

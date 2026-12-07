@@ -5,10 +5,13 @@
     <UserSecretsId>coffeeshop-host</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="AspNetCore.HealthChecks.NpgSql" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\ServiceDefaults\CoffeeShop.ServiceDefaults\CoffeeShop.ServiceDefaults.csproj" />
     <ProjectReference Include="..\..\BuildingBlocks\CoffeeShop.Messaging\CoffeeShop.Messaging.csproj" />
+    <ProjectReference Include="..\..\BuildingBlocks\CoffeeShop.Modularity\CoffeeShop.Modularity.csproj" />
     <ProjectReference Include="..\..\Modules\Catalog\CoffeeShop.Catalog\CoffeeShop.Catalog.csproj" />
     <ProjectReference Include="..\..\Modules\Ordering\CoffeeShop.Ordering\CoffeeShop.Ordering.csproj" />
     <ProjectReference Include="..\..\Modules\Payments\CoffeeShop.Payments\CoffeeShop.Payments.csproj" />

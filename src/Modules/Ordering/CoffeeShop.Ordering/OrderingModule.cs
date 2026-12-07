@@ -15,20 +15,20 @@ using Microsoft.Extensions.Hosting;
 namespace CoffeeShop.Ordering;
 
 /// <summary>Ordering module: order lifecycle and pricing. Owns the <c>ordering</c> schema.</summary>
-public static class OrderingModule
+public sealed class OrderingModule : IModule
 {
     /// <summary>Module name: route prefix, schema and consumer group.</summary>
     public const string Name = "ordering";
 
-    /// <summary>Registers the module's services when <c>Modules:Ordering:Enabled</c> is true (default).</summary>
-    public static IHostApplicationBuilder AddOrderingModule(this IHostApplicationBuilder builder)
+    string IModule.Name => Name;
+
+    /// <inheritdoc />
+    public IReadOnlyCollection<Type> RequiredQueries => [typeof(ICatalogQueries)];
+
+    /// <inheritdoc />
+    public void Register(IHostApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        if (!builder.Configuration.IsModuleEnabled("Ordering"))
-        {
-            return builder;
-        }
-
         builder.Services.Configure<JsonOptions>(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         builder.Services.AddDbContext<OrderingDbContext>(o => o.UseNpgsql(
             builder.Configuration.GetConnectionString("coffeeshop"),
@@ -36,23 +36,16 @@ public static class OrderingModule
         builder.Services
             .AddEventHandler<PaymentCompleted, PaymentCompletedHandler>(Name)
             .AddEventHandler<PaymentFailed, PaymentFailedHandler>(Name);
-        return builder;
     }
 
-    /// <summary>Maps the module's endpoints under <c>/api/ordering</c>.</summary>
-    public static WebApplication MapOrderingModule(this WebApplication app)
+    /// <inheritdoc />
+    public void Map(WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        if (!app.Configuration.IsModuleEnabled("Ordering"))
-        {
-            return app;
-        }
-
         var orders = app.MapGroup($"/api/{Name}/orders").WithTags(Name);
         orders.MapGet("/{id:guid}", GetOrder);
         orders.MapPost("/", PlaceOrder);
         orders.MapPost("/{id:guid}/status", UpdateStatus);
-        return app;
     }
 
     private static async Task<IResult> GetOrder(Guid id, OrderingDbContext db, CancellationToken ct) =>

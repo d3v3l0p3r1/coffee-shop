@@ -8,11 +8,25 @@ namespace CoffeeShop.Messaging;
 
 public static class MessagingExtensions
 {
-    /// <summary>Registers the Kafka publisher, bound to the "Kafka" configuration section. Called once by the host.</summary>
+    /// <summary>
+    /// Registers the Kafka publisher (bound to the "Kafka" section, with <c>ConnectionStrings:kafka</c> from Aspire
+    /// as bootstrap servers when present), the Kafka readiness check and the development topic initializer.
+    /// Called once by the host.
+    /// </summary>
     public static IServiceCollection AddKafkaMessaging(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<KafkaOptions>(configuration.GetSection(KafkaOptions.SectionName));
+        services.PostConfigure<KafkaOptions>(o =>
+        {
+            if (configuration.GetConnectionString("kafka") is { Length: > 0 } fromAspire)
+            {
+                o.BootstrapServers = fromAspire;
+            }
+        });
         services.TryAddSingleton<IEventPublisher, KafkaEventPublisher>();
+        services.AddHostedService<KafkaTopicInitializer>();
+        services.TryAddSingleton<KafkaHealthCheck>();
+        services.AddHealthChecks().AddCheck<KafkaHealthCheck>("kafka", tags: ["ready"]);
         return services;
     }
 
