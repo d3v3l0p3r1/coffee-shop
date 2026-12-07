@@ -1,3 +1,11 @@
+---
+tags:
+  - type/docs
+  - docs/plan
+aliases:
+  - Project plan
+---
+
 # Coffee Shop Platform: Project Plan
 
 > **Status:** v0.4, 7 December 2026: **all decisions closed** (section 17); one developer, Azure under $100/month. (v0.3: **modular monolith first**, built so each module can later become a microservice; see section 3. v0.2: location set to Manhattan, New York City; see section 10.1)
