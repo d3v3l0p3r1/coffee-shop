@@ -1,3 +1,4 @@
+using CoffeeShop.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace CoffeeShop.Catalog;
@@ -18,13 +19,14 @@ internal sealed class MenuItemSize
     public decimal Price { get; set; }
 }
 
-internal sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbContext(options)
+internal sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : CoffeeShopDbContext(options)
 {
+    public override string Schema => CatalogModule.Name;
+
     public DbSet<MenuItem> MenuItems => Set<MenuItem>();
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
-        modelBuilder.HasDefaultSchema(CatalogModule.Name);
         modelBuilder.Entity<MenuItem>(item =>
         {
             item.Property(x => x.Name).HasMaxLength(100);

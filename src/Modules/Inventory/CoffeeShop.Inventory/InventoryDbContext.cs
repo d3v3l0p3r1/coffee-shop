@@ -1,3 +1,4 @@
+using CoffeeShop.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace CoffeeShop.Inventory;
@@ -29,15 +30,16 @@ internal sealed class ProcessedOrder
     public DateTimeOffset ProcessedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
-internal sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : DbContext(options)
+internal sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : CoffeeShopDbContext(options)
 {
+    public override string Schema => InventoryModule.Name;
+
     public DbSet<StockItem> Stock => Set<StockItem>();
     public DbSet<RecipeComponent> Recipes => Set<RecipeComponent>();
     public DbSet<ProcessedOrder> ProcessedOrders => Set<ProcessedOrder>();
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
-        modelBuilder.HasDefaultSchema(InventoryModule.Name);
         modelBuilder.Entity<StockItem>(stock =>
         {
             stock.HasIndex(x => new { x.StoreId, x.Ingredient }).IsUnique();
