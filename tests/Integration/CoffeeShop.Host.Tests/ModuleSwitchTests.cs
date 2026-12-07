@@ -25,6 +25,21 @@ public sealed class ModuleSwitchTests
     }
 
     [Fact]
+    public async Task Enabled_modules_answer_the_deployment_ping_and_disabled_ones_do_not()
+    {
+        using var host = Start();
+        using var client = host.CreateClient();
+        var ct = TestContext.Current.CancellationToken;
+
+        using var ordering = await client.GetAsync(new Uri("/api/ordering/_ping", UriKind.Relative), ct);
+        using var loyalty = await client.GetAsync(new Uri("/api/loyalty/_ping", UriKind.Relative), ct);
+
+        Assert.Equal(HttpStatusCode.OK, ordering.StatusCode);
+        Assert.Contains("\"ordering\"", await ordering.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NotFound, loyalty.StatusCode);
+    }
+
+    [Fact]
     public void Loyalty_and_notifications_are_off_by_default()
     {
         using var host = Start();

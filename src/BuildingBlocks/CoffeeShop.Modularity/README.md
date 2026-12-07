@@ -14,7 +14,7 @@ The module contract and host-side registration. Part of [[src/BuildingBlocks/REA
 |---|---|
 | `IModule` | `Name` (lower-case: schema, consumer group, `/api/<name>`), `EnabledByDefault`, `ProvidedQueries`, `RequiredQueries`, `Register(IHostApplicationBuilder)`, `Map(WebApplication)`. Implementations: public, sealed, parameterless constructor. |
 | `ModuleExtensions.AddModules(params Type[])` | Creates every module, registers enabled ones. Throws on duplicate names, and when an enabled module requires a query interface that no enabled module provides (message mentions `Modules:<Owner>:BaseUrl`, HTTP clients come in T44). |
-| `ModuleExtensions.MapModules()` | Maps enabled modules; tags the request `Activity` with `module=<name>` for `/api/<name>` and `/hubs/<name>`. |
+| `ModuleExtensions.MapModules()` | Maps enabled modules plus `GET /api/<name>/_ping` (deployment smoke test, hidden from OpenAPI); tags the request `Activity` with `module=<name>` for `/api/<name>` and `/hubs/<name>`. |
 | `ModuleExtensions.IsEnabled()` | Reads `Modules:<Name>:Enabled`, falls back to `EnabledByDefault`. |
 | `ModuleCatalog` | Singleton in DI: `All` and `Enabled` modules. |
 

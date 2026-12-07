@@ -117,7 +117,7 @@ Endpoints: `/alive` (liveness), `/health` (readiness: Postgres, Kafka; 503 when 
 
 ## Deploy to Azure
 
-One environment (`prod`, East US 2) from `infra/main.bicep`: Container Apps (one app `ca-coffeeshop-host`, scaled to zero outside opening hours), Event Hubs Standard (Kafka), PostgreSQL B1ms (private, Entra auth only), Key Vault, Storage, Communication Services, monitoring and a $100 budget. No passwords: everything uses managed identities. Estimate ≈ $61–69/month. Steps, custom domain and cost table: [infra/README.md](infra/README.md). The deployment pipeline comes with T12.
+One environment (`prod`, East US 2) from `infra/main.bicep`: Container Apps (one app `ca-coffeeshop-host`, scaled to zero outside opening hours), Event Hubs Standard (Kafka), PostgreSQL B1ms (private, Entra auth only), Key Vault, Storage, Communication Services, monitoring and a $100 budget. No passwords: everything uses managed identities. Estimate ≈ $61–69/month. Steps, custom domain and cost table: [infra/README.md](infra/README.md). `.github/workflows/deploy.yml` ships every merge to `main`: one image (SDK container build), the migration job, a new revision with 0% traffic, a smoke test on its own URL, then the traffic switch (owner approval once `GO_LIVE=true`). One-time setup: `infra/scripts/setup-github-oidc.sh`. Runbooks: [rollback](docs/runbooks/rollback.md), [migrations](docs/runbooks/db-migrations.md).
 
 ## Events
 

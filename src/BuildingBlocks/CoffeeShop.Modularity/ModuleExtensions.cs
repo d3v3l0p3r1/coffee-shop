@@ -42,7 +42,8 @@ public static class ModuleExtensions
     }
 
     /// <summary>
-    /// Maps the endpoints of every enabled module and tags each request's activity with <c>module=&lt;name&gt;</c>.
+    /// Maps the endpoints of every enabled module (plus <c>/api/&lt;module&gt;/_ping</c> for the deployment smoke test)
+    /// and tags each request's activity with <c>module=&lt;name&gt;</c>.
     /// </summary>
     public static WebApplication MapModules(this WebApplication app)
     {
@@ -61,6 +62,9 @@ public static class ModuleExtensions
 
         foreach (var module in catalog.Enabled)
         {
+            // Deployment smoke test (T12): proves the module is enabled and routed in this revision.
+            app.MapGet($"/api/{module.Name}/_ping", () => Results.Ok(new { module = module.Name }))
+                .ExcludeFromDescription();
             module.Map(app);
         }
 
