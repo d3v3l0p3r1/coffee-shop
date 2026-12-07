@@ -66,7 +66,7 @@ coffee-shop/
 
 ### Build settings
 `Directory.Build.props` adds: `AnalysisLevel` `latest-recommended`, `EnforceCodeStyleInBuild` true, `InvariantGlobalization` true for the host. Module implementation projects add `InternalsVisibleTo` only for their own `.Tests` project.
-`global.json`: pin the .NET 10 SDK feature band (e.g. `10.0.1xx`, `rollForward: latestPatch`).
+`global.json`: pin the .NET 10 SDK minimum (`10.0.100`, `rollForward: latestFeature`) so any 10.0.x SDK satisfies it.
 
 ### Repo rules
 - `main` protected: PR required, 1 approval, CI green, squash merge.
