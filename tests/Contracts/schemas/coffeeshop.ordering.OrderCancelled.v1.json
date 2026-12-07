@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "properties": {
+    "orderId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "reason": {
+      "enum": [
+        "PaymentFailed",
+        "PaymentTimeout",
+        "CancelledByStaff",
+        "CancelledByCustomer",
+        "PaymentAfterCancel"
+      ]
+    },
+    "wasPaid": {
+      "type": "boolean"
+    },
+    "storeId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "orderId",
+    "reason",
+    "wasPaid",
+    "storeId"
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "type": "object",
+  "properties": {
+    "menuItemId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sizeCode": {
+      "type": "string"
+    },
+    "oldPrice": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$"
+    },
+    "newPrice": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$"
+    },
+    "version": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "storeId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "menuItemId",
+    "sizeCode",
+    "oldPrice",
+    "newPrice",
+    "version",
+    "storeId"
+  ]
+}

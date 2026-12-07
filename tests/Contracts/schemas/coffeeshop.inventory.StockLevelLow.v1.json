@@ -1,0 +1,45 @@
+{
+  "type": "object",
+  "properties": {
+    "ingredientId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "type": "string"
+    },
+    "quantityOnHand": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$"
+    },
+    "reorderThreshold": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$"
+    },
+    "unit": {
+      "type": "string"
+    },
+    "storeId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "ingredientId",
+    "name",
+    "quantityOnHand",
+    "reorderThreshold",
+    "unit",
+    "storeId"
+  ]
+}

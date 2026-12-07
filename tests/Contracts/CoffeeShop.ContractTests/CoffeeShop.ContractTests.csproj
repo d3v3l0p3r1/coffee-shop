@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\CoffeeShop.Messaging\CoffeeShop.Messaging.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Catalog\CoffeeShop.Catalog.Contracts\CoffeeShop.Catalog.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Ordering\CoffeeShop.Ordering.Contracts\CoffeeShop.Ordering.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Payments\CoffeeShop.Payments.Contracts\CoffeeShop.Payments.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Barista\CoffeeShop.Barista.Contracts\CoffeeShop.Barista.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Inventory\CoffeeShop.Inventory.Contracts\CoffeeShop.Inventory.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Loyalty\CoffeeShop.Loyalty.Contracts\CoffeeShop.Loyalty.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Notifications\CoffeeShop.Notifications.Contracts\CoffeeShop.Notifications.Contracts.csproj" />
+  </ItemGroup>
+</Project>

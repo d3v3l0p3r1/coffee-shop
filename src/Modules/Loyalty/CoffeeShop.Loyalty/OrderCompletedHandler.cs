@@ -1,5 +1,5 @@
-using CoffeeShop.Contracts;
 using CoffeeShop.Messaging;
+using CoffeeShop.Ordering.Contracts.Events;
 using Microsoft.Extensions.Options;
 
 namespace CoffeeShop.Loyalty;
@@ -14,15 +14,15 @@ internal sealed class OrderCompletedHandler(LoyaltyDbContext db, IOptions<Loyalt
 {
     public async Task HandleAsync(OrderCompleted @event, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrEmpty(@event.CustomerId))
+        if (@event.CustomerId?.ToString() is not { } customerId)
         {
             return; // guest order
         }
 
-        var account = await db.Accounts.FindAsync([@event.CustomerId], cancellationToken);
+        var account = await db.Accounts.FindAsync([customerId], cancellationToken);
         if (account is null)
         {
-            account = new LoyaltyAccount { CustomerId = @event.CustomerId };
+            account = new LoyaltyAccount { CustomerId = customerId };
             db.Accounts.Add(account);
         }
 

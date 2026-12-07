@@ -1,0 +1,58 @@
+{
+  "type": "object",
+  "properties": {
+    "ingredientId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "delta": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$"
+    },
+    "quantityOnHand": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$"
+    },
+    "unit": {
+      "type": "string"
+    },
+    "reason": {
+      "enum": [
+        "Delivery",
+        "Count",
+        "Waste",
+        "Correction"
+      ]
+    },
+    "adjustedByStaffId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "storeId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "ingredientId",
+    "delta",
+    "quantityOnHand",
+    "unit",
+    "reason",
+    "adjustedByStaffId",
+    "storeId"
+  ]
+}

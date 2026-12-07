@@ -1,3 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Public surface of the module: integration events (T07), query interfaces and DTOs. BCL only. -->
+  <!-- Public surface of the module: integration events, query interfaces and DTOs. BCL + Messaging.Abstractions only. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Messaging.Abstractions\CoffeeShop.Messaging.Abstractions.csproj" />
+    <ProjectReference Include="..\..\Ordering\CoffeeShop.Ordering.Contracts\CoffeeShop.Ordering.Contracts.csproj" />
+  </ItemGroup>
 </Project>

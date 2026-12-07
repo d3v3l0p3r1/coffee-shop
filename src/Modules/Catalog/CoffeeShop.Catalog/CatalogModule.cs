@@ -1,5 +1,5 @@
 using CoffeeShop.Catalog.Contracts;
-using CoffeeShop.Contracts;
+using CoffeeShop.Catalog.Contracts.Events;
 using CoffeeShop.Messaging;
 using CoffeeShop.Modularity;
 using CoffeeShop.Persistence;
@@ -58,17 +58,26 @@ public sealed class CatalogModule : IModule
         return TypedResults.Created($"/api/{Name}/menu/{item.Id}", item);
     }
 
-    private static async Task<IResult> SetAvailability(Guid id, bool isAvailable, CatalogDbContext db, IEventPublisher events, CancellationToken ct)
+    private static async Task<IResult> SetAvailability(
+        Guid id, bool isAvailable, CatalogDbContext db, ICurrentStore store, IEventPublisher events, CancellationToken ct)
     {
         if (await db.MenuItems.FindAsync([id], ct) is not { } item)
         {
             return TypedResults.NotFound();
         }
 
+        if (store.StoreId is not { } storeId)
+        {
+            return TypedResults.Problem("Unknown store: send the X-Store-Id header (T14 takes it from the token).", statusCode: StatusCodes.Status400BadRequest);
+        }
+
         item.IsAvailable = isAvailable;
+        item.Version++;
         await db.SaveChangesAsync(ct);
         // TODO(T09): publish through the outbox so the save and the publish cannot diverge.
-        await events.PublishAsync(item.Id.ToString(), new MenuItemChanged(item.Id, item.Name, item.IsAvailable), ct);
+        await events.PublishAsync(item.Id.ToString(), new MenuItemAvailabilityChanged(
+            item.Id, item.IsAvailable, AvailabilityReason.Manual, IngredientId: null, item.Version)
+        { StoreId = storeId }, ct);
         return TypedResults.NoContent();
     }
 }

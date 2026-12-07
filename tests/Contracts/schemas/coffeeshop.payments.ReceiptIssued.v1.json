@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "properties": {
+    "receiptId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "orderId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "receiptNumber": {
+      "type": "string"
+    },
+    "deliveredVia": {
+      "enum": [
+        "Print",
+        "Email",
+        "None"
+      ]
+    },
+    "customerId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "storeId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "receiptId",
+    "orderId",
+    "receiptNumber",
+    "deliveredVia",
+    "customerId",
+    "storeId"
+  ]
+}

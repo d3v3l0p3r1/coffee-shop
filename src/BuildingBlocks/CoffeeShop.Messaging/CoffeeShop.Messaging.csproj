@@ -4,6 +4,6 @@
     <PackageReference Include="Confluent.Kafka" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\CoffeeShop.Contracts\CoffeeShop.Contracts.csproj" />
+    <ProjectReference Include="..\CoffeeShop.Messaging.Abstractions\CoffeeShop.Messaging.Abstractions.csproj" />
   </ItemGroup>
 </Project>

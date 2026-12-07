@@ -2,6 +2,6 @@
   <!-- Test fixture: a .Contracts project that breaks the rules on purpose (depends on EF Core). -->
   <ItemGroup>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
-    <ProjectReference Include="..\..\..\src\BuildingBlocks\CoffeeShop.Contracts\CoffeeShop.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\CoffeeShop.Messaging.Abstractions\CoffeeShop.Messaging.Abstractions.csproj" />
   </ItemGroup>
 </Project>

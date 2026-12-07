@@ -17,13 +17,11 @@ internal static class ArchitectureRules
     [
         "CoffeeShop.Modularity", "CoffeeShop.Messaging", "CoffeeShop.Messaging.Abstractions",
         "CoffeeShop.Persistence", "CoffeeShop.Security",
-        "CoffeeShop.Contracts", // scaffold events, removed in T07
     ];
 
     private static readonly string[] AllowedForContracts =
     [
         "CoffeeShop.Messaging.Abstractions",
-        "CoffeeShop.Contracts", // scaffold events, removed in T07
     ];
 
     /// <summary>Rule 1: a module depends only on building blocks and other modules' .Contracts.</summary>

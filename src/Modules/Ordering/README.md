@@ -7,8 +7,9 @@ Order lifecycle and pricing.
 | Endpoint | Purpose |
 |---|---|
 | `GET /api/ordering/orders/{id}` | one order |
-| `POST /api/ordering/orders` | place an order (prices from `ICatalogQueries`), publishes `OrderPlaced` |
+| `POST /api/ordering/orders` | place an order (prices from `ICatalogQueries`), publishes `OrderCreated` |
 | `POST /api/ordering/orders/{id}/status` | Paid → Preparing → Ready → Completed, publishes `OrderCompleted` |
 
-Consumes `PaymentCompleted`, `PaymentFailed` (consumer group `ordering`).
+Consumes `PaymentSucceeded` → order Paid, publishes `OrderPlaced` (consumer group `ordering`). A declined card leaves the order pending.
+Publishes to `ordering.order-events.v1`: `OrderCreated`, `OrderPlaced`, `OrderCancelled` (T18), `OrderCompleted`. Contracts: `CoffeeShop.Ordering.Contracts` (also the shared `OrderLine` and enums).
 The scaffold's barista queue endpoint moved out: the Barista module (T19) owns the queue. Rebuilt in T18.

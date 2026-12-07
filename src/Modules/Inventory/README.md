@@ -11,4 +11,4 @@ Stock per store and recipes. Phase 2 (T29); scaffold code kept as a starting poi
 | `POST /api/inventory/{storeId}/deliveries` | add a delivery |
 | `PUT /api/inventory/recipes/{menuItemId}/{size}` | set a recipe |
 
-Consumes `OrderCompleted` (consumer group `inventory`), publishes `StockLow`.
+Consumes `OrderCompleted` (consumer group `inventory`), publishes `StockLevelLow` to `inventory.stock-events.v1`.

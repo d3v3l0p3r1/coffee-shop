@@ -17,12 +17,14 @@ src/
   Host/CoffeeShop.Host/            the one deployable: composes modules, no business logic
   BuildingBlocks/
     CoffeeShop.Modularity/         IModule, AddModules/MapModules, Modules:<Name>:Enabled
-    CoffeeShop.Messaging/          Kafka publisher and consumers (rebuilt in T08/T09)
-    CoffeeShop.Contracts/          scaffold events (split into per-module .Contracts in T07)
+    CoffeeShop.Messaging.Abstractions/  IntegrationEvent, [EventType], envelope headers, JSON options, EventTypeRegistry
+    CoffeeShop.Messaging/          Kafka publisher, one consumer per module, topic catalogue (rebuilt in T08/T09)
+    CoffeeShop.Persistence/        EF Core base DbContext, Money, store filter, migration runner
   Modules/<Name>/
     CoffeeShop.<Name>/             implementation, internal types, one public <Name>Module class
     CoffeeShop.<Name>.Contracts/   public surface: events, query interfaces, DTOs
     CoffeeShop.<Name>.Tests/
+tests/Contracts/                   event schemas (schemas/*.json) + compatibility and round-trip tests
 tests/Architecture/                module rules (run on every PR) + a deliberately broken fixture module
 tests/Integration/                 host tests (WebApplicationFactory) and the Aspire smoke test (Docker)
 templates/module/                  `dotnet new coffeeshop-module` template
@@ -100,3 +102,12 @@ Endpoints: `/alive` (liveness), `/health` (readiness: Postgres, Kafka; 503 when 
 `infra/main.bicep` creates Log Analytics, Container Registry, Event Hubs (Kafka endpoint), PostgreSQL
 Flexible Server with the `coffeeshop` database, and one container app `host`. T11 reworks it into the final
 sub-$100/month setup with managed identity; T12 adds the deployment pipeline.
+
+## Events
+
+Every event lives in its producer's `.Contracts` project (`CoffeeShop.<Module>.Contracts/Events`) with an
+`[EventType("coffeeshop.<module>.<Name>.v1", Topic = ...)]` attribute; the topic table is
+`src/BuildingBlocks/CoffeeShop.Messaging/TopicCatalog.cs` (9 of the 10 event hubs of Event Hubs Standard).
+Payload: JSON, camelCase, enums as strings; envelope in CloudEvents Kafka headers (`ce_id`, `ce_type`, ...).
+`tests/Contracts/schemas/<ce_type>.json` is the committed contract: removing, renaming or retyping a field, or
+making one required, fails the build. Only add optional fields; a breaking change needs a new type or `.v2` topic.

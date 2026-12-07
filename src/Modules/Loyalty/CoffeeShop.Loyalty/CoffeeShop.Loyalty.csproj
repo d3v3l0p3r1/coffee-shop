@@ -8,5 +8,6 @@
     <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Modularity\CoffeeShop.Modularity.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Persistence\CoffeeShop.Persistence.csproj" />
     <ProjectReference Include="..\CoffeeShop.Loyalty.Contracts\CoffeeShop.Loyalty.Contracts.csproj" />
+    <ProjectReference Include="..\..\Ordering\CoffeeShop.Ordering.Contracts\CoffeeShop.Ordering.Contracts.csproj" />
   </ItemGroup>
 </Project>

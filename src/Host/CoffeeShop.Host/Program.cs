@@ -8,6 +8,7 @@ using CoffeeShop.Modularity;
 using CoffeeShop.Notifications;
 using CoffeeShop.Ordering;
 using CoffeeShop.Payments;
+using CoffeeShop.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -42,6 +43,18 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseExceptionHandler();
+
+// Until T14 takes the store from the token claim `store_id`: accept it from a header.
+app.Use(async (context, next) =>
+{
+    if (Guid.TryParse(context.Request.Headers["X-Store-Id"], out var storeId)
+        && context.RequestServices.GetService<ScopeContext>() is { } scope)
+    {
+        scope.StoreId = storeId;
+    }
+
+    await next(context);
+});
 app.UseStatusCodePages();
 app.MapDefaultEndpoints();
 app.MapModules();

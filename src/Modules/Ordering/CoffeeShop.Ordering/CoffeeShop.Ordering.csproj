@@ -9,5 +9,6 @@
     <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Persistence\CoffeeShop.Persistence.csproj" />
     <ProjectReference Include="..\CoffeeShop.Ordering.Contracts\CoffeeShop.Ordering.Contracts.csproj" />
     <ProjectReference Include="..\..\Catalog\CoffeeShop.Catalog.Contracts\CoffeeShop.Catalog.Contracts.csproj" />
+    <ProjectReference Include="..\..\Payments\CoffeeShop.Payments.Contracts\CoffeeShop.Payments.Contracts.csproj" />
   </ItemGroup>
 </Project>

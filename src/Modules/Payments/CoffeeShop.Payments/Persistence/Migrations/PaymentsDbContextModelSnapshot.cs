@@ -64,6 +64,10 @@ namespace CoffeeShop.Payments.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
 
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("store_id");
+
                     b.HasKey("Id")
                         .HasName("pk_payments");
 

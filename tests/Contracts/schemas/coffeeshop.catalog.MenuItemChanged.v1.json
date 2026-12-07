@@ -1,0 +1,225 @@
+{
+  "type": "object",
+  "properties": {
+    "menuItemId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "categoryId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "categoryName": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "taxCategory": {
+      "enum": [
+        "PreparedFoodAndDrink",
+        "PackagedGroceryFood",
+        "NonFood",
+        "NotTaxable"
+      ]
+    },
+    "isCombo": {
+      "type": "boolean"
+    },
+    "comboComponents": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "menuItemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sizeCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        },
+        "required": [
+          "menuItemId",
+          "sizeCode",
+          "quantity"
+        ]
+      }
+    },
+    "sizes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "sizeCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "price": {
+            "type": [
+              "string",
+              "number"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$"
+          }
+        },
+        "required": [
+          "sizeCode",
+          "name",
+          "price"
+        ]
+      }
+    },
+    "modifierGroups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "minSelect": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "maxSelect": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "optionId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceDelta": {
+                  "type": [
+                    "string",
+                    "number"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$"
+                },
+                "allergens": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "optionId",
+                "name",
+                "priceDelta",
+                "allergens"
+              ]
+            }
+          }
+        },
+        "required": [
+          "groupId",
+          "name",
+          "minSelect",
+          "maxSelect",
+          "options"
+        ]
+      }
+    },
+    "allergens": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "calories": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "station": {
+      "enum": [
+        "Bar",
+        "Food"
+      ]
+    },
+    "isAvailable": {
+      "type": "boolean"
+    },
+    "isDeleted": {
+      "type": "boolean"
+    },
+    "version": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "storeId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "menuItemId",
+    "categoryId",
+    "categoryName",
+    "name",
+    "description",
+    "taxCategory",
+    "isCombo",
+    "comboComponents",
+    "sizes",
+    "modifierGroups",
+    "allergens",
+    "calories",
+    "station",
+    "isAvailable",
+    "isDeleted",
+    "version",
+    "storeId"
+  ]
+}

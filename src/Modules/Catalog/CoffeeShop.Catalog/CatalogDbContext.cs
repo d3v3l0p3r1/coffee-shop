@@ -10,6 +10,10 @@ internal sealed class MenuItem
     public string? Description { get; set; }
     public required string Category { get; set; }
     public bool IsAvailable { get; set; } = true;
+
+    /// <summary>Increases by 1 per change; consumers ignore events with an older version.</summary>
+    public long Version { get; set; }
+
     public List<MenuItemSize> Sizes { get; set; } = [];
 }
 

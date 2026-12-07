@@ -1,0 +1,49 @@
+{
+  "type": "object",
+  "properties": {
+    "menuItemId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "isAvailable": {
+      "type": "boolean"
+    },
+    "reason": {
+      "enum": [
+        "Manual",
+        "StockDepleted",
+        "StockRestored"
+      ]
+    },
+    "ingredientId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "version": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "storeId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "menuItemId",
+    "isAvailable",
+    "reason",
+    "ingredientId",
+    "version",
+    "storeId"
+  ]
+}
