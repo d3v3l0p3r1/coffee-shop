@@ -1,6 +1,6 @@
 # T29 · Inventory module (basic): ingredients, recipe deduction, low stock
 
-**Phase:** 4 Inventory basic + hardening (weeks 13–14) · **Estimate:** M–L
+**Phase:** 6 (phase 2 features; moved out of MVP on 7 Dec 2026 because of the one-developer team). Until then, staff mark items sold out by hand (T16). · **Estimate:** M–L
 
 ## Goal
 Stock of each ingredient goes down automatically by recipe when orders complete, managers record deliveries, counts and waste, and the system raises low-stock and depleted signals so Catalog can hide items that cannot be made.

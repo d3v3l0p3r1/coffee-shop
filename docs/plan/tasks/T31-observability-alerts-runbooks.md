@@ -39,20 +39,20 @@ T05, T08, T09, T11, modules from phases 2–3.
 | Outbox stuck | oldest unsent > 60 s | 2 |
 | Postgres CPU | > 80% for 10 min | 3 |
 | Host 5xx | > 2% over 5 min | 2 |
-| Availability | host `/health` ping (through Front Door) test from 2 locations fails 2 times | 1 |
+| Availability | host `/health` standard availability test from 2 locations fails 2 times | 1 |
 | PSP refund failed / reconciliation mismatch | from T25/T27 | 3 |
-| Budget | 50/80/100% (T11/T32) | 3 |
+| Budget | 50/80/100% of $100 (T11) | 3 |
 
 Opening-hours suppression via alert processing rules.
 
 ### Runbooks (`docs/runbooks/*.md`, each: symptoms, checks, steps, rollback, who to call)
-`psp-down.md`, `internet-down-at-shop.md` (4G router, offline POS, cash only, printed tickets), `dlq-replay.md` (tool from T08), `postgres-pitr-restore.md`, `rotate-psp-key.md`, `rollback.md` (T12), `db-migrations.md` (T12), `kafka-consumer-stuck.md`, `security-incident-and-breach-notification.md` (NY SHIELD Act: assess, contain, notify affected NY residents and the NY AG when required; contacts from T02 B10).
+`psp-down.md`, `internet-down-at-shop.md` (check 4G failover; if the POS still cannot connect: **cash only on paper** with numbered slips and the printed price list/tax table, card reader off or PSP offline mode if supported, orders called out to the barista; afterwards enter slips with T24 "Enter paper sales"; keep the slips for 3 years), `dlq-replay.md` (tool from T08), `postgres-pitr-restore.md`, `rotate-psp-key.md`, `rollback.md` (T12), `db-migrations.md` (T12), `kafka-consumer-stuck.md`, `security-incident-and-breach-notification.md` (NY SHIELD Act: assess, contain, notify affected NY residents and the NY AG when required; contacts from T02 B10).
 
 ### Cost control
-Log Analytics daily cap (Dev 1 GB, Prod 3 GB) with alert at 80%; sampling 100% for requests during MVP, adjust if cost rises; Dev scale to zero at night (`minReplicas=0`); budgets.
+Log Analytics daily cap 0.15 GB (inside the free 5 GB/month) with alert at 80%; sampling 100% for requests while volume is low, lower it if the cap is hit; host scaled to zero at night (T11); $100 budget with alerts.
 
 ## Acceptance criteria
-1. Dashboard shows all tiles with live Dev data.
-2. Each alert fires in Dev by a deliberate fault (fake PSP failure rate, poison message, stopped consumer, stuck relay) and reaches email/Teams; evidence linked.
+1. Dashboard shows all tiles with live data from the Azure environment.
+2. Each alert fires (before go-live) by a deliberate fault (fake PSP failure rate, poison message, stopped consumer, stuck relay) and reaches email/Teams; evidence linked.
 3. All runbooks exist, are reviewed by a second developer, and two are rehearsed (internet down, DLQ replay).
 4. Alerts and workbook are in Bicep (no portal-only config).

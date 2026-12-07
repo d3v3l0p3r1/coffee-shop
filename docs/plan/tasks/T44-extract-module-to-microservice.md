@@ -58,4 +58,4 @@ Re-enable the module in the main host and disable it in the new app (step 1 and 
 6. Runbook `docs/runbooks/extract-module.md` updated with what was learned; ADR written for the extraction decision.
 
 ## Tests
-Rehearse in Dev first with the walking-skeleton check from T13 (criterion 5) and the full E2E suite; load test the extracted module if scaling was the trigger.
+Rehearse locally with Aspire first (and, if the budget allows, in a temporary Azure environment) with the walking-skeleton check from T13 (criterion 5) and the full E2E suite; load test the extracted module if scaling was the trigger.

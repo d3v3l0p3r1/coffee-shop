@@ -34,7 +34,7 @@ guest_contacts (id pk, order_id unique, email null, phone null, expires_at)   --
 ```
 
 ### Rules (configurable per store)
-- Earn **1 point per $1** of `Total` (excluding tax? → **spec choice: on net sales before tax**, from `OrderCompleted` lines Σ lineTotal), rounded down. Only orders with `CustomerId`.
+- Earn **1 point per $1** of `Total` (excluding tax? → **design choice: on net sales before tax**, from `OrderCompleted` lines Σ lineTotal), rounded down. Only orders with `CustomerId`.
 - Reverse proportionally on `RefundIssued` (points = floor(refund amount before tax)) → `PointsReversed`.
 - Redeem: `POST /rewards/{id}/redeem` → `Reserved` (15 min) → client passes `loyaltyRedemptionId` to `POST /orders` → Ordering validates through the **query interface** `ILoyaltyQueries.GetRedemptionAsync` (read-only, allowed) and applies the discount line → Loyalty confirms on `OrderPlaced` with that redemption (OrderCreated/OrderPlaced carry `LoyaltyRedemptionId`), releases on `OrderCancelled` or expiry → `RewardRedeemed` on confirm.
 

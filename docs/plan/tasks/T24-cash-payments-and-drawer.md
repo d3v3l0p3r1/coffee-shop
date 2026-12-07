@@ -49,12 +49,20 @@ Amount due (rounded) with the rounding shown ("Cash rounding −$0.03"); quick t
 - No price difference for cash beyond customer-favourable rounding; no fee lines.
 - Cash works even if Stripe or our card flow is down; cash endpoint does not call any external system.
 
+### Manual cash sale entry after an outage (MVP fallback for internet loss)
+When the POS cannot reach the cloud, staff sell for cash on paper (numbered slips, printed price list with tax table; runbook in T31). Afterwards a Manager enters each slip:
+- POS screen "Enter paper sales" (Manager role): pick items as usual, set consumption mode, set the **original time** from the slip, cash tendered.
+- `POST /api/ordering/orders` with `recordedAt` (Manager only; must be within the last 72 h) → order priced with the menu and tax rate valid at `recordedAt`, `business_date` from `recordedAt`, `price_source = PaperSlip`, slip number stored in `ticket_label`. When the cash payment arrives, Ordering moves the order **Pending → Completed** and publishes only `OrderCompleted` (no `OrderPlaced`, so no KDS ticket; T18).
+- `POST /api/payments/cash-payments` with the same `recordedAt` and the drawer session of that day (re-opened by the Manager if the day was closed; the Z report is then re-issued as a new version, T27).
+- If a paper slip total differs from the computed total, the slip amount wins (customer already paid) and the difference is recorded as a manager adjustment.
+
 ## Acceptance criteria
 1. Totals ending in 0–4 / 5–9 cents round down to 0 / 5 cents; adjustment recorded per payment; never rounds up (property-based test over all cents values).
 2. Change and tip arithmetic validated; overtip rejected (400).
 3. Cash payment without an open drawer returns 409; opening a second drawer on the same device returns 409.
 4. Expected cash = opening float + Σ cash movements; variance = counted − expected.
 5. Cash payment completes in < 500 ms server time and does not depend on PSP availability (test with PSP adapter returning errors).
+6. Ten paper slips from an outage can be entered in under 10 minutes; they land on their original business date, appear in the Z report and tax report, and never show on the KDS.
 
 ## Tests
 Unit: rounding (property-based with FsCheck or a loop over 0.00–0.99), change/tip. Integration: endpoints, drawer lifecycle, events, idempotency.

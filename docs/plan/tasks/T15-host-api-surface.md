@@ -6,10 +6,10 @@
 `CoffeeShop.Host` is the single public API: module endpoints are grouped under stable URLs, tokens are validated once, rate limits and CORS protect it, SignalR hubs work through Front Door, and the POS gets one bootstrap call. URLs are chosen so that, when a module is extracted, a YARP gateway can serve the same paths with no client change (T44).
 
 ## Plan refs
-§5 (no gateway at start; Front Door → host; YARP added at first extraction), §6 host row, §10 (OWASP: rate limiting).
+§5 (no gateway and no Front Door at start; Container Apps ingress → host; YARP added at first extraction), §6 host row, §10 (OWASP: rate limiting).
 
 ## Depends on
-T05, T14. Front Door in front comes in T32.
+T05, T14. Custom domain and TLS come in T11/T32.
 
 ## Scope
 **In:** route conventions; authentication/authorization wiring; rate limiting; CORS; header hygiene; request limits; hub mapping; PSP webhook route; POS bootstrap endpoint; per-module OpenAPI.
@@ -39,7 +39,7 @@ A module maps routes only under its own prefix (checked by a startup assertion a
 - Rate limiting (`Microsoft.AspNetCore.RateLimiting`): per device/user 600 req/min; `/api/catalog/staff/pin-sessions` 10 req/min per device; per IP 120 req/min for anonymous routes. 429 with `Retry-After`.
 - CORS: only configured PWA origins (`pos`, `admin`, `customer`).
 - Body limit 256 KB except image upload (5 MB).
-- Strip any incoming `X-Internal-*` headers; honour `X-Forwarded-*` only from Front Door (T32).
+- Strip any incoming `X-Internal-*` headers; honour `X-Forwarded-*` only from the Container Apps ingress (`ForwardedHeadersOptions.KnownNetworks` = ACA environment); serve the PWAs' static files with cache headers.
 - Security headers: `X-Content-Type-Options`, `Referrer-Policy`, no `Server` header.
 
 ### POS bootstrap
@@ -53,7 +53,7 @@ One document per module (`/openapi/catalog.json`, …) in Development; clients (
 2. Unauthenticated calls to protected routes get 401; PSP webhook works anonymously.
 3. Rate limits return 429 with `Retry-After`.
 4. SignalR hubs work over WebSockets (KDS receives pushes).
-5. Bootstrap returns all three parts in < 300 ms (p95) in Dev, 304 on repeat.
+5. Bootstrap returns all three parts in < 300 ms (p95) in Azure, 304 on repeat.
 6. A route table (`docs/routes.md`) lists every prefix and its module, ready for a YARP config in T44.
 
 ## Tests

@@ -12,7 +12,7 @@ Staff sign in safely and quickly: managers and owners with Entra ID; POS and KDS
 T02 B8 (Entra tenant), T05, T06, T11. Used by every API task.
 
 ## Scope
-**In:** Entra app registrations and roles; device accounts; staff profiles and PIN login (hosted in Catalog, **spec choice**, ADR-015); staff session token; `ICurrentUser` library; authorization policies; audit logging of admin actions.
+**In:** Entra app registrations and roles; device accounts; staff profiles and PIN login (hosted in Catalog, **design choice**, ADR-015); staff session token; `ICurrentUser` library; authorization policies; audit logging of admin actions.
 **Out:** customer identity (T36); host API surface (T15).
 
 ## Design
@@ -26,7 +26,7 @@ T02 B8 (Entra tenant), T05, T06, T11. Used by every API task.
 
 - Device accounts: one Entra user per device (`pos-01@…`, `kds-01@…`), role `PosDevice`/`KdsDevice`, with Conditional Access limited to the shop's IP / compliant device when licences allow. Long-lived refresh via MSAL; re-login by a manager if expired.
 - Managers / owners: their own Entra accounts with MFA, roles `Manager` / `Owner` / `Admin`.
-- Each token carries `store_id`: via an app role assignment per store is not possible, so **(spec choice)** use a directory extension attribute `extension_<appId>_storeId` on the user, emitted as an optional claim. Owners/Admins without the attribute may pass `X-Store-Id` (validated against their allowed stores list in Catalog).
+- Each token carries `store_id`: via an app role assignment per store is not possible, so **(design choice)** use a directory extension attribute `extension_<appId>_storeId` on the user, emitted as an optional claim. Owners/Admins without the attribute may pass `X-Store-Id` (validated against their allowed stores list in Catalog).
 
 ### Staff profiles and PIN (Catalog schema, `staff` module)
 ```sql

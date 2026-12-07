@@ -29,7 +29,7 @@ refunds (id uuid pk -- client generated, store_id, order_id, payment_id, method,
 - **Full refund:** amount = amount collected (cash: the rounded amount actually paid); tax refunded = order tax total; tip refunded only if the manager ticks "refund tip" (default no).
 - **Line refund:** for each refunded line, `refundLine = lineTotal × qty/lineQty` (to the cent); `tax_refunded` = round half-up of (Σ refunded **taxable** line amounts × order tax rate); amount = Σ refundLine + tax_refunded. Total refunds for an order can never exceed amount collected + tip.
 - Card refund goes to the original payment (`IPaymentProvider.RefundAsync`, idempotency key = refund id). Cash refund creates a `Refund` cash movement (negative) and needs an open drawer.
-- Refunds older than 90 days or above $100 need Owner role **(spec choice, configurable)**.
+- Refunds older than 90 days or above $100 need Owner role **(design choice, configurable)**.
 
 ### API (`/api/payments/...`)
 | Method | Path | Role |

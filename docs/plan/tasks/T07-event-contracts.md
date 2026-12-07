@@ -30,7 +30,7 @@ T04, T01 (D4, D5).
 | `platform.retry.v1` | any consumer | original key | 2 | 7 d | every consumer group (filters by header) |
 | `platform.dlq.v1` | any consumer | original key | 2 | 7 d | ops tooling |
 
-9 of the 10 event hubs allowed per Event Hubs Standard namespace. **Adding a topic needs a decision** (second namespace, Premium or Confluent). Payments also consumes `catalog.menu-events.v1` **(spec choice)** for `StoreSettingsChanged` (cash rules, certificate number).
+9 of the 10 event hubs allowed per Event Hubs Standard namespace. **Adding a topic needs a decision** (second namespace, Premium or Confluent). Payments also consumes `catalog.menu-events.v1` **(design choice)** for `StoreSettingsChanged` (cash rules, certificate number).
 
 ### Envelope (Kafka headers)
 | Header | Value |

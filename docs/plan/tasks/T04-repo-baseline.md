@@ -17,7 +17,7 @@ The bundle `coffee-shop.bundle` contains a first scaffold built as separate micr
 | Scaffold today | Plan v0.3 | Action |
 |---|---|---|
 | 5 service projects `src/Services/<S>/CoffeeShop.<S>.Api`, each with its own `Program.cs`, plus `src/Gateway` (YARP) | One host `src/Host/CoffeeShop.Host`; modules `src/Modules/<S>/CoffeeShop.<S>` + `.Contracts` | Move each service's code into a module project (class library, `Microsoft.NET.Sdk` + `FrameworkReference Microsoft.AspNetCore.App`); turn its `Program.cs` into `Add<S>Module` / `Map<S>Module`; delete the per-service `Program.cs`, `launchSettings.json`, `appsettings.json` |
-| YARP Gateway project | No gateway at start (Front Door → host) | Remove `src/Gateway`; keep its route table in `docs/` for T44 |
+| YARP Gateway project | No gateway at start (clients → Container Apps ingress → host) | Remove `src/Gateway`; keep its route table in `docs/` for T44 |
 | Azure SQL for Catalog/Ordering/Payments, Cosmos DB for Loyalty, Postgres for Inventory | PostgreSQL, one DB, schema per module | Switch all modules to Npgsql with a default schema; drop SQL Server and Cosmos packages, compose services and Bicep |
 | `docker-compose.yml` + manual `dotnet run` per service | Aspire AppHost runs the host, Kafka, Postgres | Replace with AppHost (T05); delete compose once AppHost works |
 | `Dockerfile` | `dotnet publish /t:PublishContainer` | Delete after T12 builds images |

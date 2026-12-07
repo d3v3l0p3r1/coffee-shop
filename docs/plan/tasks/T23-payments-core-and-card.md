@@ -52,7 +52,7 @@ public interface IPaymentProvider
 }
 ```
 - **StripeTerminalProvider** (`Stripe.net`): server-driven integration — create a `PaymentIntent` (`payment_method_types=[card_present]`, amount in cents, `metadata.orderId/paymentId/storeId`, idempotency key = `paymentId`) and ask the reader to process it with **on-reader tipping** enabled; final amount includes the tip (`amount_details.tip`). Verify exact API names against current Stripe docs at implementation time.
-- **FakePaymentProvider** for local/Dev/tests: simulates tap after 2 s, configurable decline/timeout via magic amounts (e.g. total ending in `.13` = decline, `.14` = timeout) and calls our webhook endpoint with a fake signed payload. Used by Aspire, E2E tests and the POS before the PSP account exists (R7).
+- **FakePaymentProvider** for local runs, the Azure environment before go-live, and tests: simulates tap after 2 s, configurable decline/timeout via magic amounts (e.g. total ending in `.13` = decline, `.14` = timeout) and calls our webhook endpoint with a fake signed payload. Used by Aspire, E2E tests and the POS before the PSP account exists (R7).
 - Keys: `Psp:Stripe:ApiKey` and `Psp:Stripe:WebhookSecret` from Key Vault (host managed identity; only the Payments module reads these settings); never in config files.
 
 ### API (`/api/payments/...`)

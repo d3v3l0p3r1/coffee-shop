@@ -1,8 +1,8 @@
 # Coffee Shop Platform: Project Plan
 
-> **Status:** DRAFT v0.3 for validation, 7 December 2026 (v0.3: **modular monolith first**, built so each module can later become a microservice; see section 3. v0.2: location set to Manhattan, New York City; see section 10.1)
+> **Status:** v0.4, 7 December 2026: **all decisions closed** (section 17); one developer, Azure under $100/month. (v0.3: **modular monolith first**, built so each module can later become a microservice; see section 3. v0.2: location set to Manhattan, New York City; see section 10.1)
 > **Stack:** .NET 10 (LTS), Azure, modular monolith (microservice-ready modules), Apache Kafka protocol
-> **How to use this document:** read sections 1 to 3 first. Every decision that still needs your sign-off is marked **[DECIDE]** and collected in section 17. Prices are estimates and must be checked in the [Azure pricing calculator](https://azure.microsoft.com/pricing/calculator/) before any purchase.
+> **How to use this document:** read sections 1 to 3 first. All decisions are recorded in section 17 and in the [decision log](../decisions.md). Prices are estimates and must be checked in the [Azure pricing calculator](https://azure.microsoft.com/pricing/calculator/) before any purchase.
 
 ---
 
@@ -42,25 +42,25 @@ We build a cloud platform for a new coffee shop that covers counter sales (POS),
 | Architecture | **Modular monolith**: one ASP.NET Core host, 7 business modules, schema per module, events between modules | Far less to build, deploy and run than 7 services, while keeping the boundaries that make a later split cheap. See section 3. |
 | Runtime | **.NET 10 LTS** (C# 14) | Supported until **14 Nov 2028**. .NET 11 (Nov 2026) is STS, so it is not a good base for a new product. |
 | Local orchestration | **Aspire** (AppHost + ServiceDefaults) | One command runs the application, Kafka, Postgres and the dashboard locally. It also generates Azure deployment. |
-| Hosting | **Azure Container Apps** (ACA): one app for the monolith, plus static hosting for the web apps | Serverless containers, no Kubernetes cluster to operate. Extracted modules later become extra container apps in the same environment. |
-| Messaging between modules | **Outbox + Kafka** (Azure Event Hubs, Kafka endpoint, Standard tier); Kafka from day one (✅ D16); **[DECIDE] D4** vs Confluent Cloud | Modules already talk as if they were separate services, so moving one out changes deployment, not code. Real Kafka client (`Confluent.Kafka`), very low cost at our volume. |
+| Hosting | **Azure Container Apps** (ACA): one app for the monolith, which also serves the web apps | Serverless containers, no Kubernetes cluster to operate. Extracted modules later become extra container apps in the same environment. |
+| Messaging between modules | **Outbox + Kafka** (Azure Event Hubs, Kafka endpoint, Standard tier); Kafka from day one (✅ D16); Event Hubs Standard (✅ D4) | Modules already talk as if they were separate services, so moving one out changes deployment, not code. Real Kafka client (`Confluent.Kafka`), very low cost at our volume. |
 | Main database | **Azure Database for PostgreSQL – Flexible Server**, one server, one database, **one schema per module** | Relational data (orders, payments, stock) needs ACID. No cross-schema joins or foreign keys, so a schema can move to its own database when its module is extracted. |
 | Cache | **Azure Managed Redis** (optional, phase 2) | Azure Cache for Redis is being retired. Not needed for MVP. |
 | Analytics | Event Hubs Capture to Data Lake, later Microsoft Fabric / Power BI | Sales reports without touching operational DBs. |
 | Identity | Microsoft Entra ID (staff), Entra External ID (customers) | Managed, no passwords stored by us. |
-| Payments | External PSP with card terminals (Stripe recommended, Adyen / Square alternatives) **[DECIDE]**, plus **cash (required by NYC and NY State law)** | Keeps us out of most PCI DSS scope; NY rules in section 10.1. |
+| Payments | External PSP with card terminals: **Stripe Terminal + Stripe Payments** (✅ D10), plus **cash (required by NYC and NY State law)** | Keeps us out of most PCI DSS scope; NY rules in section 10.1. |
 | IaC + CI/CD | Bicep via `azd` / Aspire, GitHub Actions with OIDC | No stored cloud secrets in GitHub. |
 | Observability | OpenTelemetry to Azure Monitor / Application Insights | Built into Aspire ServiceDefaults. |
 
-**MVP timeline:** about **14 to 16 weeks** (the modular monolith saves 1 to 2 weeks of infrastructure work, kept as buffer) for a small team (2 to 3 developers) to reach "first coffee sold through the system", followed by hardening. See section 15.
+**MVP timeline:** about **22 to 26 weeks** for **one developer working with AI coding assistants** (D13) to reach "first coffee sold through the system". To make that possible, the MVP leaves out stock tracking and the offline POS queue (both move to phase 2) and keeps load testing light. See section 15.
 
-**Estimated Azure cost:** roughly **$130–$300 / month** for production MVP plus about **$35–$70 / month** for a dev environment. See section 16.
+**Estimated Azure cost:** about **$65–$80 / month** in total (one Azure environment; development runs locally). Budget limit: **$100 / month**. See section 16.
 
 ---
 
-## 2. Assumptions to validate
+## 2. Assumptions
 
-Please confirm or correct each line. Several decisions change if these are wrong.
+✅ **All confirmed on 7 December 2026** (A6 and A7 with the answers shown).
 
 | # | Assumption | If wrong, what changes |
 |---|---|---|
@@ -69,8 +69,8 @@ Please confirm or correct each line. Several decisions change if these are wrong
 | A3 | Customers order at the counter **and** online (web / mobile PWA) for pickup | Counter only: drop customer app and External ID from MVP, saves ~4 weeks. |
 | A4 | Card payments go through a third-party PSP with physical terminals. We never see card numbers. | If we must integrate a local bank terminal: extra adapter work. |
 | A5 | ✅ **Confirmed: Manhattan, New York City.** The US has no fiscal printer / online cash register rules. What applies instead: NY sales tax, NYC and NY State cash acceptance laws, NY card surcharge rules, NY wage and tip rules. | See section 10.1. |
-| A6 | Internet at the shop can fail. The counter must keep selling. | If you accept "no internet, no sales", POS becomes much simpler. |
-| A7 | Development team: 2 to 3 .NET developers, one of them comfortable with Azure | Smaller team: cut scope or extend timeline. The modular monolith already suits a small team. |
+| A6 | Internet at the shop can fail. The counter must keep selling. | **MVP answer (7 Dec 2026):** 4G/5G backup router plus a paper cash fallback (section 4.3); the offline POS queue moves to phase 2. |
+| A7 | ✅ **Confirmed (D13): one developer (the owner) with AI coding assistants**, small business start | Scope cut and timeline extended (sections 4.2, 15). The modular monolith suits a one-person team. |
 | A8 | One Azure region is enough: **East US or East US 2** (closest to NYC); no multi-region DR | Multi-region doubles infra cost. |
 | A9 | Menu has drinks with modifiers (size, milk, syrup, extra shot) and some food | Drives the Catalog data model. |
 | A10 | US / New York data rules apply to loyalty customers: **NY SHIELD Act** (reasonable security safeguards, breach notification). GDPR only if we target EU customers. | Drives security and breach-response design. |
@@ -139,7 +139,8 @@ Please confirm or correct each line. Several decisions change if these are wrong
 | Staff login and roles | ✅ | | |
 | Online pre-order and pay (web PWA) | | ✅ | |
 | Loyalty points and rewards | | ✅ | |
-| Ingredient-level inventory (recipes deduct stock) | basic | full | |
+| Manual "sold out" marking of menu items | ✅ | | |
+| Ingredient-level inventory (recipes deduct stock) | | basic → full | |
 | Low-stock alerts, purchase orders to suppliers | | ✅ | |
 | Notifications (order ready via SMS / email / push) | | ✅ | |
 | Sales analytics dashboard (Power BI / Fabric) | | ✅ | |
@@ -147,7 +148,7 @@ Please confirm or correct each line. Several decisions change if these are wrong
 | Delivery platform integrations | | | ✅ |
 | Staff scheduling / time tracking | | | ✅ (or buy SaaS) |
 
-> **[DECIDE] D2:** Confirm MVP scope. The biggest swing factor is whether online ordering is in MVP (assumption A3).
+> ✅ **D2 decided:** MVP is counter only (plus manual sold-out marking). Online ordering, loyalty, notifications, inventory and the offline POS queue come in phase 2.
 
 ### 4.3 Key business flows
 
@@ -161,7 +162,9 @@ Please confirm or correct each line. Several decisions change if these are wrong
 
 **Failure handling:** payment declined or timed out, so the order is `Cancelled` and nothing reaches the KDS. If an item is out of stock, Catalog has already marked it unavailable (published `MenuItemAvailabilityChanged`), so the POS hides it.
 
-**Offline counter (assumption A6):** the POS PWA keeps the menu cached, queues orders locally (IndexedDB) with a client-generated `orderId` (UUIDv7) as idempotency key, and syncs when online. Card payments offline depend on the PSP terminal's offline mode (**to verify with the chosen PSP**). Cash always works, and in NYC it is **legally required** for in-person sales (section 10.1), so the cash flow must never depend on the internet.
+**Internet outage at launch (MVP, assumption A6):** a 4G/5G backup router keeps the shop online in most outages. If the POS still cannot reach the cloud, staff switch to **cash only on paper**: numbered sale slips from a printed price list (with tax table), cash in the drawer, handwritten receipts on request. When the connection returns, a manager enters those sales in the POS with their original time (T24 "manual cash sale entry"), so the Z report and tax report stay complete. NYC and NY State cash laws are met because cash is always accepted.
+
+**Offline counter (phase 2):** the POS PWA keeps the menu cached, queues orders locally (IndexedDB) with a client-generated `orderId` (UUIDv7) as idempotency key, and syncs when online. Card payments offline depend on the PSP terminal's offline mode (**to verify with the chosen PSP**). Cash always works, and in NYC it is **legally required** for in-person sales (section 10.1), so the cash flow must never depend on the internet.
 
 ---
 
@@ -176,11 +179,10 @@ flowchart LR
         ADM[Back-office admin]
     end
 
-    FD[Azure Front Door + WAF]
 
     subgraph ACA[Azure Container Apps environment]
         subgraph HOST[CoffeeShop.Host - one container app]
-            API[Minimal APIs /api/module/... + SignalR hubs]
+            API[Minimal APIs /api/module/... + SignalR hubs + PWA static files]
             CAT[Catalog module]
             ORD[Ordering module]
             PAY[Payments module]
@@ -189,7 +191,6 @@ flowchart LR
             LOY[Loyalty module - phase 2]
             NOT[Notifications module - phase 2]
         end
-        WEBAPP[Static host for PWAs]
     end
 
     subgraph Data
@@ -202,9 +203,7 @@ flowchart LR
     PSP[(Payment provider)]
     LAKE[(Data Lake / Fabric)]
 
-    POS & KDS & WEB & ADM --> FD
-    FD --> API
-    FD --> WEBAPP
+    POS & KDS & WEB & ADM -->|HTTPS, custom domain| API
     API --> CAT & ORD & PAY & BAR & INV & LOY
     CAT & ORD & PAY & BAR & INV & LOY & NOT <--> K
     CAT & ORD & PAY & BAR & INV & LOY & NOT --> PG
@@ -220,7 +219,7 @@ flowchart LR
 - **Transactional outbox** in every producing module, **inbox / idempotency table** in every consuming module.
 - **Choreography** for the order flow (modules react to events), with Ordering as the owner of order state. If the flow grows complex, move to an orchestrated saga in Ordering.
 - **Real-time UI** (KDS, order status) via SignalR hubs in the host (one hub per module). Single replica in MVP; Redis backplane or Azure SignalR Service when we scale out.
-- **No API gateway at start.** Front Door (TLS, WAF, caching) sits directly in front of the host. A YARP gateway is added only when the first module is extracted (section 3.3), keeping the same URLs. Azure API Management is an option later if we expose APIs to partners.
+- **No API gateway and no Front Door at start** (cost, section 16). Clients reach the host through Container Apps ingress with a custom domain and a free managed certificate; the host applies rate limits. Front Door with WAF/CDN can be added later (~$35/month). A YARP gateway is added only when the first module is extracted (section 3.3), keeping the same URLs. Azure API Management is an option later if we expose APIs to partners.
 
 ---
 
@@ -238,8 +237,8 @@ flowchart LR
 
 **Host (`CoffeeShop.Host`)**: composition root, authentication, rate limiting, CORS, OpenAPI, health checks, SignalR hub mapping, background workers (outbox relays, Kafka consumers). No business logic.
 
-**Front-end apps** (separate deployables, all call the host's HTTP API through Front Door):
-- **POS** and **KDS**: tablet-first PWA. **[DECIDE] D3:** Blazor WebAssembly (one language, .NET 10) or React/TypeScript (larger ecosystem for offline PWA). Recommendation: **Blazor WebAssembly** to keep the team on one stack, unless you have front-end developers.
+**Front-end apps** (Blazor WASM PWAs, served as static files by the host and calling its HTTP API):
+- **POS** and **KDS**: tablet-first PWA. ✅ **D3 decided: Blazor WebAssembly** (one language, .NET 10).
 - **Customer web:** PWA, same tech as POS. Native mobile apps are phase 3 at the earliest.
 - **Back-office:** Blazor (Server or WASM) admin portal.
 
@@ -266,7 +265,7 @@ flowchart LR
 
 **Recommendation:** **Option A** for MVP. The design below does not depend on Kafka transactions or Kafka Streams (we use the outbox pattern instead), so A is enough. Code uses the standard `Confluent.Kafka` client, so moving to Confluent Cloud (C) later is a configuration change, not a rewrite.
 
-> **[DECIDE] D4:** Event Hubs Standard (A) or Confluent Cloud (C). Pick C if you want "real Kafka" features (Streams, Schema Registry with Confluent serializers, connectors) from day one.
+> ✅ **D4 decided: Event Hubs Standard (A).** Confluent Cloud stays a configuration-level option later.
 
 **Local development:** Aspire runs a real Kafka container (`Aspire.Hosting.Kafka`, with Kafka UI). Integration tests use Testcontainers Kafka. The Event Hubs emulator also supports Kafka if we want closer parity.
 
@@ -295,7 +294,7 @@ Notes:
 ### 7.3 Event contracts
 
 - **Envelope:** [CloudEvents 1.0](https://cloudevents.io/) attributes in Kafka headers (`ce_id`, `ce_type`, `ce_source`, `ce_time`, `ce_specversion`), plus `traceparent` for distributed tracing, `storeId`, `correlationId`.
-- **Payload format: [DECIDE] D5.**
+- **Payload format: ✅ D5 decided: JSON** with per-module `.Contracts` projects.
   - With Event Hubs (A): **JSON** with JSON Schema, contracts in a shared versioned NuGet package `CoffeeShop.Contracts`, checked by contract tests in CI. Azure Schema Registry exists but is not wire-compatible with the Confluent serializers; adding it gives little at our scale.
   - With Confluent Cloud (C): **Protobuf or Avro** with Confluent Schema Registry and `BACKWARD` compatibility.
 - **Versioning rules:** only add optional fields. Breaking change means a new event type (`OrderPlacedV2`) or new topic version (`.v2`), with both published during migration.
@@ -314,7 +313,7 @@ Notes:
 | Replays | consumers must tolerate re-reading from an earlier offset (idempotency makes this safe). |
 | Schema / contract errors | fail fast to DLQ with error header; never crash-loop the consumer. |
 
-**Library choice [DECIDE] D6:**
+**Library choice (✅ D6 decided: Option 1):**
 - **Option 1 (recommended): thin in-house wrapper** over `Confluent.Kafka` 2.x + our own outbox/inbox in `BuildingBlocks` (~1 to 2 weeks of work). Full control, no licence risk, and the team learns Kafka properly.
 - **Option 2: Wolverine** (MIT licence) which has Kafka transport and a Postgres outbox built in. Faster start, but adds a framework with its own conventions.
 - **Not recommended: MassTransit v9.** It moved to a commercial licence in 2026.
@@ -358,16 +357,15 @@ Container Apps uses **KEDA's Kafka scaler** on consumer-group lag (works against
 ### 8.3 Recommendation
 
 - **PostgreSQL Flexible Server for all modules**, as **one server, one database (`coffeeshop`), one schema per module** (`catalog`, `ordering`, `payments`, `barista`, `inventory`, `loyalty`, `notifications`). Each module has its own `DbContext`, migrations history table and outbox/inbox tables in its schema; there are **no cross-schema joins or foreign keys**. When a module is extracted, its schema moves to its own database (same or new server) with only a connection-string change.
-  - Dev: Burstable **B1ms**.
-  - Prod MVP: Burstable **B2s or B2ms**, 32 GB storage, automatic backups 7 to 35 days (use 35 for Payments data). **[DECIDE] D7:** zone-redundant HA (roughly doubles DB cost) for production. Recommendation: no HA at launch for one shop, revisit when the second shop opens. Point-in-time restore still covers data loss.
+  - Production: Burstable **B1ms** (budget), 32 GB storage; move to B2s (~+$12/month) if the load test needs it; automatic backups 7 to 35 days (use 35 for Payments data). ✅ **D7 decided:** no zone-redundant HA at launch; revisit when the second shop opens. Point-in-time restore still covers data loss.
   - Connection pooling: built-in **PgBouncer** on Flexible Server, since many small container replicas open connections.
 - **Why not polyglot (SQL + Postgres + Cosmos) from day one?** Each extra engine adds cost, skills, backups and monitoring with no benefit at this volume. "Schema per module" (later "database per service") is about **ownership**, not about different engines.
 - **When Cosmos DB would make sense later:** a high-scale customer-facing feature with global reads (e.g. a mobile app catalogue for many countries), or a document-shaped store with very spiky load.
 - **Redis (Azure Managed Redis), phase 2:** menu cache, rate limiting, SignalR backplane if not using Azure SignalR. Do **not** start on "Azure Cache for Redis": Basic/Standard/Premium retire on 30 Sep 2028 and Enterprise on 31 Mar 2027.
-- **Blob Storage:** menu images (served via Front Door), receipt PDFs, exports.
+- **Blob Storage:** menu images (served by the host with cache headers), receipt PDFs, exports.
 - **Analytics:** Event Hubs Capture writes all events to ADLS Gen2. Power BI or Microsoft Fabric reads from there. No reporting queries on operational DBs.
 
-> **[DECIDE] D8:** Confirm PostgreSQL as the single operational engine (recommended) vs Azure SQL (pick it if the team is much stronger in SQL Server).
+> ✅ **D8 decided: PostgreSQL** as the single operational engine.
 
 ### 8.4 Data rules
 - Money as `numeric(12,2)` plus currency code; never floating point.
@@ -382,32 +380,34 @@ Container Apps uses **KEDA's Kafka scaler** on consumer-group lag (works against
 
 ### 9.1 Resource list
 
-| Resource | SKU (prod MVP) | Notes |
+One Azure environment (production). It is created in phase 1 and used for integration testing until go-live; its data is reset before the first sale. Development runs locally with Aspire.
+
+| Resource | SKU | Notes |
 |---|---|---|
-| Resource groups | `rg-coffeeshop-dev`, `rg-coffeeshop-prod` | Separate subscriptions later if budget allows |
-| Azure Container Apps environment | Consumption (workload profiles) | One environment per stage; one app for `CoffeeShop.Host` and one for the static PWAs, both reached through Front Door |
-| Azure Container Registry | Basic | Shared by dev and prod, images promoted by digest |
-| Event Hubs namespace | Standard, 1 TU, auto-inflate to 2 | Kafka enabled by default on Standard |
-| PostgreSQL Flexible Server | B2s / B2ms, 32 GB, PgBouncer on | One database, schema per module |
-| Storage account | Standard LRS / ZRS | Blobs + Capture (ADLS Gen2) |
-| Key Vault | Standard | PSP keys, any remaining secrets; RBAC mode |
-| Managed identities | User-assigned, one for the host (one per extracted service later) | Access to Event Hubs, Postgres (Entra auth), Key Vault, Storage |
-| Azure Front Door | Standard (Premium if WAF managed rules needed) | TLS, custom domain, caching for menu/images, WAF |
-| Application Insights + Log Analytics | Pay-as-you-go, daily cap | Set a daily ingestion cap to control cost |
-| Azure Communication Services | pay per use | Email / SMS (phase 2) |
+| Resource group | `rg-coffeeshop-prod` | One subscription with a $100 budget alert |
+| Azure Container Apps environment | Consumption | One app `CoffeeShop.Host` (0.5 vCPU, 1 GiB), which also serves the PWAs; custom domain with free managed certificate; scaled to zero at night by schedule |
+| Azure Container Registry | Basic | Images tagged by commit, deployed by digest |
+| Event Hubs namespace | Standard, 1 TU, no auto-inflate | Kafka endpoint (Basic has no Kafka) |
+| PostgreSQL Flexible Server | Burstable B1ms, 32 GB, PgBouncer on | One database, schema per module |
+| Storage account | Standard LRS | Menu images, receipts, exports; Capture (phase 2) |
+| Key Vault | Standard | PSP keys, staff token signing key; RBAC mode |
+| Managed identity | User-assigned, one for the host (one per extracted service later) | Access to Event Hubs, Postgres (Entra auth), Key Vault, Storage |
+| Application Insights + Log Analytics | Pay-as-you-go, **daily cap 150 MB** | Stays inside the 5 GB/month free allowance |
+| Azure Communication Services | pay per use | Receipt emails (MVP), SMS (phase 2) |
 | Entra ID / Entra External ID | Free tiers at our scale | Staff and customers |
+| Azure Front Door | **not used at launch** | Add later for WAF/CDN (~$35/month) |
 
 ### 9.2 Networking
 - **MVP:** Container Apps environment with VNet integration; Postgres with **public access disabled** using VNet integration (private access). Event Hubs and Key Vault via public endpoints with firewall + Entra auth (private endpoints cost extra per endpoint per month).
-- **Later / stricter:** private endpoints for Event Hubs, Key Vault, Storage; Front Door Premium with Private Link to Container Apps.
-- **Shop network:** POS tablets and KDS on a separate Wi-Fi/VLAN from guest Wi-Fi. Backup 4G/5G router for internet failover (cheap and removes most offline pain).
+- **Later / stricter:** Front Door with WAF; private endpoints for Event Hubs, Key Vault, Storage; Front Door Premium with Private Link to Container Apps.
+- **Shop network:** POS tablets and KDS on a separate Wi-Fi/VLAN from guest Wi-Fi. **Backup 4G/5G router is required at launch** (it replaces the offline POS queue in the MVP, section 4.3).
 
 ### 9.3 Infrastructure as code
 - **Bicep**, generated initially by Aspire (`azd init` / `aspire publish`) and then committed and owned by us in `infra/`.
-- **[DECIDE] D9:** Bicep (recommended, Azure-only, native Aspire/azd path) vs Terraform (if multi-cloud or existing Terraform skills).
+- ✅ **D9 decided: Bicep.**
 
 ### 9.4 Region
-Use **East US** (Virginia) or **East US 2** as the primary region. Both are close to New York (low latency for the POS) and offer all services above (Front Door is global). There is no US law requiring the data to stay in New York State. Paired region for geo-backup: West US / Central US (Azure-managed pairing).
+✅ **D12 decided: East US 2** as the primary region (East US is the fallback). Both are close to New York (low latency for the POS) and offer all services above (Front Door is global). There is no US law requiring the data to stay in New York State. Paired region for geo-backup: West US / Central US (Azure-managed pairing).
 
 ---
 
@@ -422,7 +422,7 @@ Use **East US** (Virginia) or **East US 2** as the primary region. Both are clos
 | Payments / PCI DSS | Card data never touches our systems: PSP terminals (ideally P2PE) and PSP hosted payment page / SDK for online. Target the smallest SAQ type. Verify PSP webhooks with signatures; idempotency keys on every payment call. |
 | Tax and receipts | New York rules, see **section 10.1**. No fiscal device is needed in the US. |
 | Personal data | Only Loyalty stores personal data. Consent flags, export and deletion endpoints, retention policy. Events carry `customerId`, not names/emails. NY SHIELD Act: documented security program and breach notification process. **Do not use biometrics** (face / fingerprint login or loyalty): NYC requires signage and restricts biometric data in food and retail businesses. |
-| OWASP | Input validation, rate limiting at Gateway, WAF at Front Door, dependency scanning (Dependabot), container scanning (Defender for Cloud or Trivy in CI), secret scanning. |
+| OWASP | Input validation, rate limiting in the host, WAF later (Front Door), dependency scanning (Dependabot), container scanning (Defender for Cloud or Trivy in CI), secret scanning. |
 | Audit | Payments and Inventory keep append-only ledgers; admin actions logged with user id. |
 
 ### 10.1 New York City and New York State requirements
@@ -442,7 +442,7 @@ The shop is in **Manhattan, NYC**. This section lists the rules that change the 
 | Records: guest checks / register data kept **at least 3 years**. Filing: new vendors file **quarterly** (form ST-100) while taxable receipts stay under $300,000 per quarter; above that, monthly. | Order, payment and tax data are retained **7 years** (covers federal and state needs; accountant to confirm). Reporting provides a **quarterly sales tax report** (taxable vs exempt sales, tax collected) ready for the ST-100 return. |
 | Before the first sale the business needs an NY **Certificate of Authority** (sales tax registration). | Business task, not software, but a go-live blocker. Store the certificate number in store settings and print it where the accountant advises. |
 
-> **[DECIDE] D14:** Buy tax calculation (Stripe Tax, Avalara, etc.) or build our simple rule table. Recommendation: **build** for MVP (one jurisdiction, a few categories, rules reviewed by the accountant); revisit when opening outside NYC or selling online across states.
+> ✅ **D14 decided: build** our simple rule table for MVP (one jurisdiction, a few categories, rules reviewed by the accountant); revisit when opening outside NYC or selling online across states.
 
 #### Cash must be accepted
 
@@ -459,7 +459,7 @@ The shop is in **Manhattan, NYC**. This section lists the rules that change the 
 | A credit card surcharge may not exceed what the card company charges the business. | Recommendation: **no surcharges** in MVP (simplest and customer-friendly). |
 | If used, prices must be shown **including** the surcharge, or as **two prices** (cash and credit) before checkout. A separate "processing fee" line on the receipt is **not allowed**. Debit cards are not covered by this law. | If you ever enable dual pricing, Catalog stores both prices and the menu boards / POS / online menu show both. Never add a fee line at checkout. |
 
-> **[DECIDE] D15:** No card surcharge (recommended) vs dual cash/credit pricing.
+> ✅ **D15 decided: no card surcharge.**
 
 #### Tips and staff pay
 
@@ -483,7 +483,7 @@ The shop is in **Manhattan, NYC**. This section lists the rules that change the 
 
 All major US processors work in NYC. Short list for a café with counter + online: **Stripe (Terminal + Payments)**, **Adyen** (better rates at higher volume, higher entry bar), **Square** (strong in cafés but its own POS ecosystem; using only its APIs + readers is possible), **Toast / Clover** (mostly sell their own POS, which overlaps with what we build). Requirements for the PSP: card-present terminals with an API (not just their own POS app), tipping on terminal, offline / store-and-forward mode, webhooks, Apple Pay / Google Pay, US sales tax not forced through their POS.
 
-Recommendation: **Stripe Terminal + Stripe Payments** for the best developer experience and .NET SDK, unless the owner gets a much better rate from another processor.
+✅ **D10 decided: Stripe Terminal + Stripe Payments** for the best developer experience and .NET SDK. Switching later means a new `IPaymentProvider` implementation (T23).
 
 ---
 
@@ -496,7 +496,7 @@ Recommendation: **Stripe Terminal + Stripe Payments** for the best developer exp
 - **Health checks** for ACA liveness/readiness.
 - **Runbooks** in `docs/runbooks/`: "PSP down", "internet down at shop", "DLQ replay", "restore Postgres to point in time", "rotate PSP key".
 - **Backups:** Postgres automated + monthly restore test. Event history in Capture.
-- **Cost control:** Azure budgets with alerts at 50/80/100%; Log Analytics daily cap; scale dev to zero at night.
+- **Cost control:** Azure budgets with alerts at 50/80/100%; Log Analytics daily cap (150 MB); $100 budget alert; scale the host to zero at night.
 
 ---
 
@@ -563,8 +563,8 @@ coffee-shop/
 | Integration (per module) | Testcontainers (PostgreSQL, Kafka), `WebApplicationFactory` with only that module enabled | API + DB + outbox/inbox against real Postgres and Kafka |
 | End-to-end (system) | `Aspire.Hosting.Testing` | Full counter-order flow across modules |
 | Contract | JSON Schema / Protobuf compatibility checks in CI | No breaking event changes |
-| UI | Playwright | POS order, KDS ticket appears, offline queue sync |
-| Load | k6 or Azure Load Testing | 3× expected peak (e.g. 900 orders/hour), Kafka lag stays < 5 s |
+| UI | Playwright | POS order, KDS ticket appears, paper-sale entry (offline queue sync in phase 2) |
+| Load (light) | k6 from a laptop | Expected peak (300 orders/hour) with a short 600/hour burst, Kafka lag stays < 5 s |
 | Chaos / resilience | Kill a consumer, drop PSP, cut DB | Orders not lost or duplicated |
 | Pilot | Real shop, staff, a "soft opening" week | Real-world usability on tablets |
 
@@ -576,33 +576,32 @@ Target: domain logic ≥ 80% coverage; every event handler has an idempotency te
 
 | Environment | Purpose | Infra size | Deploy trigger |
 |---|---|---|---|
-| Local | Development | Aspire containers | `dotnet run` on AppHost |
-| Dev (Azure) | Integration, demos | Smallest SKUs, scale to zero at night | Merge to `main` |
-| Prod | The shop | Section 9 | Manual approval on a release tag |
+| Local | Development and tests | Aspire containers (Kafka, Postgres) | `aspire run` |
+| Azure (prod) | Integration testing until go-live, then the shop | Section 9 | Merge to `main` deploys a new revision **without traffic**; smoke test on its revision URL; traffic switch automatically before go-live, by manual approval after go-live |
 
-(A separate staging environment is optional; add it before the second shop.)
+(No separate dev or staging environment in Azure, to stay under $100/month. Add staging before the second shop.)
 
 **Pipeline (GitHub Actions)**
 1. PR: restore, build, format check, unit tests, integration tests (Testcontainers), contract tests, CodeQL / dependency / secret scan.
-2. Main: build **one** container image for `CoffeeShop.Host` (`dotnet publish /t:PublishContainer`, no Dockerfile needed) plus the PWA static host, push to ACR, tag with commit SHA, deploy to Dev via `azd deploy` or Bicep + `az containerapp update`.
-3. Release tag: same image digests promoted to Prod after manual approval; DB migrations of all modules run as one ACA **job** before the new revision takes traffic.
+2. Main: build **one** container image for `CoffeeShop.Host` (`dotnet publish /t:PublishContainer`, no Dockerfile needed) (the PWAs are included), push to ACR, tag with commit SHA, run migrations, create a new revision with 0% traffic and smoke-test it.
+3. Traffic switch: before go-live automatically after the smoke test; after go-live on manual approval (GitHub environment `prod`). DB migrations of all modules run as one ACA **job** before the new revision is created.
 4. Rollback: ACA revisions (switch traffic to previous revision). Migrations must be backward compatible (expand → migrate → contract).
 
 ---
 
 ## 15. Roadmap and milestones
 
-Assumes a team of 2 to 3 developers. Weeks are cumulative and approximate.
+Weeks are cumulative and approximate, for **one developer with AI coding assistants** (D13). Phase 0 business tasks (PSP contract, tax registration, hardware) run in parallel with development.
 
 | Phase | Weeks | Deliverables | Exit criteria |
 |---|---|---|---|
-| **0. Discovery & decisions** | 1–2 | Answers to section 2 and 17, PSP chosen, NY sales tax registration (Certificate of Authority) started, accountant review of tax categories, employment lawyer review of tip policy, wireframes for POS/KDS, ADRs 1–10 | All [DECIDE] items closed |
-| **1. Foundation** | 3–5 | Repo, modular host + module template + architecture tests, Aspire AppHost, ServiceDefaults, BuildingBlocks (Kafka wrapper, outbox, inbox), CI, Bicep for Dev, Event Hubs + Postgres in Dev, walking skeleton: one event flowing end-to-end in Azure | Trace visible across 2 modules (through Kafka) in App Insights |
-| **2. Core ordering** | 6–9 | Catalog (menu admin + read), Ordering, Barista/KDS with SignalR, POS PWA basic, host API surface, staff auth | Order placed on POS appears on KDS in < 2 s |
-| **3. Payments & receipts** | 10–12 | PSP integration (terminal + webhooks), tips, cash with customer-favourable rounding, refunds, receipts with NY tax, Z-report, quarterly sales tax report | Card and cash sales reconcile with PSP report; accountant signs off tax report |
-| **4. Inventory basic + hardening** | 13–14 | Recipe-based stock deduction, low-stock alert, offline POS queue, load tests, runbooks, alerts, backups tested, Prod environment | Load test passes, restore test done, security checklist done |
-| **5. Pilot & go-live** | 15–16 | Staff training, soft opening, fix list, go-live | One full week of real sales without data loss |
-| **6. Phase 2** | +6–10 | Online ordering, Loyalty, Notifications, analytics (Capture → Power BI), Managed Redis | |
+| **0. Discovery & decisions** | 1–2 | Answers to section 2 and 17, PSP chosen, NY sales tax registration (Certificate of Authority) started, accountant review of tax categories, employment lawyer review of tip policy, wireframes for POS/KDS, ADRs 1–10 | All decisions closed ✅ (7 Dec 2026) |
+| **1. Foundation** | 3–7 | Repo, modular host + module template + architecture tests, Aspire AppHost, ServiceDefaults, BuildingBlocks (Kafka wrapper, outbox, inbox), CI, Bicep for the Azure environment, Event Hubs + Postgres in Azure, walking skeleton: one event flowing end-to-end in Azure | Trace visible across 2 modules (through Kafka) in App Insights |
+| **2. Core ordering** | 8–13 | Catalog (menu admin + read), Ordering, Barista/KDS with SignalR, POS PWA basic, host API surface, staff auth | Order placed on POS appears on KDS in < 2 s |
+| **3. Payments & receipts** | 14–19 | PSP integration (terminal + webhooks), tips, cash with customer-favourable rounding, refunds, receipts with NY tax, Z-report, quarterly sales tax report | Card and cash sales reconcile with PSP report; accountant signs off tax report |
+| **4. Hardening** | 20–22 | Light load test, runbooks (incl. paper cash fallback), alerts, backups tested, Prod environment | Load test at expected peak passes, restore test done, security checklist done |
+| **5. Pilot & go-live** | 23–24 (+2 weeks buffer) | Staff training, soft opening, fix list, go-live | One full week of real sales without data loss |
+| **6. Phase 2** | +12–20 | Inventory (recipe deduction, low stock, auto sold-out), offline POS queue, online ordering, Loyalty, Notifications, analytics (Capture → Power BI), Managed Redis | |
 | **7. Phase 3** | later | Multi-shop, delivery platforms; extract modules into microservices **when needed** (section 3.3) | |
 
 **Critical path:** PSP integration (phase 3), NY Certificate of Authority, and the tablet / terminal hardware. Start PSP contract and hardware ordering in phase 0, since merchant onboarding can take weeks.
@@ -611,45 +610,52 @@ Assumes a team of 2 to 3 developers. Weeks are cumulative and approximate.
 
 ## 16. Cost estimate
 
-**Estimates only (USD, pay-as-you-go, one region, December 2026).** Verify every line in the Azure pricing calculator; many Azure price pages do not show prices without a region selected.
+**Target: under $100 / month for Azure (D13). Estimate: about $65–$80 / month.** List prices, pay-as-you-go, East US 2, December 2026; verify in the Azure pricing calculator before purchase.
 
-| Item | Dev / month | Prod MVP / month | Notes |
-|---|---|---|---|
-| Container Apps (2 apps: host + PWA static host) | $0–$10 | $20–$70 | Free grant per subscription: 180k vCPU-s, 360k GiB-s, 2M requests per month. Prod keeps `minReplicas=1` for the host during opening hours. |
-| Event Hubs Standard (1 TU) | $22–$30 | $25–$45 | + small ingress charge; Capture billed extra if enabled (phase 2) |
-| PostgreSQL Flexible | ~$12 (B1ms) + storage | $30–$70 (B2s/B2ms) + storage/backup | HA would roughly double |
-| Container Registry Basic | ~$5 | shared | |
-| Front Door Standard | — | ~$35+ | Base fee + traffic |
-| App Insights / Log Analytics | $5–$10 | $10–$40 | Set daily cap |
-| Key Vault, Storage, misc | ~$2 | $5–$10 | |
-| Azure Managed Redis (phase 2) | — | +$30–$60 | optional |
-| **Total** | **≈ $35–$70** | **≈ $130–$300** | |
+| Item | Setup | $ / month |
+|---|---|---|
+| Container Apps | Host 0.5 vCPU / 1 GiB, ~16 h/day (scaled to zero at night, warmed 30 min before opening); serves the PWAs. Monthly free grant: 180k vCPU-s, 360k GiB-s, 2M requests | ~$20 |
+| PostgreSQL Flexible Server | Burstable B1ms (~$12) + 32 GB storage (~$4); backup storage free up to provisioned size | ~$16 |
+| Event Hubs | Standard, 1 TU (~$22) + ingress (cents at our volume) | ~$22 |
+| Container Registry | Basic | ~$5 |
+| Application Insights / Log Analytics | Daily cap 150 MB, inside the 5 GB/month free allowance | ~$0 |
+| Key Vault, Storage, DNS zone, ACS email | pay per use | ~$2–$5 |
+| **Total** | | **≈ $65–$80** |
 
-Not included: PSP fees (per transaction, usually the biggest running cost), tablets/terminals/printers, accountant / legal review, sales tax SaaS if chosen (D14), domain, M365/Entra licences for staff, developer time.
+**Trade-offs accepted to stay under $100:**
+- No Front Door: no WAF and no CDN (saves ~$35). Host rate limits and input validation remain; add Front Door when the business can carry it.
+- No dev or staging environment in Azure (saves ~$35–$70). Development is local; each release is smoke-tested on a new revision before it takes traffic.
+- Host scales to zero at night; a request at night has a 10–20 s cold start.
+- PWAs are served by the host, so they deploy with it.
+- Postgres B1ms is the smallest tier; the light load test confirms 300 orders/hour, otherwise B2s (+~$12).
 
-**Cheaper alternative if budget is tight:** Confluent Cloud Basic instead of Event Hubs (usage based), scale the host to zero outside opening hours. **More expensive triggers:** Event Hubs Premium (~$700+/month), Postgres HA, private endpoints, Front Door Premium.
+Not included: PSP fees (per transaction, usually the biggest running cost), tablets/terminals/printers, 4G router and data plan, accountant / legal review, domain, M365/Entra licences for staff, developer time.
+
+**Further levers if ever needed:** GitHub Container Registry instead of ACR (−$5). In-process events instead of Kafka (−$22) would reverse D16 and is not planned. **Cost triggers to watch:** Front Door (+$35), Postgres B2s (+$12) or HA (×2), Managed Redis (phase 2, +$30–$60), Event Hubs Capture (phase 2).
 
 ---
 
-## 17. Decisions needed from you
+## 17. Decisions
 
-| ID | Decision | Options | Recommendation |
+✅ **All decisions closed on 7 December 2026.** Full log with reasons: [docs/decisions.md](../decisions.md).
+
+| ID | Decision | Options | Decided |
 |---|---|---|---|
 | D1 | Architecture style | ✅ **Decided 7 Dec 2026: modular monolith first**, microservice-ready modules (section 3) | Done |
-| D2 | MVP scope | Counter only / counter + online | Counter only for MVP; online in phase 2 |
-| D3 | Front-end tech | Blazor WASM / React | Blazor WASM (one stack) unless you have FE devs |
-| D4 | Kafka broker | Event Hubs Standard / Confluent Cloud | Event Hubs Standard |
-| D5 | Event format | JSON + contracts package / Avro-Protobuf + Schema Registry | JSON (with Event Hubs) |
-| D6 | Messaging library | Own thin wrapper / Wolverine | Own thin wrapper over Confluent.Kafka |
-| D7 | DB high availability | None at launch / zone-redundant HA | None at launch, revisit with shop #2 |
-| D8 | Database engine | PostgreSQL / Azure SQL | PostgreSQL |
-| D9 | IaC | Bicep / Terraform | Bicep |
-| D10 | Payment provider | Stripe / Adyen / Square | Stripe Terminal + Payments (section 10.1) |
+| D2 | MVP scope | Counter only / counter + online | ✅ Counter only (+ manual sold-out); online, loyalty, notifications, inventory, offline POS in phase 2 |
+| D3 | Front-end tech | Blazor WASM / React | ✅ Blazor WebAssembly |
+| D4 | Kafka broker | Event Hubs Standard / Confluent Cloud | ✅ Event Hubs Standard |
+| D5 | Event format | JSON + contracts / Avro-Protobuf + Schema Registry | ✅ JSON |
+| D6 | Messaging library | Own thin wrapper / Wolverine | ✅ Own thin wrapper over Confluent.Kafka |
+| D7 | DB high availability | None at launch / zone-redundant HA | ✅ None at launch, revisit with shop #2 |
+| D8 | Database engine | PostgreSQL / Azure SQL | ✅ PostgreSQL |
+| D9 | IaC | Bicep / Terraform | ✅ Bicep |
+| D10 | Payment provider | Stripe / Adyen / Square | ✅ Stripe Terminal + Stripe Payments |
 | D11 | ~~Country~~ | ✅ Manhattan, NYC | Done |
-| D12 | Azure region | East US / East US 2 | East US 2 |
-| D13 | Team and budget | — | Confirms the timeline in section 15 |
-| D14 | Sales tax engine | Build rule table / buy (Stripe Tax, Avalara) | Build for MVP |
-| D15 | Card surcharge | None / dual cash-credit pricing | None |
+| D12 | Azure region | East US / East US 2 | ✅ East US 2 |
+| D13 | Team and budget | ✅ **Decided 7 Dec 2026: one developer (the owner) with AI coding assistants; small-business start.** Azure budget **under $100/month** (section 16) | Timeline and scope in sections 4.2 and 15 |
+| D14 | Sales tax engine | Build rule table / buy (Stripe Tax, Avalara) | ✅ Build for MVP |
+| D15 | Card surcharge | None / dual cash-credit pricing | ✅ None |
 | D16 | Event transport inside the monolith | ✅ **Decided 7 Dec 2026: Kafka (Event Hubs) from day one** | Done |
 
 ---
@@ -661,15 +667,15 @@ Not included: PSP fees (per transaction, usually the biggest running cost), tabl
 | R1 | Module boundaries erode inside the monolith, making a later split expensive | Medium | High | Architecture tests in CI, `.Contracts`-only references, schema per module, events between modules, module on/off switch |
 | R1b | One process: a fault in one module affects the whole shop | Low | High | Tests, health checks, fast rollback by revision; extract a module if it keeps causing incidents |
 | R2 | Wrong sales tax treatment (dine-in vs to-go, combos) | Medium | High (back taxes, penalties) | Tax categories reviewed by an NY accountant; tax report checked against PSP and cash totals each quarter |
-| R2b | Cash not accepted during an outage (NYC / NY State cash laws) | Low | High (fines up to $1,000 / $1,500) | Offline-capable POS, cash flow independent of PSP and cloud, staff runbook |
-| R3 | Internet outage at the shop | High (over a year) | High | Offline POS queue, 4G backup router, PSP offline mode |
+| R2b | Cash not accepted during an outage (NYC / NY State cash laws) | Low | High (fines up to $1,000 / $1,500) | 4G backup router, paper cash fallback with later entry (MVP), offline POS queue (phase 2), staff runbook |
+| R3 | Internet outage at the shop | High (over a year) | High | 4G backup router and paper cash fallback in MVP; offline POS queue and PSP offline mode in phase 2 |
 | R4 | Duplicate or lost events | Medium | High | Outbox, inbox, idempotency tests, DLQ alerts |
 | R5 | Event Hubs Kafka gaps (no transactions/Streams on Standard) | Low (design avoids them) | Medium | Outbox instead of transactions; path to Confluent Cloud kept open |
-| R6 | Cloud cost creep | Medium | Medium | Budgets, alerts, log caps, scale-to-zero in dev |
+| R6 | Cloud cost creep | Medium | Medium | $100 budget with alerts, log cap, host scaled to zero at night, no Azure dev environment |
 | R7 | PSP onboarding delay | Medium | High | Start in week 1; mock PSP for development |
 | R8 | Cold starts at the counter | Medium | Medium | `minReplicas=1` for POS-critical apps during opening hours |
 | R9 | Single region outage | Low | High | Accept for MVP; offline POS covers short outages; geo-backup for Postgres |
-| R10 | Key person dependency | Medium | Medium | ADRs, runbooks, pair work, this README |
+| R10 | Key person dependency: one developer who is also the owner | **High** | High | Task specs and ADRs in the repo, runbooks, managed Azure services only, AI assistants that can work from the specs, a paid support contact (freelancer) on call for go-live |
 | R11 | Event contract drift between modules | Medium | Medium | Contracts package + contract tests in CI |
 
 ---
