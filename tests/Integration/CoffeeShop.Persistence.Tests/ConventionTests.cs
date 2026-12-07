@@ -32,7 +32,16 @@ public sealed class ConventionTests(PostgresFixture postgres)
 
         using var services = postgres.BuildServices();
         await using var scope = services.CreateAsyncScope();
-        scope.ServiceProvider.GetRequiredService<AlphaDbContext>().Outbox.Add(new OutboxMessage { Topic = "alpha-only" });
+        scope.ServiceProvider.GetRequiredService<AlphaDbContext>().Outbox.Add(new OutboxMessage
+        {
+            Id = Guid.CreateVersion7(),
+            Topic = "alpha-only",
+            MessageKey = "k",
+            Type = "coffeeshop.alpha.Test.v1",
+            Payload = "{}",
+            Headers = "{}",
+            CreatedAt = DateTimeOffset.UtcNow,
+        });
         await scope.ServiceProvider.GetRequiredService<AlphaDbContext>().SaveChangesAsync(Ct);
 
         Assert.True(await scope.ServiceProvider.GetRequiredService<AlphaDbContext>().Outbox.AnyAsync(m => m.Topic == "alpha-only", Ct));

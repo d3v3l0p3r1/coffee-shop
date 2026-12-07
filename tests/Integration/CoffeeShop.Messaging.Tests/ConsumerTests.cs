@@ -233,11 +233,9 @@ public sealed class ConsumerTests(KafkaFixture kafka)
     private static List<(string Group, Ping Event, MessageContext Context)> Handled(IHost host, string run) =>
         [.. Probe(host).Handled.Where(h => h.Event.Run == run)];
 
-    private static async Task PublishAsync(IHost host, Ping ping)
-    {
-        await using var scope = host.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<IEventPublisher>().PublishAsync(ping.Run, ping with { StoreId = Guid.CreateVersion7() }, Ct);
-    }
+    // These tests are about the consumer: produce directly, without the outbox.
+    private static Task PublishAsync(IHost host, Ping ping) =>
+        host.Services.GetRequiredService<IKafkaProducer>().ProduceAsync(KafkaProducer.Build(ping.Run, ping, cause: null), Ct);
 
     private async Task ProduceRawAsync(string type, string key, string payload)
     {

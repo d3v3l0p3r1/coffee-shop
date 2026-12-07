@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 
@@ -23,4 +24,20 @@ internal static class MessagingTelemetry
     public static readonly Counter<long> DeadLettered = Meter.CreateCounter<long>("messaging.dlq.count", description: "Messages sent to the dead-letter topic");
 
     public static readonly Histogram<double> HandlerDuration = Meter.CreateHistogram<double>("messaging.handler.duration", unit: "ms", description: "Handler duration");
+
+    /// <summary>Last observed outbox backlog per module (schema), refreshed by each relay.</summary>
+    public static readonly ConcurrentDictionary<string, (long Pending, DateTimeOffset? Oldest)> Outbox = new(StringComparer.Ordinal);
+
+    public static readonly ObservableGauge<long> OutboxPending = Meter.CreateObservableGauge(
+        "outbox.pending",
+        () => Outbox.Select(o => new Measurement<long>(o.Value.Pending, new KeyValuePair<string, object?>("module", o.Key))),
+        description: "Unsent outbox rows");
+
+    public static readonly ObservableGauge<double> OutboxOldestAge = Meter.CreateObservableGauge(
+        "outbox.oldest_age_seconds",
+        () => Outbox.Select(o => new Measurement<double>(
+            o.Value.Oldest is { } oldest ? Math.Max(0, (DateTimeOffset.UtcNow - oldest).TotalSeconds) : 0,
+            new KeyValuePair<string, object?>("module", o.Key))),
+        unit: "s",
+        description: "Age of the oldest unsent outbox row");
 }

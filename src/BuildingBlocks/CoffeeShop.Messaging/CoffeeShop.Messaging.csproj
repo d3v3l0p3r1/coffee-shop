@@ -6,8 +6,10 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\CoffeeShop.Messaging.Abstractions\CoffeeShop.Messaging.Abstractions.csproj" />
+    <ProjectReference Include="..\CoffeeShop.Persistence\CoffeeShop.Persistence.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="CoffeeShop.Messaging.Tests" />
+    <InternalsVisibleTo Include="CoffeeShop.Messaging.Testing" />
   </ItemGroup>
 </Project>

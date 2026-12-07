@@ -29,6 +29,7 @@ public static class PersistenceExtensions
         builder.Services.TryAddScoped<ScopeContext>();
         builder.Services.TryAddScoped<ICurrentStore>(sp => sp.GetRequiredService<ScopeContext>());
         builder.Services.TryAddScoped<ICurrentUser>(sp => sp.GetRequiredService<ScopeContext>());
+        builder.Services.TryAddSingleton<OutboxSignal>();
 
         var connectionString = ModuleConnectionString(builder.Configuration.GetConnectionString(connectionName), schema);
         builder.Services.AddDbContext<TContext>((sp, options) => options
@@ -36,8 +37,9 @@ public static class PersistenceExtensions
                 .MigrationsHistoryTable(MigrationsHistoryTable, schema)
                 .MigrationsAssembly(typeof(TContext).Assembly.GetName().Name))
             .UseSnakeCaseNamingConvention()
-            .AddInterceptors(new DataRulesInterceptor(
-                sp.GetRequiredService<TimeProvider>(), sp.GetService<ICurrentUser>(), sp.GetService<ICurrentStore>())));
+            .AddInterceptors(
+                new DataRulesInterceptor(sp.GetRequiredService<TimeProvider>(), sp.GetService<ICurrentUser>(), sp.GetService<ICurrentStore>()),
+                new OutboxSignalInterceptor(sp.GetRequiredService<OutboxSignal>(), schema)));
 
         builder.Services.AddSingleton(new ModuleDbContext(schema, typeof(TContext)));
         return builder;

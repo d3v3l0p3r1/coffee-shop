@@ -36,6 +36,7 @@ public abstract class CoffeeShopDbContext(DbContextOptions options) : DbContext(
         ArgumentNullException.ThrowIfNull(modelBuilder);
         modelBuilder.HasDefaultSchema(Schema);
         ConfigureModel(modelBuilder);
+        ConfigureOutbox(modelBuilder);
 
         foreach (var entity in modelBuilder.Model.GetEntityTypes().Where(e => !e.IsOwned() && e.BaseType is null).ToList())
         {
@@ -55,6 +56,30 @@ public abstract class CoffeeShopDbContext(DbContextOptions options) : DbContext(
 
     /// <summary>The module's model. Called by <see cref="OnModelCreating"/> after the schema is set.</summary>
     protected abstract void ConfigureModel(ModelBuilder modelBuilder);
+
+    // Outbox and inbox (T09): in every module schema, so the business change, the events it causes and the record
+    // of a handled message commit in one transaction.
+    private static void ConfigureOutbox(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<OutboxMessage>(outbox =>
+        {
+            outbox.ToTable("outbox_messages");
+            outbox.HasKey(m => m.Id);
+            outbox.Property(m => m.Id).ValueGeneratedNever();
+            outbox.Property(m => m.Sequence).UseIdentityAlwaysColumn();
+            outbox.Property(m => m.Payload).HasColumnType("jsonb");
+            outbox.Property(m => m.Headers).HasColumnType("jsonb");
+            outbox.Property(m => m.Attempts).HasDefaultValue(0);
+            outbox.HasIndex(m => new { m.CreatedAt, m.Sequence }).HasFilter("sent_at IS NULL").HasDatabaseName("ix_outbox_messages_unsent");
+            outbox.HasIndex(m => m.SentAt).HasFilter("sent_at IS NOT NULL").HasDatabaseName("ix_outbox_messages_sent_at");
+        });
+        modelBuilder.Entity<ProcessedMessage>(inbox =>
+        {
+            inbox.ToTable("processed_messages");
+            inbox.HasKey(m => new { m.MessageId, m.Consumer });
+            inbox.HasIndex(m => m.ProcessedAt);
+        });
+    }
 
     private static void ConfigureMoney(IMutableEntityType entity)
     {

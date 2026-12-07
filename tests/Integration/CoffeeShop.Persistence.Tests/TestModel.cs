@@ -22,14 +22,6 @@ internal sealed class MenuPrice : Entity, IStoreScoped, IAuditable, IAggregateRo
     public string? UpdatedBy { get; private set; }
 }
 
-/// <summary>Same table name in two modules: each must get its own table in its own schema.</summary>
-internal sealed class OutboxMessage
-{
-    public Guid Id { get; set; } = Guid.CreateVersion7();
-
-    public required string Topic { get; set; }
-}
-
 internal sealed class AlphaDbContext(DbContextOptions<AlphaDbContext> options) : CoffeeShopDbContext(options)
 {
     public override string Schema => "alpha";
@@ -38,8 +30,9 @@ internal sealed class AlphaDbContext(DbContextOptions<AlphaDbContext> options) :
 
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
 
-    protected override void ConfigureModel(ModelBuilder modelBuilder) =>
-        modelBuilder.Entity<OutboxMessage>().ToTable("outbox_messages");
+    protected override void ConfigureModel(ModelBuilder modelBuilder)
+    {
+    }
 }
 
 internal sealed class BetaDbContext(DbContextOptions<BetaDbContext> options) : CoffeeShopDbContext(options)
@@ -48,6 +41,7 @@ internal sealed class BetaDbContext(DbContextOptions<BetaDbContext> options) : C
 
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
 
-    protected override void ConfigureModel(ModelBuilder modelBuilder) =>
-        modelBuilder.Entity<OutboxMessage>().ToTable("outbox_messages");
+    protected override void ConfigureModel(ModelBuilder modelBuilder)
+    {
+    }
 }

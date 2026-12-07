@@ -5,6 +5,7 @@
   </Folder>
   <Folder Name="/src/BuildingBlocks/">
     <Project Path="src/BuildingBlocks/CoffeeShop.Messaging.Abstractions/CoffeeShop.Messaging.Abstractions.csproj" />
+    <Project Path="src/BuildingBlocks/CoffeeShop.Messaging.Testing/CoffeeShop.Messaging.Testing.csproj" />
     <Project Path="src/BuildingBlocks/CoffeeShop.Messaging/CoffeeShop.Messaging.csproj" />
     <Project Path="src/BuildingBlocks/CoffeeShop.Modularity/CoffeeShop.Modularity.csproj" />
     <Project Path="src/BuildingBlocks/CoffeeShop.Persistence/CoffeeShop.Persistence.csproj" />

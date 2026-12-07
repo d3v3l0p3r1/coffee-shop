@@ -18,7 +18,8 @@ src/
   BuildingBlocks/
     CoffeeShop.Modularity/         IModule, AddModules/MapModules, Modules:<Name>:Enabled
     CoffeeShop.Messaging.Abstractions/  IntegrationEvent, [EventType], envelope headers, JSON options, EventTypeRegistry
-    CoffeeShop.Messaging/          Kafka producer, one consumer per module, retry/DLQ, topic catalogue
+    CoffeeShop.Messaging/          outbox publisher + relay, inbox, one Kafka consumer per module, retry/DLQ, topic catalogue
+    CoffeeShop.Messaging.Testing/  outbox assertions and the handler idempotency harness
     CoffeeShop.Persistence/        EF Core base DbContext, Money, store filter, migration runner
   Modules/<Name>/
     CoffeeShop.<Name>/             implementation, internal types, one public <Name>Module class

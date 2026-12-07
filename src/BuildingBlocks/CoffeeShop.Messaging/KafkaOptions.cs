@@ -53,6 +53,21 @@ public sealed class KafkaOptions
     /// <summary>Delays of the retry-topic rounds. Default 1, 5, 15 minutes; after the last round the message goes to the DLQ.</summary>
     public TimeSpan[] RetryTopicDelays { get; set; } = [];
 
+    /// <summary>Run the outbox relays in this process (one per module with a DbContext). Default on.</summary>
+    public bool OutboxRelay { get; set; } = true;
+
+    /// <summary>Fallback poll of the outbox when no in-process commit signals new rows (other replicas). Default 1 s.</summary>
+    public TimeSpan OutboxPollInterval { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>Rows per relay transaction. Default 100.</summary>
+    public int OutboxBatchSize { get; set; } = 100;
+
+    /// <summary>Sent outbox rows are deleted after this. Default 7 days.</summary>
+    public TimeSpan OutboxRetention { get; set; } = TimeSpan.FromDays(7);
+
+    /// <summary>Inbox rows are deleted after this; longer than topic retention (7 d) plus the retry window. Default 30 days.</summary>
+    public TimeSpan InboxRetention { get; set; } = TimeSpan.FromDays(30);
+
     internal static readonly TimeSpan[] DefaultHandlerRetryDelays = [TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5)];
 
     internal static readonly TimeSpan[] DefaultRetryTopicDelays = [TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15)];

@@ -1,3 +1,5 @@
+using CoffeeShop.Messaging.Outbox;
+using CoffeeShop.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -40,7 +42,9 @@ public static class MessagingExtensions
         services.TryAddSingleton<KafkaClientFactory>();
         services.TryAddSingleton<IKafkaProducer, KafkaProducer>();
         services.TryAddScoped<MessageContextAccessor>();
-        services.TryAddScoped<IEventPublisher, DirectEventPublisher>();
+        services.TryAddSingleton<OutboxSignal>();
+        services.TryAddScoped<IEventPublisher, OutboxEventPublisher>();
+        services.AddHostedService<OutboxRelays>();
         services.TryAddSingleton(sp => new DeadLetterReplayer(
             sp.GetRequiredService<KafkaClientFactory>(), sp.GetRequiredService<IKafkaProducer>(), sp.GetRequiredService<ILogger<DeadLetterReplayer>>()));
         services.AddHostedService<KafkaTopicInitializer>();

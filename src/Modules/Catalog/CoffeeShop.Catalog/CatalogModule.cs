@@ -73,11 +73,10 @@ public sealed class CatalogModule : IModule
 
         item.IsAvailable = isAvailable;
         item.Version++;
-        await db.SaveChangesAsync(ct);
-        // TODO(T09): publish through the outbox so the save and the publish cannot diverge.
-        await events.PublishAsync(item.Id.ToString(), new MenuItemAvailabilityChanged(
+        events.Publish(item.Id.ToString(), new MenuItemAvailabilityChanged(
             item.Id, item.IsAvailable, AvailabilityReason.Manual, IngredientId: null, item.Version)
-        { StoreId = storeId }, ct);
+        { StoreId = storeId });
+        await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
     }
 }

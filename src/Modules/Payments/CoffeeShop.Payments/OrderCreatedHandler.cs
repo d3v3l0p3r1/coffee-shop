@@ -31,20 +31,23 @@ internal sealed class OrderCreatedHandler(PaymentsDbContext db, IPaymentGateway 
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        // Publishing again on redelivery is fine: Ordering ignores duplicates. TODO(T09): outbox.
+        // The inbox runs this handler once per message. The charge is the one outside call; the gateway is called with
+        // the order id as idempotency key (T23), so a retry after a failure in between charges once.
         var key = payment.OrderId.ToString();
         if (payment.Status == PaymentStatus.Succeeded)
         {
-            await events.PublishAsync(key, new PaymentSucceeded(
+            events.Publish(key, new PaymentSucceeded(
                 payment.Id, payment.OrderId, PaymentMethod.Card, AmountDue: payment.Amount, AmountCollected: payment.Amount,
                 RoundingAdjustment: 0m, TipAmount: 0m, payment.Currency, payment.ProviderReference, CardBrand: null, CardLast4: null, StaffId: null)
-            { StoreId = payment.StoreId }, cancellationToken);
+            { StoreId = payment.StoreId });
         }
         else if (payment.Status == PaymentStatus.Failed)
         {
-            await events.PublishAsync(key, new PaymentFailed(
+            events.Publish(key, new PaymentFailed(
                 payment.Id, payment.OrderId, PaymentMethod.Card, PaymentFailureReason.Declined, Retryable: true)
-            { StoreId = payment.StoreId }, cancellationToken);
+            { StoreId = payment.StoreId });
         }
+
+        await db.SaveChangesAsync(cancellationToken);
     }
 }

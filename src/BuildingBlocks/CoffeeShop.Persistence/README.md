@@ -1,6 +1,15 @@
+---
+tags:
+  - type/project
+  - layer/building-block
+  - status/final
+aliases:
+  - Persistence
+---
+
 # CoffeeShop.Persistence
 
-Shared EF Core + Npgsql setup so every module follows the data rules (plan §8.4) without repeating code.
+Shared EF Core + Npgsql setup so every module follows the data rules (plan §8.4) without repeating code. Part of [[src/BuildingBlocks/README|BuildingBlocks]]; the outbox and inbox logic lives in [[src/BuildingBlocks/CoffeeShop.Messaging/README|Messaging]]. Tests: `CoffeeShop.Persistence.Tests` in [[tests/Integration/README|tests/Integration]].
 
 | Piece | What it does |
 |---|---|
@@ -9,7 +18,9 @@ Shared EF Core + Npgsql setup so every module follows the data rules (plan §8.4
 | `DataRulesInterceptor` | On save: throws on a non-UTC `DateTimeOffset`, fills `IAuditable` (`CreatedAt`, `UpdatedAt`, `UpdatedBy`) and an empty `StoreId` of new rows from the current store. |
 | `Entity` | `Id` is a UUIDv7 (`Guid.CreateVersion7()`). |
 | `Money` | Amount + ISO currency; `Money.Usd` rounds half away from zero; arithmetic throws on mixed currencies. |
-| `ScopeContext` (`ICurrentStore`, `ICurrentUser`) | Scoped store and user. Set by auth middleware (T14) and the message inbox (T09; T08 passes the store in `MessageContext.StoreId`). Unset store → store-scoped queries return nothing; use `IgnoreQueryFilters()` for deliberate cross-store work. |
+| `ScopeContext` (`ICurrentStore`, `ICurrentUser`) | Scoped store and user. Set by auth middleware (T14) and the message inbox (from the event's store, T09). Unset store → store-scoped queries return nothing; use `IgnoreQueryFilters()` for deliberate cross-store work. |
+| `OutboxMessage`, `ProcessedMessage` | `outbox_messages` and `processed_messages` in every module schema (T09). Written by `IEventPublisher` and the inbox in `CoffeeShop.Messaging`, not by hand. |
+| `OutboxSignal` | Wakes the module's outbox relay when a transaction that wrote outbox rows commits. |
 | `MigrationRunner` | Behind `CoffeeShop.Host migrate [--module <name>]`. |
 
 ## Migrations

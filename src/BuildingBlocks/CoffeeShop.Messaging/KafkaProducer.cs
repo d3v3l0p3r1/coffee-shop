@@ -28,7 +28,12 @@ internal sealed class KafkaProducer : IKafkaProducer, IDisposable
     public async Task ProduceAsync(OutgoingMessage message, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
-        using var activity = MessagingTelemetry.Source.StartActivity($"{message.Topic} publish", ActivityKind.Producer);
+        // From the outbox relay there is no ambient activity: continue the trace of the code that wrote the event.
+        var parent = Activity.Current is null
+            && ActivityContext.TryParse(message.Headers.GetValueOrDefault(EventHeaders.TraceParent), message.Headers.GetValueOrDefault(EventHeaders.TraceState), out var written)
+            ? written
+            : default;
+        using var activity = MessagingTelemetry.Source.StartActivity($"{message.Topic} publish", ActivityKind.Producer, parent);
         activity?.SetTag("messaging.system", "kafka");
         activity?.SetTag("messaging.destination.name", message.Topic);
         activity?.SetTag("messaging.message.id", message.Headers.GetValueOrDefault(EventHeaders.Id));
@@ -99,12 +104,4 @@ internal sealed class KafkaProducer : IKafkaProducer, IDisposable
 
         return new OutgoingMessage(descriptor.Topic, key, JsonSerializer.Serialize(@event, EventSerialization.Options), headers);
     }
-}
-
-/// <summary>Direct publisher (until T09 replaces it with the outbox): builds the envelope and produces.</summary>
-internal sealed class DirectEventPublisher(IKafkaProducer producer, MessageContextAccessor? context = null) : IEventPublisher
-{
-    public Task PublishAsync<TEvent>(string key, TEvent @event, CancellationToken cancellationToken = default)
-        where TEvent : IntegrationEvent =>
-        producer.ProduceAsync(KafkaProducer.Build(key, @event, context?.Current), cancellationToken);
 }
