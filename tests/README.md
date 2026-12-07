@@ -16,4 +16,4 @@ Cross-cutting test projects. Module unit tests live next to each module (`src/Mo
 | `Contracts/` | [[tests/Contracts/README\|Contracts]] | event schema snapshots and compatibility checks |
 | `Integration/` | [[tests/Integration/README\|Integration]] | host tests (`WebApplicationFactory`) and Aspire smoke test (Docker) |
 
-All test projects: xUnit v3 on Microsoft.Testing.Platform (configured in `global.json` and `Directory.Build.props`: any project whose name ends in `Tests`). Run everything with `dotnet test --solution CoffeeShop.slnx`, one project with `dotnet test --project <path>`.
+All test projects: xUnit v3 on Microsoft.Testing.Platform (configured in `global.json` and `Directory.Build.props`: any project whose name ends in `Tests`). Run everything with `dotnet test --solution CoffeeShop.slnx`, one project with `dotnet test --project <path>`. Every test project writes TRX (`--report-trx`) and code coverage (`--coverage`). In CI, `tests/Integration/*` runs only when its area changed, and module tests that need Docker must carry `[Trait("Category", "Integration")]` so the `unit` job skips them.

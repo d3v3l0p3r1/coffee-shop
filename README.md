@@ -62,6 +62,22 @@ dotnet test --solution CoffeeShop.slnx    # Microsoft.Testing.Platform runner (g
 dotnet format CoffeeShop.slnx --verify-no-changes
 ```
 
+### Pull request checks (`.github/workflows/pr.yml`)
+
+| Check | What | When |
+|---|---|---|
+| `build` | Release build (warnings are errors) + `dotnet format --verify-no-changes` | always |
+| `unit` | architecture tests + module tests without `Category=Integration`; TRX results and a coverage summary (not blocking) | always |
+| `integration` | `tests/Integration/*` and module tests with `Category=Integration` (Testcontainers) | only for what changed, see `.github/scripts/plan-tests.sh` |
+| `contracts` | event schema compatibility (`tests/Contracts`) | a `.Contracts` project, `Messaging.Abstractions` or `tests/Contracts` changed |
+| `deps` | `dotnet list package --vulnerable --include-transitive`; fails on High/Critical | always |
+| `commits` | PR title is a conventional commit (squash merges use it) | always |
+| `codeql` | CodeQL for C# | when the repository variable `CODE_SCANNING=true` (private repos need GitHub Code Security) |
+
+A change to one module runs that module's tests, the tests of modules that reference its `.Contracts`, and the host tests; a change to `BuildingBlocks`, `Host`, `AppHost`, build files or the workflow runs everything. Mark tests that need Docker with `[Trait("Category", "Integration")]`.
+
+Branch protection (repo settings): require `build`, `unit`, `integration`, `contracts`, `deps`, `commits` (skipped jobs count as passed); enable secret scanning and push protection.
+
 ## Run locally
 
 Requirements: Docker and the Aspire CLI (`dotnet tool install -g Aspire.Cli`) or just the .NET SDK.
