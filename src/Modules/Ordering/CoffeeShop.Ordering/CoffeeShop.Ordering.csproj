@@ -7,8 +7,10 @@
     <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Messaging\CoffeeShop.Messaging.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Modularity\CoffeeShop.Modularity.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Persistence\CoffeeShop.Persistence.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Security\CoffeeShop.Security.csproj" />
     <ProjectReference Include="..\CoffeeShop.Ordering.Contracts\CoffeeShop.Ordering.Contracts.csproj" />
     <ProjectReference Include="..\..\Catalog\CoffeeShop.Catalog.Contracts\CoffeeShop.Catalog.Contracts.csproj" />
     <ProjectReference Include="..\..\Payments\CoffeeShop.Payments.Contracts\CoffeeShop.Payments.Contracts.csproj" />
+    <ProjectReference Include="..\..\Barista\CoffeeShop.Barista.Contracts\CoffeeShop.Barista.Contracts.csproj" />
   </ItemGroup>
 </Project>

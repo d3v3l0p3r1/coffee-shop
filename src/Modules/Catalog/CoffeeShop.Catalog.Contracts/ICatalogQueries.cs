@@ -7,16 +7,13 @@ namespace CoffeeShop.Catalog.Contracts;
 /// extraction (T44) the same interface gets an HTTP client implementation.
 /// </summary>
 /// <remarks>
-/// Ordering uses <see cref="GetMenuItemAsync"/> to price order lines until T18 replaces the call with
-/// a local menu copy built from <c>catalog.menu-events.v1</c>. The host's POS bootstrap (<c>/bff/pos/bootstrap</c>, T15)
+/// Ordering prices orders from its own copy of the menu (T18, built from <c>catalog.menu-events.v1</c>), not from
+/// here. The host's POS bootstrap (<c>/bff/pos/bootstrap</c>, T15)
 /// uses <see cref="GetMenuAsync"/>, <see cref="GetCurrentStoreAsync"/> and <see cref="GetStaffRosterAsync"/>.
 /// Store-scoped queries answer for the store of the current request.
 /// </remarks>
 public interface ICatalogQueries
 {
-    /// <summary>Returns the menu item with its current sizes and prices, or <see langword="null"/>.</summary>
-    Task<MenuItemDto?> GetMenuItemAsync(Guid menuItemId, CancellationToken cancellationToken);
-
     /// <summary>
     /// The menu of the current store as the POS shows it: active categories with their non-deleted items (available and
     /// sold out), and the modifier groups those items use. The same document as <c>GET /api/catalog/menu</c>, cached.
@@ -74,9 +71,3 @@ public sealed record MenuModifierGroupDto(Guid Id, string Name, int MinSelect, i
 
 /// <summary>An option of a modifier group.</summary>
 public sealed record MenuModifierOptionDto(Guid Id, string Name, decimal PriceDelta, IReadOnlyList<string> Allergens, bool IsAvailable);
-
-/// <summary>A menu item as seen by other modules.</summary>
-public sealed record MenuItemDto(Guid Id, string Name, bool IsAvailable, IReadOnlyList<MenuItemSizeDto> Sizes);
-
-/// <summary>One size of a menu item with its price in the store currency.</summary>
-public sealed record MenuItemSizeDto(string Size, decimal Price);

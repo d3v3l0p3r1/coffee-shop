@@ -39,6 +39,8 @@ await db.SaveChangesAsync(ct);   // the order and the event commit together
 
 **Snapshots (compacted topics, T16):** `events.PublishSnapshot(topic, key, state)` writes the latest full state of an entity for a compacted topic of `TopicCatalog` (e.g. `catalog.menu-snapshot.v1`, key `menu:{id}`); `events.PublishTombstone<TEvent>(topic, key, storeId)` writes a null value, so compaction drops the key. Both go through the outbox like `Publish` (a tombstone row holds jsonb `null`; the relay sends it as a null Kafka value). Other topics are refused. Consumers skip tombstones.
 
+**Reading a snapshot (T18):** `ISnapshotReader.ReadAsync(topic, apply, ct)` reads a compacted topic from the beginning up to the end offsets it had when the call started, with assigned partitions and no committed offsets (group id `<client>-snapshot-<machine>`, never joined). Each `SnapshotMessage(Key, Type, StoreId, Payload)` carries `ce_type` and `store-id` from the headers; `Payload` is null for a tombstone. A module uses it to build its local copy on first start (Ordering's menu replica) and applies messages with a version check, since its live consumer runs at the same time.
+
 `IKafkaProducer` is for the outbox relay, retry/DLQ routing and the DLQ replay tool only.
 
 ## Outbox and inbox (T09)
@@ -67,6 +69,7 @@ Test helpers in `CoffeeShop.Messaging.Testing`: `db.ShouldHavePublishedAsync<TEv
 | `RetryTopicDelays` | `1m, 5m, 15m` | Retry-topic rounds before the DLQ. |
 | `CreateTopics` | `false` | Development: create every `TopicCatalog` topic at startup. The AppHost sets it. |
 | `OutboxRelay` | `true` | Run the outbox relays in this process. |
+| `Consumers` | `true` | Run the module consumers in this process. Module tests without Kafka set `false` and drive handlers through `HandlerHarness`. |
 | `OutboxPollInterval`, `OutboxBatchSize` | `1s`, `100` | Fallback poll and rows per relay transaction. |
 | `OutboxRetention`, `InboxRetention` | `7d`, `30d` | Cleanup of sent outbox rows and inbox rows. |
 
@@ -102,6 +105,7 @@ Counters: `messaging.produced`, `messaging.consumed`, `messaging.failures`, `mes
 | `KafkaOptions.cs` / `KafkaClientFactory.cs` | config and auth (None, ConnectionString, EntraId) |
 | `TopicCatalog.cs` / `KafkaTopicInitializer.cs` | the 9 topics (7 domain `*.v1` plus `platform.retry.v1`, `platform.dlq.v1`; Event Hubs Standard allows 10); created at startup when `CreateTopics=true` |
 | `KafkaHealthCheck.cs` | readiness: broker metadata within 5 s |
+| `SnapshotReader.cs` | `ISnapshotReader`, `SnapshotMessage`: read a compacted topic to its current end (T18) |
 | `MessagingTelemetry.cs` | ActivitySource and Meter |
 | `DeadLetterReplayer.cs` | list and replay DLQ messages by filter |
 

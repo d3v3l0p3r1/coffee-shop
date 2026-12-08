@@ -13,25 +13,25 @@ Business modules of the monolith. Each one is a future microservice (plan §3, [
 | Module | Note | Phase | Default | Status | Rebuilt in |
 |---|---|---|---|---|---|
 | Catalog | [[src/Modules/Catalog/README\|Catalog]] | MVP | on | done (menu, stores, staff); stock handlers in T29 | T29 |
-| Ordering | [[src/Modules/Ordering/README\|Ordering]] | MVP | on | scaffold | T18 |
+| Ordering | [[src/Modules/Ordering/README\|Ordering]] | MVP | on | done (menu copy, pricing and tax, state machine, hub); online channel in T37 | T37 |
 | Payments | [[src/Modules/Payments/README\|Payments]] | MVP | on | scaffold, fake gateway | T23–T25 |
 | Barista | [[src/Modules/Barista/README\|Barista]] | MVP | on | empty | T19 |
 | Inventory | [[src/Modules/Inventory/README\|Inventory]] | 2 | on | scaffold | T29 |
 | Loyalty | [[src/Modules/Loyalty/README\|Loyalty]] | 2 | **off** | scaffold | T36 |
 | Notifications | [[src/Modules/Notifications/README\|Notifications]] | 2 | **off** | empty | T38 |
 
-## Scaffold event flow today
+## Event flow today
 
 ```mermaid
 flowchart LR
-    Catalog -- ICatalogQueries --> Ordering
+    Catalog -- MenuItemChanged, StoreSettingsChanged, snapshot --> Ordering
     Ordering -- OrderCreated --> Payments
     Payments -- PaymentSucceeded --> Ordering
     Ordering -. OrderPlaced .-> none3[Barista from T19]
     Ordering -- OrderCompleted --> Inventory
     Ordering -- OrderCompleted --> Loyalty
     Inventory -. StockLevelLow .-> none1[no consumer yet]
-    Catalog -. MenuItemAvailabilityChanged .-> none2[no consumer yet]
+    Barista -. OrderInProgress, OrderReady .-> Ordering
 ```
 
 ## Layout of every module

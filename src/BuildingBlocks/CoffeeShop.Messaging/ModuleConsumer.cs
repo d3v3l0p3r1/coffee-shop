@@ -7,6 +7,7 @@ using Confluent.Kafka;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace CoffeeShop.Messaging;
 
@@ -334,9 +335,10 @@ internal sealed partial class ModuleConsumer(
 }
 
 /// <summary>Starts one <see cref="ModuleConsumer"/> per consumer group that has handlers.</summary>
-internal sealed class ModuleConsumers(IEnumerable<HandlerRegistration> registrations, IServiceProvider services) : IHostedService, IDisposable
+internal sealed class ModuleConsumers(
+    IEnumerable<HandlerRegistration> registrations, IServiceProvider services, IOptions<KafkaOptions> options) : IHostedService, IDisposable
 {
-    private readonly List<ModuleConsumer> _consumers = [.. registrations
+    private readonly List<ModuleConsumer> _consumers = !options.Value.Consumers ? [] : [.. registrations
         .GroupBy(r => r.ConsumerGroup, StringComparer.Ordinal)
         .Select(g => ActivatorUtilities.CreateInstance<ModuleConsumer>(services, g.Key, (IReadOnlyList<HandlerRegistration>)[.. g]))];
 

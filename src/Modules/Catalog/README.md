@@ -34,7 +34,7 @@ Menu (categories, items, sizes, modifier groups, combos, allergens, recipes, ava
 
 Every admin change is audited (`catalog.audit_log`, T14). Invalid input → 400 validation problem with a field error per rule (`sizes[1].price`).
 
-Query interface `ICatalogQueries`: `GetMenuItemAsync` (used by Ordering until T18; live items of the caller's store); `GetMenuAsync` (the cached `MenuDto` of `GET /menu`), `GetCurrentStoreAsync` (the caller's store, null when not configured) and `GetStaffRosterAsync` for the host's POS bootstrap (T15).
+Query interface `ICatalogQueries` (Ordering no longer uses it: it keeps its own menu copy since T18): `GetMenuAsync` (the cached `MenuDto` of `GET /menu`), `GetCurrentStoreAsync` (the caller's store, null when not configured) and `GetStaffRosterAsync` for the host's POS bootstrap (T15).
 
 Configuration: `Catalog:SeedStore` (`Enabled` true, `Id` = the Manhattan store id `019b0000-0000-7000-8000-000000000001`, `OpensOn` 2026-01-01: the store `migrate` seeds if missing); `Storage:BlobEndpoint` (Bicep sets it; container `menu-images`, managed identity) or, outside Production, `Storage:LocalPath` (default: a temp folder).
 
@@ -57,7 +57,7 @@ Configuration: `Catalog:SeedStore` (`Enabled` true, `Id` = the Manhattan store i
 | `Features/Images/` | image resizing (SkiaSharp) and storage (Blob or folder) (T16) |
 | `Features/Staff/` | staff profiles, PIN hashing and lockout, staff endpoints (T14) |
 | `CatalogQueries.cs` | in-process `ICatalogQueries` implementation |
-| `.Contracts/ICatalogQueries.cs` | `ICatalogQueries`, `MenuDto`, `MenuCategoryDto`, `MenuEntryDto`, `MenuModifierGroupDto`, `MenuItemDto` |
+| `.Contracts/ICatalogQueries.cs` | `ICatalogQueries`, `MenuDto`, `MenuCategoryDto`, `MenuEntryDto`, `MenuModifierGroupDto` |
 
 ## Wiring
 

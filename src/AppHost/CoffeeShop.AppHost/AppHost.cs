@@ -24,6 +24,7 @@ builder.AddProject<Projects.CoffeeShop_Host>("host")
     .WaitFor(kafka)
     .WaitFor(database)
     .WaitForCompletion(migrate)
+    .WithHttpHealthCheck("/health")   // healthy once ready: database, Kafka and Ordering's menu copy (T18)
     .WithExternalHttpEndpoints();
 
 // POS and Admin PWAs join here with T20/T22:

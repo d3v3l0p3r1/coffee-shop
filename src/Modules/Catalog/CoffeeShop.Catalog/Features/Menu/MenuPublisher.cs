@@ -131,7 +131,7 @@ internal sealed class MenuPublisher(CatalogDbContext db, IEventPublisher events,
                     .Where(l => groups.ContainsKey(l.GroupId))
                     .Select(l => groups[l.GroupId])
                     .Select(g => new Ev.ModifierGroup(g.Id, g.Name, g.MinSelect, g.MaxSelect,
-                        [.. g.Options.OrderBy(o => o.SortOrder).Select(o => new Ev.ModifierOption(o.Id, o.Name, o.PriceDelta, o.Allergens))])),
+                        [.. g.Options.OrderBy(o => o.SortOrder).Select(o => new Ev.ModifierOption(o.Id, o.Name, o.PriceDelta, o.Allergens, o.IsAvailable))])),
             ],
             item.Allergens,
             item.Calories,

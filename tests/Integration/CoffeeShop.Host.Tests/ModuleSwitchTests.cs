@@ -54,11 +54,11 @@ public sealed class ModuleSwitchTests
     [Fact]
     public void Disabling_a_module_whose_query_interface_is_needed_fails_at_startup()
     {
-        var ex = Assert.ThrowsAny<Exception>(() =>
-        {
-            using var host = Start(("Modules:Catalog:Enabled", "false"));
-            _ = host.Services;
-        });
+        // No module needs a query interface since Ordering keeps its own menu copy (T18), so a test module asks for one.
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
+        builder.Configuration["Modules:Catalog:Enabled"] = "false";
+
+        var ex = Assert.ThrowsAny<Exception>(() => builder.AddModules(typeof(Catalog.CatalogModule), typeof(NeedsCatalogModule)));
 
         Assert.Contains("ICatalogQueries", ex.ToString(), StringComparison.Ordinal);
     }
@@ -94,4 +94,20 @@ public sealed class ModuleSwitchTests
 
     private static IEnumerable<string> ConsumerGroups(WebApplicationFactory<Program> host) =>
         host.Services.GetRequiredService<ConsumerTopology>().Groups.Keys;
+}
+
+/// <summary>A module that reads Catalog through <c>ICatalogQueries</c>.</summary>
+public sealed class NeedsCatalogModule : IModule
+{
+    public string Name => "needscatalog";
+
+    public IReadOnlyCollection<Type> RequiredQueries => [typeof(Catalog.Contracts.ICatalogQueries)];
+
+    public void Register(Microsoft.Extensions.Hosting.IHostApplicationBuilder builder)
+    {
+    }
+
+    public void Map(Microsoft.AspNetCore.Builder.WebApplication app)
+    {
+    }
 }

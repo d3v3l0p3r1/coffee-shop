@@ -16,6 +16,9 @@ public static class CoffeeShopPolicies
     /// <summary>Barista, Manager, Owner.</summary>
     public const string Barista = nameof(Barista);
 
+    /// <summary>Cashier, Barista, Manager, Owner: any staff member at work (reading an order).</summary>
+    public const string Staff = nameof(Staff);
+
     /// <summary>Manager, Owner, Admin.</summary>
     public const string Manager = nameof(Manager);
 
@@ -39,6 +42,7 @@ public static class CoffeeShopPolicies
     {
         [Cashier] = [CoffeeShopRoles.Cashier, CoffeeShopRoles.Manager, CoffeeShopRoles.Owner],
         [Barista] = [CoffeeShopRoles.Barista, CoffeeShopRoles.Manager, CoffeeShopRoles.Owner],
+        [Staff] = [CoffeeShopRoles.Cashier, CoffeeShopRoles.Barista, CoffeeShopRoles.Manager, CoffeeShopRoles.Owner],
         [Manager] = [CoffeeShopRoles.Manager, CoffeeShopRoles.Owner, CoffeeShopRoles.Admin],
         [Owner] = [CoffeeShopRoles.Owner, CoffeeShopRoles.Admin],
         [Device] = [CoffeeShopRoles.PosDevice, CoffeeShopRoles.KdsDevice],
