@@ -1,0 +1,9 @@
+@page "/authentication/{action}"
+
+@* Entra mode only: MSAL's sign-in and sign-out callbacks for the device account. *@
+<RemoteAuthenticatorView Action="@Action" />
+
+@code {
+    [Parameter]
+    public string? Action { get; set; }
+}

@@ -1,0 +1,134 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using CoffeeShop.Ordering.Contracts;
+using CoffeeShop.Ordering.Contracts.Events;
+
+namespace CoffeeShop.Web.Shared;
+
+/// <summary>
+/// Typed client for the host's API, for the shop PWAs. Every failure is an <see cref="ApiException"/> with the server's
+/// message; a 401 while a staff member is signed in locks the session (expired or revoked staff token).
+/// </summary>
+public sealed class CoffeeShopApi(HttpClient http, StaffSession staff)
+{
+    /// <summary>camelCase, enums as strings: the host's JSON.</summary>
+    public static JsonSerializerOptions Json { get; } = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+
+    private string? _bootstrapETag;
+    private PosBootstrap? _bootstrap;
+
+    /// <summary><c>GET /bff/pos/bootstrap</c>; a 304 answers the copy from the last call.</summary>
+    public async Task<PosBootstrap> GetBootstrapAsync(CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "bff/pos/bootstrap");
+        if (_bootstrapETag is not null && _bootstrap is not null)
+        {
+            request.Headers.TryAddWithoutValidation("If-None-Match", _bootstrapETag);
+        }
+
+        using var response = await SendAsync(request, ct, HttpStatusCode.NotModified);
+        if (response.StatusCode == HttpStatusCode.NotModified)
+        {
+            return _bootstrap!;
+        }
+
+        _bootstrap = await ReadAsync<PosBootstrap>(response, ct);
+        _bootstrapETag = response.Headers.ETag?.ToString();
+        return _bootstrap;
+    }
+
+    public Task<PinSessionResponse> StartPinSessionAsync(Guid staffId, string pin, CancellationToken ct = default) =>
+        PostAsync<PinSessionResponse>("api/catalog/staff/pin-sessions", new PinSessionRequest(staffId, pin), ct);
+
+    public Task<QuoteResponse> QuoteAsync(CreateOrderRequest order, CancellationToken ct = default) =>
+        PostAsync<QuoteResponse>("api/ordering/orders/quote", order, ct);
+
+    /// <summary>Creates the order; the same request again (a retry) answers the same order.</summary>
+    public Task<OrderResponse> CreateOrderAsync(CreateOrderRequest order, CancellationToken ct = default) =>
+        PostAsync<OrderResponse>("api/ordering/orders", order, ct);
+
+    public async Task<OrderResponse> GetOrderAsync(Guid orderId, CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"api/ordering/orders/{orderId}");
+        using var response = await SendAsync(request, ct);
+        return await ReadAsync<OrderResponse>(response, ct);
+    }
+
+    /// <summary>Today's orders of the store (business day of the store), newest first.</summary>
+    public async Task<OrderPage> ListOrdersAsync(OrderStatus? status = null, int? number = null, Guid? cursor = null, CancellationToken ct = default)
+    {
+        var query = new List<string>();
+        if (status is { } s)
+        {
+            query.Add($"status={s}");
+        }
+
+        if (number is { } n)
+        {
+            query.Add($"number={n}");
+        }
+
+        if (cursor is { } c)
+        {
+            query.Add($"cursor={c}");
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "api/ordering/orders" + (query.Count > 0 ? "?" + string.Join('&', query) : ""));
+        using var response = await SendAsync(request, ct);
+        return await ReadAsync<OrderPage>(response, ct);
+    }
+
+    public Task<OrderResponse> CancelOrderAsync(Guid orderId, OrderCancelReason reason = OrderCancelReason.CancelledByStaff, CancellationToken ct = default) =>
+        PostAsync<OrderResponse>($"api/ordering/orders/{orderId}/cancel", new CancelOrderRequest(reason), ct);
+
+    /// <summary>"86" an item (sold out) or bring it back.</summary>
+    public async Task SetAvailabilityAsync(Guid menuItemId, bool isAvailable, string? reason = null, CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Patch, $"api/catalog/admin/items/{menuItemId}/availability")
+        {
+            Content = JsonContent.Create(new AvailabilityRequest(isAvailable, reason), options: Json),
+        };
+        using var response = await SendAsync(request, ct);
+    }
+
+    /// <summary>Development-only payment stub (<c>Payments:EnableDevStub</c>) until card and cash payments (T23, T24).</summary>
+    public async Task SimulatePaymentAsync(Guid orderId, PaymentMethod method, CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/payments/dev/simulate-success")
+        {
+            Content = JsonContent.Create(new SimulatePaymentRequest(orderId, method), options: Json),
+        };
+        using var response = await SendAsync(request, ct);
+    }
+
+    private async Task<T> PostAsync<T>(string path, object body, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body, body.GetType(), options: Json) };
+        using var response = await SendAsync(request, ct);
+        return await ReadAsync<T>(response, ct);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct, HttpStatusCode? alsoOk = null)
+    {
+        var response = await http.SendAsync(request, ct);
+        if (response.IsSuccessStatusCode || response.StatusCode == alsoOk)
+        {
+            return response;
+        }
+
+        using (response)
+        {
+            if (response.StatusCode == HttpStatusCode.Unauthorized && staff.IsSignedIn)
+            {
+                staff.Lock();
+            }
+
+            throw await ApiException.FromAsync(response, ct);
+        }
+    }
+
+    private static async Task<T> ReadAsync<T>(HttpResponseMessage response, CancellationToken ct) =>
+        await response.Content.ReadFromJsonAsync<T>(Json, ct) ?? throw new ApiException(response.StatusCode, "The server sent an empty answer.");
+}

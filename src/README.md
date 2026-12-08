@@ -16,6 +16,7 @@ All production code. One deployable ([[src/Host/CoffeeShop.Host/README|CoffeeSho
 | `Host/CoffeeShop.Host` | [[src/Host/CoffeeShop.Host/README\|Host]] | composition root, no business logic |
 | `BuildingBlocks/` | [[src/BuildingBlocks/README\|BuildingBlocks]] | shared infrastructure code for modules |
 | `Modules/<Name>/` | [[src/Modules/README\|Modules]] | business modules, three projects each |
+| `Web/` | [[src/Web/README\|Web]] | shop PWAs (Blazor WebAssembly): the counter POS (T20); KDS (T21) and back office (T22) follow |
 
 ## Dependency direction
 
@@ -28,6 +29,8 @@ flowchart LR
     Modules --> BuildingBlocks
     Modules --> Contracts["other modules' .Contracts"]
     Contracts --> Abstractions["Messaging.Abstractions (event envelope)"]
+    Web["Web PWAs"] --> Contracts
+    Web -. HTTP and SignalR .-> Host
 ```
 
 Shared build settings live at the repo root: `Directory.Build.props` (net10.0, C# 14, nullable, warnings as errors, analyzers, `InternalsVisibleTo` the module's own `.Tests`), `Directory.Packages.props` (central package versions), `global.json` (SDK and test runner), `.editorconfig`.

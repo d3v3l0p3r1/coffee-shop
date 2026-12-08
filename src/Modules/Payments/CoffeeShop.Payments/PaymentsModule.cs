@@ -8,8 +8,10 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace CoffeeShop.Payments;
 
@@ -32,6 +34,13 @@ public sealed class PaymentsModule : IModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.Configure<JsonOptions>(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+        var options = builder.Configuration.GetSection(PaymentsOptions.SectionName).Get<PaymentsOptions>() ?? new PaymentsOptions();
+        if (options.EnableDevStub && !builder.Environment.IsDevelopment())
+        {
+            throw new InvalidOperationException("Payments:EnableDevStub is for Development only.");
+        }
+
+        builder.Services.Configure<PaymentsOptions>(builder.Configuration.GetSection(PaymentsOptions.SectionName));
         builder.AddModuleDbContext<PaymentsDbContext>(Name);
         builder.Services.AddSingleton<IPaymentGateway, FakePaymentGateway>();
         builder.AddModuleConsumer(Name, c => c.AddEventHandler<OrderCreated, OrderCreatedHandler>());
@@ -44,6 +53,10 @@ public sealed class PaymentsModule : IModule
         var payments = app.MapGroup($"/api/{Name}").WithTags(Name);
         payments.MapGet("/by-order/{orderId:guid}", GetByOrder);
         payments.MapPost("/{id:guid}/refund", Refund);
+        if (app.Services.GetRequiredService<IOptions<PaymentsOptions>>().Value.EnableDevStub)
+        {
+            app.MapDevPaymentStub();
+        }
 
         // Route reserved and reachable without a token (T15); Stripe events and signature checks arrive with T23.
         app.MapPost($"{WebhookPrefix}/{{provider}}", (string provider) => TypedResults.Problem(

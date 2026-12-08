@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CoffeeShop.Pos\CoffeeShop.Pos.csproj" />
+    <ProjectReference Include="..\..\ServiceDefaults\CoffeeShop.ServiceDefaults\CoffeeShop.ServiceDefaults.csproj" />
+  </ItemGroup>
+</Project>

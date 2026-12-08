@@ -1,0 +1,12 @@
+@* First step of every order (T20 UX rule): no items before For here / To go. *@
+<MudStack Row="true" Justify="Justify.Center" AlignItems="AlignItems.Center" Spacing="8" Class="pa-12" Style="min-height:60vh">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pos-big" Style="width:320px" StartIcon="@Icons.Material.Filled.Restaurant"
+               OnClick="() => OnChosen.InvokeAsync(ConsumptionMode.DineIn)" data-test="mode-dine-in">For here</MudButton>
+    <MudButton Variant="Variant.Filled" Color="Color.Secondary" Class="pos-big" Style="width:320px" StartIcon="@Icons.Material.Filled.ShoppingBag"
+               OnClick="() => OnChosen.InvokeAsync(ConsumptionMode.ToGo)" data-test="mode-to-go">To go</MudButton>
+</MudStack>
+
+@code {
+    [Parameter]
+    public EventCallback<ConsumptionMode> OnChosen { get; set; }
+}

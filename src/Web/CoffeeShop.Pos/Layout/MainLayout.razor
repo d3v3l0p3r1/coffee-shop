@@ -1,0 +1,104 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject PosState Pos
+@inject StaffSession Staff
+@inject OrdersHubClient Hub
+@inject Cart Cart
+@inject Checkout Checkout
+@inject NavigationManager Navigation
+
+<MudThemeProvider Theme="@PosTheme.Theme" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1" Dense="false">
+        <MudText Typo="Typo.h6" data-test="store-name">@(Pos.Bootstrap?.Store?.Name ?? "Coffee Shop")</MudText>
+        @if (Staff.IsSignedIn)
+        {
+            <MudButton Href="/" Variant="Variant.Text" Color="Color.Inherit" Class="pos-touch ml-6" data-test="nav-new-order">New order</MudButton>
+            <MudButton Href="/orders" Variant="Variant.Text" Color="Color.Inherit" Class="pos-touch" data-test="nav-orders">Orders</MudButton>
+        }
+        <MudSpacer />
+        @if (!_online)
+        {
+            <MudChip T="string" Color="Color.Warning" Icon="@Icons.Material.Filled.CloudOff" data-test="offline-banner">Offline: orders need the connection</MudChip>
+        }
+        @if (Staff.IsSignedIn)
+        {
+            <MudText Class="mr-3" data-test="staff-name">@Staff.Staff?.DisplayName</MudText>
+            <MudButton StartIcon="@Icons.Material.Filled.Lock" Variant="Variant.Outlined" Color="Color.Inherit" Class="pos-touch" OnClick="Lock" data-test="lock">Lock</MudButton>
+        }
+    </MudAppBar>
+    <MudMainContent>
+        <div @onpointerdown="Staff.Touch" @onkeydown="Staff.Touch">
+            @if (!Pos.IsLoaded)
+            {
+                <MudStack AlignItems="AlignItems.Center" Class="pa-12">
+                    @if (Pos.Error is { } error)
+                    {
+                        <MudAlert Severity="Severity.Error" data-test="bootstrap-error">@error</MudAlert>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pos-touch" OnClick="LoadAsync">Try again</MudButton>
+                    }
+                    else
+                    {
+                        <MudProgressCircular Indeterminate="true" Size="Size.Large" />
+                        <MudText>Loading menu…</MudText>
+                    }
+                </MudStack>
+            }
+            else if (!Staff.IsSignedIn)
+            {
+                <PinScreen />
+            }
+            else
+            {
+                @Body
+            }
+        </div>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private bool _online = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Pos.Changed += Refresh;
+        Staff.Changed += OnStaffChanged;
+        await LoadAsync();
+        try
+        {
+            await Hub.StartAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
+        {
+            _online = false; // the order screen still polls; the banner says why updates are slow
+        }
+    }
+
+    private async Task LoadAsync() => await Pos.LoadAsync();
+
+    private void Lock() => Staff.Lock();
+
+    private void OnStaffChanged()
+    {
+        if (!Staff.IsSignedIn && Checkout.Step is CheckoutStep.Idle or CheckoutStep.Failed)
+        {
+            // The next person starts clean; a cart is not handed over between staff members.
+            Cart.Clear();
+            Checkout.Reset();
+        }
+
+        Refresh();
+    }
+
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Pos.Changed -= Refresh;
+        Staff.Changed -= OnStaffChanged;
+    }
+}

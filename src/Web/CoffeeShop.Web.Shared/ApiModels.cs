@@ -1,0 +1,94 @@
+using CoffeeShop.Catalog.Contracts;
+using CoffeeShop.Ordering.Contracts;
+using CoffeeShop.Ordering.Contracts.Events;
+
+namespace CoffeeShop.Web.Shared;
+
+// Client copies of the host's request and response bodies (the server types are internal to their modules). Names and
+// shapes follow the JSON of /bff/pos/bootstrap, /api/catalog and /api/ordering (camelCase, enums as strings).
+
+/// <summary><c>GET /bff/pos/bootstrap</c>.</summary>
+public sealed record PosBootstrap(MenuDto Menu, StoreDto? Store, IReadOnlyList<StaffRosterEntryDto> Roster, DateTimeOffset ServerTime);
+
+public sealed record PinSessionRequest(Guid StaffId, string Pin);
+
+public sealed record PinSessionResponse(string StaffToken, DateTimeOffset ExpiresAt, StaffRosterEntryDto Staff);
+
+public sealed record AvailabilityRequest(bool IsAvailable, string? Reason);
+
+public sealed record ModifierRequest(Guid OptionId, int? Quantity);
+
+public sealed record OrderLineRequest(Guid LineId, Guid MenuItemId, string? SizeCode, int Quantity, IReadOnlyList<ModifierRequest> Modifiers, string? Notes);
+
+public sealed record CreateOrderRequest(Guid OrderId, ConsumptionMode ConsumptionMode, string? TicketLabel, IReadOnlyList<OrderLineRequest> Lines);
+
+public sealed record CancelOrderRequest(OrderCancelReason Reason);
+
+public sealed record OrderLineResponse(
+    Guid LineId,
+    Guid MenuItemId,
+    string Name,
+    string SizeCode,
+    int Quantity,
+    decimal UnitPrice,
+    IReadOnlyList<OrderLineModifier> Modifiers,
+    decimal LineDiscount,
+    decimal LineTotal,
+    TaxCategory TaxCategory,
+    bool Taxable,
+    Guid? ComboId,
+    Station Station,
+    string? Notes);
+
+/// <summary><c>POST /api/ordering/orders/quote</c>: the order as the server prices it. The POS shows these numbers only.</summary>
+public sealed record QuoteResponse(
+    DateOnly BusinessDate,
+    IReadOnlyList<OrderLineResponse> Lines,
+    decimal Subtotal,
+    decimal DiscountTotal,
+    decimal TaxableSubtotal,
+    decimal ExemptSubtotal,
+    decimal TaxRate,
+    decimal TaxTotal,
+    decimal Total,
+    string Currency);
+
+/// <summary>Order states (Ordering's state machine, T18).</summary>
+public enum OrderStatus
+{
+    Pending,
+    Paid,
+    InProgress,
+    Completed,
+    Cancelled,
+}
+
+public sealed record OrderResponse(
+    Guid Id,
+    int OrderNumber,
+    DateOnly BusinessDate,
+    ConsumptionMode ConsumptionMode,
+    OrderStatus Status,
+    string? TicketLabel,
+    IReadOnlyList<OrderLineResponse> Lines,
+    decimal Subtotal,
+    decimal DiscountTotal,
+    decimal TaxTotal,
+    decimal Total,
+    string Currency,
+    decimal AmountPaid,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? PaidAt,
+    DateTimeOffset? CancelledAt,
+    OrderCancelReason? CancelReason);
+
+public sealed record OrderSummary(
+    Guid Id, int OrderNumber, DateOnly BusinessDate, OrderStatus Status, ConsumptionMode ConsumptionMode, string? TicketLabel, decimal Total, string Currency, DateTimeOffset CreatedAt);
+
+public sealed record OrderPage(IReadOnlyList<OrderSummary> Items, Guid? NextCursor);
+
+/// <summary>Pushed by <c>/hubs/orders</c> on every status change.</summary>
+public sealed record OrderStatusChanged(Guid OrderId, int OrderNumber, OrderStatus Status, DateTimeOffset At);
+
+/// <summary>Body of the Development-only payment stub (until T23/T24).</summary>
+public sealed record SimulatePaymentRequest(Guid OrderId, PaymentMethod Method);

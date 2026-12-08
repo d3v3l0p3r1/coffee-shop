@@ -1,0 +1,81 @@
+@page "/"
+@implements IDisposable
+@inject Cart Cart
+@inject Checkout Checkout
+@inject PosState Pos
+@inject CoffeeShopApi Api
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>New order · POS</PageTitle>
+
+@if (Checkout.Step != CheckoutStep.Idle)
+{
+    <PaymentScreen Checkout="Checkout" Cart="Cart" />
+}
+else if (Cart.Mode is null)
+{
+    <ModeChooser OnChosen="Cart.SetMode" />
+}
+else
+{
+    <MudGrid Spacing="0">
+        <MudItem xs="12" md="8" Style="min-width:0">
+            <MenuGrid OnItem="AddAsync" OnToggleSoldOut="ToggleSoldOutAsync" />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <CartPanel Cart="Cart" OnPay="PayAsync" />
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        Cart.Changed += Refresh;
+        Checkout.Changed += Refresh;
+    }
+
+    private async Task AddAsync(MenuEntryDto item)
+    {
+        var selection = new ModifierSelection(item, Pos.Groups);
+        if (selection.Groups.Count == 0 && item.Sizes.Count <= 1)
+        {
+            Cart.Add(selection.ToLine()); // nothing to choose: one tap adds it
+            return;
+        }
+
+        var dialog = await Dialogs.ShowAsync<ModifierDialog>(
+            item.Name,
+            new DialogParameters<ModifierDialog> { { d => d.Selection, selection } },
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true });
+        if (await dialog.Result is { Canceled: false, Data: CartLine line })
+        {
+            Cart.Add(line);
+        }
+    }
+
+    private async Task ToggleSoldOutAsync(MenuEntryDto item)
+    {
+        try
+        {
+            await Api.SetAvailabilityAsync(item.Id, !item.IsAvailable, item.IsAvailable ? "86 at the counter" : null);
+            Pos.SetAvailable(item.Id, !item.IsAvailable);
+            Snackbar.Add(item.IsAvailable ? $"{item.Name} is sold out (86)" : $"{item.Name} is back on the menu", Severity.Info);
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private Task PayAsync(PaymentMethod method) => Checkout.PayAsync(Cart, method);
+
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Cart.Changed -= Refresh;
+        Checkout.Changed -= Refresh;
+    }
+}

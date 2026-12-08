@@ -13,14 +13,16 @@ namespace CoffeeShop.AppHost.Tests;
 /// <summary>
 /// T13 locally (the first end-to-end test): a menu item created in Catalog reaches Ordering's menu copy over Kafka
 /// (T18), an HTTP request creates an order priced from that copy with NY sales tax, OrderCreated goes through
-/// Ordering's outbox to Kafka, Payments consumes it through its own group and inbox and charges, PaymentSucceeded
-/// comes back the same way and Ordering marks the order paid. A redelivered OrderCreated has no second effect.
+/// Ordering's outbox to Kafka, Payments consumes it through its own group and inbox, the POS pays through the
+/// Development payment stub (T20), PaymentSucceeded comes back the same way, Ordering marks the order paid and the
+/// barista display has its ticket within 2 s (phase 2 exit, T19). A redelivered OrderCreated has no second effect.
 /// </summary>
 [Trait("Category", "Integration")]
 public sealed class WalkingSkeletonTests(AspireFixture aspire)
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
     private static readonly string[] ManagerRole = ["Manager"];
+    private static readonly string[] KdsRole = ["KdsDevice"];
     private static readonly Guid ManhattanStoreId = Guid.Parse("019b0000-0000-7000-8000-000000000001");
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -70,6 +72,10 @@ public sealed class WalkingSkeletonTests(AspireFixture aspire)
         using var placed = await client.PostAsJsonAsync("/api/ordering/orders", body, Ct);
         Assert.Equal(HttpStatusCode.Created, placed.StatusCode);
 
+        // Locally the POS pays through the Development payment stub (T20) until card and cash payments (T23, T24).
+        using var paid = await client.PostAsJsonAsync("/api/payments/dev/simulate-success", new { orderId, method = "Card" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, paid.StatusCode);
+
         var payment = await UntilAsync(async () =>
         {
             using var response = await client.GetAsync(new Uri($"/api/payments/by-order/{orderId}", UriKind.Relative), Ct);
@@ -85,6 +91,21 @@ public sealed class WalkingSkeletonTests(AspireFixture aspire)
             return order.GetProperty("status").GetString() == "Paid" ? order : (JsonElement?)null;
         });
         TestContext.Current.SendDiagnosticMessage($"order → payment row in {paymentLatency.TotalMilliseconds:F0} ms");
+
+        // Phase 2 exit (T19, T20): the paid order is a ticket on the barista display within 2 s.
+        var paidAt = Stopwatch.StartNew();
+        using var kds = aspire.App.CreateHttpClient("host");
+        using var kdsToken = await kds.PostAsJsonAsync("/dev/token", new { roles = KdsRole, storeId }, Ct);
+        kds.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Bearer", (await kdsToken.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("accessToken").GetString());
+        var ticket = await UntilAsync(async () =>
+        {
+            var tickets = await kds.GetFromJsonAsync<JsonElement>("/api/barista/tickets", Ct);
+            return tickets.EnumerateArray().Where(t => t.GetProperty("orderId").GetGuid() == orderId).Select(t => (JsonElement?)t).FirstOrDefault();
+        });
+        Assert.True(paidAt.Elapsed < TimeSpan.FromSeconds(2), $"ticket after {paidAt.Elapsed.TotalMilliseconds:F0} ms");
+        Assert.Equal("New", ticket.GetProperty("status").GetString());
+        Assert.Equal(["Bar"], ticket.GetProperty("stations").EnumerateArray().Select(s => s.GetString()));
 
         // Redeliver the original OrderCreated (same ce_id), as a replay or a broker redelivery would.
         var bootstrap = await aspire.App.GetConnectionStringAsync("kafka", Ct);

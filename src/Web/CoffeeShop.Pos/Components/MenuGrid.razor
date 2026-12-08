@@ -1,0 +1,62 @@
+@inject PosState Pos
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="px-2 pt-2">
+    <MudTabs @bind-ActivePanelIndex="_tab" Elevation="0" Rounded="true" Class="flex-grow-1" Style="min-width:0">
+        @foreach (var category in Categories)
+        {
+            <MudTabPanel Text="@category.Name" />
+        }
+    </MudTabs>
+    <MudToggleIconButton @bind-Toggled="_soldOutMode" Icon="@Icons.Material.Filled.Block" ToggledIcon="@Icons.Material.Filled.Block"
+                         ToggledColor="Color.Error" aria-label="86 an item" Class="pos-touch" data-test="toggle-86" />
+</MudStack>
+@if (_soldOutMode)
+{
+    <MudAlert Severity="Severity.Warning" Dense="true" Class="mx-2">Tap an item to mark it sold out (86) or back on the menu.</MudAlert>
+}
+<MudGrid Spacing="2" Class="pa-2">
+    @foreach (var item in Current?.Items ?? [])
+    {
+        <MudItem xs="6" sm="4" lg="3">
+            <MudPaper Class="@($"pa-3 pos-tile {(item.IsAvailable ? "" : "sold-out")}")" Elevation="2" @onclick="() => Tap(item)" data-test="@($"item-{item.Name}")">
+                <MudText Typo="Typo.subtitle1"><b>@item.Name</b></MudText>
+                <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                    <MudText Typo="Typo.body2">@PriceFrom(item)</MudText>
+                    @if (!item.IsAvailable)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Error">Sold out</MudChip>
+                    }
+                    else if (item.Allergens.Count > 0)
+                    {
+                        <MudTooltip Text="@string.Join(", ", item.Allergens)">
+                            <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Color="Color.Warning" Title="Allergens" />
+                        </MudTooltip>
+                    }
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    }
+</MudGrid>
+
+@code {
+    private int _tab;
+    private bool _soldOutMode;
+
+    /// <summary>A tap on an available item in normal mode.</summary>
+    [Parameter]
+    public EventCallback<MenuEntryDto> OnItem { get; set; }
+
+    /// <summary>A tap in 86 mode.</summary>
+    [Parameter]
+    public EventCallback<MenuEntryDto> OnToggleSoldOut { get; set; }
+
+    private IReadOnlyList<MenuCategoryDto> Categories => Pos.Bootstrap?.Menu.Categories ?? [];
+
+    private MenuCategoryDto? Current => Categories.Count == 0 ? null : Categories[Math.Clamp(_tab, 0, Categories.Count - 1)];
+
+    private string PriceFrom(MenuEntryDto item) =>
+        item.Sizes.Count == 0 ? "" : (item.Sizes.Count == 1 ? "" : "from ") + item.Sizes.Min(s => s.Price).ToString("0.00", CultureInfo.InvariantCulture);
+
+    private Task Tap(MenuEntryDto item) =>
+        _soldOutMode ? OnToggleSoldOut.InvokeAsync(item) : item.IsAvailable ? OnItem.InvokeAsync(item) : Task.CompletedTask;
+}

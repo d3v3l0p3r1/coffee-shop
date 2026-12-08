@@ -1,0 +1,60 @@
+@implements IDisposable
+
+<MudStack AlignItems="AlignItems.Center" Spacing="4" Class="pa-12" data-test="payment-screen">
+    @switch (Checkout.Step)
+    {
+        case CheckoutStep.Creating:
+            <MudProgressCircular Indeterminate="true" Size="Size.Large" />
+            <MudText Typo="Typo.h5">Sending the order…</MudText>
+            break;
+        case CheckoutStep.AwaitingPayment:
+            <MudProgressCircular Indeterminate="true" Size="Size.Large" />
+            <MudText Typo="Typo.h5" data-test="awaiting-payment">
+                Order #@Checkout.Order?.OrderNumber · @CartPanel.Money(Checkout.Order?.Total ?? 0) · waiting for the @(Checkout.Method == PaymentMethod.Cash ? "cash" : "card") payment…
+            </MudText>
+            break;
+        case CheckoutStep.Paid:
+            <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Style="font-size:96px" />
+            <MudText Typo="Typo.h4" data-test="paid">Order #@Checkout.Order?.OrderNumber paid</MudText>
+            <MudText Typo="Typo.h6" data-test="paid-total">@CartPanel.Money(Checkout.Order?.Total ?? 0)</MudText>
+            <MudText>Receipt?</MudText>
+            <MudStack Row="true" Spacing="3">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pos-big" OnClick="Done" data-test="receipt-none">No receipt</MudButton>
+                <MudTooltip Text="Printed and email receipts arrive with T26">
+                    <MudButton Variant="Variant.Outlined" Class="pos-big" Disabled="true">Print</MudButton>
+                </MudTooltip>
+                <MudTooltip Text="Printed and email receipts arrive with T26">
+                    <MudButton Variant="Variant.Outlined" Class="pos-big" Disabled="true">Email</MudButton>
+                </MudTooltip>
+            </MudStack>
+            break;
+        case CheckoutStep.Failed:
+            <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Color="Color.Error" Style="font-size:96px" />
+            <MudAlert Severity="Severity.Error" data-test="payment-error">@Checkout.Error</MudAlert>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pos-big" OnClick="Back" data-test="payment-back">Back to the order</MudButton>
+            break;
+    }
+</MudStack>
+
+@code {
+    [Parameter, EditorRequired]
+    public Checkout Checkout { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public Cart Cart { get; set; } = null!;
+
+    protected override void OnInitialized() => Checkout.Changed += Refresh;
+
+    private void Done()
+    {
+        Checkout.Reset();
+        Cart.Clear();
+    }
+
+    /// <summary>Keeps the cart (and its order id, so paying again creates no second order).</summary>
+    private void Back() => Checkout.Reset();
+
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Checkout.Changed -= Refresh;
+}

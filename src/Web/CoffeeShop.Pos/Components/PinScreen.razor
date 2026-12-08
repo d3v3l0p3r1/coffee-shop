@@ -1,0 +1,93 @@
+@inject PosState Pos
+@inject StaffSession Staff
+@inject CoffeeShopApi Api
+
+<MudGrid Class="pa-6" Spacing="6">
+    <MudItem xs="12" md="6">
+        <MudText Typo="Typo.h5" Class="mb-4">Who is working?</MudText>
+        <MudStack Spacing="2">
+            @foreach (var person in Pos.Bootstrap?.Roster ?? [])
+            {
+                <MudButton Variant="@(person.Id == _staff?.Id ? Variant.Filled : Variant.Outlined)" Color="Color.Primary" Class="pos-touch"
+                           FullWidth="true" OnClick="() => Choose(person)" data-test="@($"staff-{person.DisplayName}")">
+                    @person.DisplayName <MudText Typo="Typo.caption" Class="ml-2">@person.Role</MudText>
+                </MudButton>
+            }
+            @if ((Pos.Bootstrap?.Roster ?? []).Count == 0)
+            {
+                <MudAlert Severity="Severity.Info">No staff for this store yet. A manager adds staff in the back office.</MudAlert>
+            }
+        </MudStack>
+    </MudItem>
+    <MudItem xs="12" md="6">
+        @if (_staff is not null)
+        {
+            <MudText Typo="Typo.h5" Class="mb-2">PIN for @_staff.DisplayName</MudText>
+            <MudText Typo="Typo.h4" Class="mb-4" data-test="pin-dots">@(new string('●', _pin.Length))@(new string('○', Math.Max(0, 4 - _pin.Length)))</MudText>
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Class="mb-4" data-test="pin-error">@_error</MudAlert>
+            }
+            <div style="display:grid;grid-template-columns:repeat(3,96px);gap:12px">
+                @foreach (var key in new[] { "1", "2", "3", "4", "5", "6", "7", "8", "9" })
+                {
+                    <MudButton Variant="Variant.Outlined" Class="pos-pin-key" OnClick="() => Press(key)" Disabled="_busy" data-test="@($"pin-{key}")">@key</MudButton>
+                }
+                <MudButton Variant="Variant.Text" Class="pos-pin-key" OnClick="Clear" Disabled="_busy" data-test="pin-clear">⌫</MudButton>
+                <MudButton Variant="Variant.Outlined" Class="pos-pin-key" OnClick="@(() => Press("0"))" Disabled="_busy" data-test="pin-0">0</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pos-pin-key" OnClick="SubmitAsync" Disabled="@(_busy || _pin.Length < 4)" data-test="pin-ok">OK</MudButton>
+            </div>
+        }
+    </MudItem>
+</MudGrid>
+
+@code {
+    private StaffRosterEntryDto? _staff;
+    private string _pin = "";
+    private string? _error;
+    private bool _busy;
+
+    private void Choose(StaffRosterEntryDto person)
+    {
+        _staff = person;
+        _pin = "";
+        _error = null;
+    }
+
+    private void Press(string digit)
+    {
+        if (_pin.Length < 6)
+        {
+            _pin += digit;
+        }
+    }
+
+    private void Clear() => _pin = _pin.Length > 0 ? _pin[..^1] : "";
+
+    private async Task SubmitAsync()
+    {
+        if (_staff is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            Staff.SignIn(await Api.StartPinSessionAsync(_staff.Id, _pin));
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "No connection to the server.";
+        }
+        finally
+        {
+            _pin = "";
+            _busy = false;
+        }
+    }
+}

@@ -1,0 +1,77 @@
+@* Size, options per modifier group (min/max checked here for the cashier; the server checks again), quantity, note. *@
+<MudStack Spacing="3">
+    @if (Selection.Item.Sizes.Count > 1)
+    {
+        <div>
+            <MudText Typo="Typo.subtitle2">Size</MudText>
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2">
+                @foreach (var size in Selection.Item.Sizes)
+                {
+                    <MudButton Variant="@(Selection.SizeCode == size.SizeCode ? Variant.Filled : Variant.Outlined)" Color="Color.Primary" Class="pos-touch"
+                               OnClick="() => Selection.SizeCode = size.SizeCode" data-test="@($"size-{size.SizeCode}")">
+                        @size.Name · @size.Price.ToString("0.00", CultureInfo.InvariantCulture)
+                    </MudButton>
+                }
+            </MudStack>
+        </div>
+    }
+    @foreach (var group in Selection.Groups)
+    {
+        <div data-test="@($"group-{group.Name}")">
+            <MudText Typo="Typo.subtitle2">
+                @group.Name
+                <MudText Typo="Typo.caption" Inline="true" Class="ml-1">@Rule(group)</MudText>
+            </MudText>
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2">
+                @foreach (var option in group.Options)
+                {
+                    var selected = Selection.IsSelected(group.Id, option.Id);
+                    <MudButton Variant="@(selected ? Variant.Filled : Variant.Outlined)" Color="Color.Secondary" Class="pos-touch" Disabled="@(!option.IsAvailable)"
+                               OnClick="() => Selection.Toggle(group.Id, option.Id)" data-test="@($"option-{option.Name}")" aria-pressed="@(selected ? "true" : "false")">
+                        @option.Name@(option.PriceDelta != 0 ? $" +{option.PriceDelta.ToString("0.00", CultureInfo.InvariantCulture)}" : "")@(option.IsAvailable ? "" : " (sold out)")
+                    </MudButton>
+                }
+            </MudStack>
+        </div>
+    }
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+        <MudText Typo="Typo.subtitle2">Quantity</MudText>
+        <MudIconButton Icon="@Icons.Material.Filled.Remove" Variant="Variant.Outlined" Class="pos-touch" OnClick="() => Selection.ChangeQuantity(-1)" data-test="qty-minus" />
+        <MudText Typo="Typo.h6" data-test="qty">@Selection.Quantity</MudText>
+        <MudIconButton Icon="@Icons.Material.Filled.Add" Variant="Variant.Outlined" Class="pos-touch" OnClick="() => Selection.ChangeQuantity(1)" data-test="qty-plus" />
+    </MudStack>
+    <MudTextField @bind-Value="Selection.Notes" Label="Note for the barista" MaxLength="200" Variant="Variant.Outlined" data-test="notes" />
+    @if (Selection.Allergens.Count > 0)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Icon="@Icons.Material.Filled.WarningAmber" data-test="allergens">Allergens: @string.Join(", ", Selection.Allergens)</MudAlert>
+    }
+    @foreach (var problem in Selection.Problems)
+    {
+        <MudText Color="Color.Error" Typo="Typo.body2" data-test="problem">@problem</MudText>
+    }
+    <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2">
+        <MudButton Variant="Variant.Text" Class="pos-touch" OnClick="OnCancel" data-test="modifier-cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pos-touch" Disabled="@(!Selection.IsValid)"
+                   OnClick="() => OnAdd.InvokeAsync(Selection.ToLine())" data-test="modifier-add">Add to order</MudButton>
+    </MudStack>
+</MudStack>
+
+@code {
+    [Parameter, EditorRequired]
+    public ModifierSelection Selection { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback<CartLine> OnAdd { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    private static string Rule(MenuModifierGroupDto group) => (group.MinSelect, group.MaxSelect) switch
+    {
+        (1, 1) => "choose 1",
+        (0, 1) => "optional, up to 1",
+        (0, var max) => $"optional, up to {max}",
+        (var min, var max) when min == max => $"choose {min}",
+        (var min, var max) => $"choose {min} to {max}",
+    };
+}

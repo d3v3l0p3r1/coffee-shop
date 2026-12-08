@@ -19,13 +19,14 @@ Coffee shop platform: a **.NET 10 modular monolith** (one deployable, `CoffeeSho
 |---|---|---|
 | Source root | [[src/README\|src]] | layout of all projects |
 | Host | [[src/Host/CoffeeShop.Host/README\|CoffeeShop.Host]] | the one deployable, composition root, `migrate` command |
-| AppHost | [[src/AppHost/CoffeeShop.AppHost/README\|CoffeeShop.AppHost]] | Aspire local run: Kafka, Postgres, migrate, host |
+| AppHost | [[src/AppHost/CoffeeShop.AppHost/README\|CoffeeShop.AppHost]] | Aspire local run: Kafka, Postgres, migrate, host, POS |
 | ServiceDefaults | [[src/ServiceDefaults/CoffeeShop.ServiceDefaults/README\|CoffeeShop.ServiceDefaults]] | OpenTelemetry, `/health`, `/alive`, resilience |
 | Building blocks | [[src/BuildingBlocks/README\|BuildingBlocks]] | Modularity, Messaging, Messaging.Abstractions (event envelope), Persistence (incl. audit log), Security (staff sign-in, roles, policies) |
 | Modules | [[src/Modules/README\|Modules]] | Catalog, Ordering, Payments, Barista, Inventory, Loyalty, Notifications |
-| Tests | [[tests/README\|tests]] | architecture rules, event contract tests, host and Aspire integration tests |
+| Web | [[src/Web/README\|Web]] | Blazor WebAssembly PWAs (MudBlazor): counter POS, shared API client |
+| Tests | [[tests/README\|tests]] | architecture rules, event contract tests, host and Aspire integration tests, PWA bUnit and Playwright tests |
 | Module template | [[templates/README\|templates]] | `dotnet new coffeeshop-module` |
-| Tools | [[tools/DlqReplay/README\|DlqReplay]] | CLI to list and replay dead-lettered messages |
+| Tools | [[tools/DlqReplay/README\|DlqReplay]], [[tools/DevSeed/README\|DevSeed]] | replay dead-lettered messages; demo menu and staff for a local POS |
 | Infrastructure | [[infra/README\|infra]] | Bicep for Azure |
 | Docs | [[docs/README\|docs]] | plan, 44 task specs, decisions, ADRs, runbooks |
 

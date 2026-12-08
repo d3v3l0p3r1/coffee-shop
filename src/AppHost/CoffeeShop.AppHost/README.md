@@ -16,10 +16,13 @@ Aspire AppHost for **local development only** (never deployed). Part of [[src/RE
 | Resource | What |
 |---|---|
 | `kafka` | Kafka container with Kafka UI and a data volume |
-| `pg` / `coffeeshop` | Postgres container with pgAdmin; database `coffeeshop` |
-| `migrate` | [[src/Host/CoffeeShop.Host/README\|CoffeeShop.Host]] run with `migrate`, waits for the database |
-| `host` | CoffeeShop.Host with `Kafka__CreateTopics=true` and `Security__DevelopmentIssuer__Enabled=true` (`POST /dev/token` stands in for Entra ID); waits for Kafka, Postgres and for `migrate` to complete; healthy when `/health` is (database, Kafka and Ordering's menu copy, T18) |
+| `pg` / `coffeeshop` | Postgres container with pgAdmin and a data volume; database `coffeeshop` |
+| `migrate` | [[src/Host/CoffeeShop.Host/README\|CoffeeShop.Host]] run with `migrate`, waits for the database; no launch profile, so it does not take the host's port 5000 |
+| `host` | CoffeeShop.Host on http://localhost:5000 with `Kafka__CreateTopics=true`, `Security__DevelopmentIssuer__Enabled=true` (`POST /dev/token` stands in for Entra ID) and `Payments__EnableDevStub=true` (the POS pays through `POST /api/payments/dev/simulate-success`, T20); allows the POS origin (`Api__AllowedOrigins__0`); waits for Kafka, Postgres and for `migrate` to complete; healthy when `/health` is (database, Kafka and Ordering's menu copy, T18) |
+| `pos` | [[src/Web/CoffeeShop.Pos.Host/README\|POS static host]] on http://localhost:5126: the counter POS PWA in Development sign-in mode for the Manhattan store, API = `host` |
 
-Run: `aspire run` or `dotnet run --project src/AppHost/CoffeeShop.AppHost` (needs Docker). Try the order → payment flow as described in the [[README|root README]]. Kafka and Postgres keep data in Docker volumes; if consumers log `JoinGroup failed: Inconsistent group protocol` after a messaging change, stop the AppHost and remove the Kafka volume. POS and admin PWAs join here in T20/T22.
+Run: `aspire run` or `dotnet run --project src/AppHost/CoffeeShop.AppHost` (needs Docker). Try the order → payment flow as described in the [[README|root README]]. Kafka and Postgres keep data in Docker volumes (`CoffeeShop:PersistData=false`, as the tests pass it, starts from empty containers); if consumers log `JoinGroup failed: Inconsistent group protocol` after a messaging change, stop the AppHost and remove the Kafka volume.
 
-Tested by `CoffeeShop.AppHost.Tests` in [[tests/Integration/README|tests/Integration]] (needs Docker).
+Try the POS: run `dotnet run --project tools/DevSeed` once ([[tools/DevSeed/README|DevSeed]]), open http://localhost:5126, sign in as Alex with PIN 1234. KDS (T21) and back office (T22) join here the same way.
+
+Tested by `CoffeeShop.AppHost.Tests` in [[tests/Integration/README|tests/Integration]] and `CoffeeShop.Pos.E2ETests` in [[tests/E2E/README|tests/E2E]] (need Docker).

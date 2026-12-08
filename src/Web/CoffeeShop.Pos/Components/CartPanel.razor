@@ -1,0 +1,92 @@
+@implements IDisposable
+
+@* The cart: lines, the server's totals (never computed here) and Pay. Card and cash are the same size (T20 UX rule); no fee line. *@
+<MudPaper Class="pa-3 pos-cart" Elevation="3">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+        <MudText Typo="Typo.h6">Order</MudText>
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" Class="pos-touch" OnClick="SwitchMode" data-test="cart-mode">
+            @(Cart.Mode == ConsumptionMode.DineIn ? "For here" : "To go")
+        </MudButton>
+    </MudStack>
+    <MudTextField @bind-Value="Cart.TicketLabel" Label="Name on cup (optional)" MaxLength="20" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" data-test="ticket-label" />
+    @if (Cart.RemovedNotice.Count > 0)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2" data-test="removed-notice">Sold out, removed: @string.Join(", ", Cart.RemovedNotice)</MudAlert>
+    }
+    <div class="pos-cart-lines">
+        @if (Cart.Lines.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Class="pa-4" Color="Color.Secondary">Tap items to add them.</MudText>
+        }
+        @foreach (var line in Cart.Lines)
+        {
+            var priced = Cart.Quote?.Lines.FirstOrDefault(l => l.LineId == line.LineId);
+            <MudStack Row="true" AlignItems="AlignItems.Center" Class="py-1" Spacing="1" data-test="cart-line">
+                <MudIconButton Icon="@Icons.Material.Filled.Remove" Size="Size.Small" Class="pos-touch" OnClick="() => Cart.ChangeQuantity(line.LineId, -1)" data-test="line-minus" />
+                <MudText Typo="Typo.body1" data-test="line-qty">@line.Quantity</MudText>
+                <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" Class="pos-touch" OnClick="() => Cart.ChangeQuantity(line.LineId, 1)" data-test="line-plus" />
+                <div class="flex-grow-1">
+                    <MudText Typo="Typo.body1" data-test="line-name">@line.Name@(line.SizeName is { } size ? $" · {size}" : "")</MudText>
+                    @if (line.Options.Count > 0)
+                    {
+                        <MudText Typo="Typo.caption">@string.Join(", ", line.Options.Select(o => o.Name))</MudText>
+                    }
+                    @if (line.Notes is { } notes)
+                    {
+                        <MudText Typo="Typo.caption"><i>@notes</i></MudText>
+                    }
+                </div>
+                <MudText Typo="Typo.body1" data-test="line-total">@(priced is null ? "…" : Money(priced.LineTotal))</MudText>
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Class="pos-touch" OnClick="() => Cart.Remove(line.LineId)" data-test="line-remove" />
+            </MudStack>
+        }
+    </div>
+    <MudDivider Class="my-2" />
+    @if (Cart.QuoteState == QuoteState.Failed)
+    {
+        <MudAlert Severity="Severity.Error" Dense="true" Class="mb-2" data-test="quote-error">@Cart.QuoteError</MudAlert>
+    }
+    <MudStack Spacing="0" Class="mb-3">
+        <Row Label="Subtotal" Value="@Cart.Quote?.Subtotal" Pending="Pending" Test="subtotal" />
+        @if (Cart.Quote is { DiscountTotal: > 0 } quote)
+        {
+            <Row Label="Discount" Value="@(-quote.DiscountTotal)" Pending="Pending" Test="discount" />
+        }
+        <Row Label="Tax" Value="@Cart.Quote?.TaxTotal" Pending="Pending" Test="tax" />
+        <MudStack Row="true" Justify="Justify.SpaceBetween" Class="mt-1">
+            <MudText Class="pos-total">Total</MudText>
+            <MudText Class="pos-total" data-test="total">@(Pending || Cart.Quote is null ? "…" : Money(Cart.Quote.Total))</MudText>
+        </MudStack>
+    </MudStack>
+    <MudGrid Spacing="2">
+        <MudItem xs="6">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="pos-big" StartIcon="@Icons.Material.Filled.CreditCard"
+                       Disabled="@(!Cart.CanPay)" OnClick="() => OnPay.InvokeAsync(PaymentMethod.Card)" data-test="pay-card">Card</MudButton>
+        </MudItem>
+        <MudItem xs="6">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="pos-big" StartIcon="@Icons.Material.Filled.Payments"
+                       Disabled="@(!Cart.CanPay)" OnClick="() => OnPay.InvokeAsync(PaymentMethod.Cash)" data-test="pay-cash">Cash</MudButton>
+        </MudItem>
+    </MudGrid>
+    <MudButton Variant="Variant.Text" Color="Color.Error" Class="pos-touch mt-1" OnClick="Cart.Clear" data-test="cart-clear">Clear order</MudButton>
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired]
+    public Cart Cart { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback<PaymentMethod> OnPay { get; set; }
+
+    private bool Pending => Cart.QuoteState == QuoteState.Pending;
+
+    protected override void OnInitialized() => Cart.Changed += Refresh;
+
+    private void SwitchMode() => Cart.SetMode(Cart.Mode == ConsumptionMode.DineIn ? ConsumptionMode.ToGo : ConsumptionMode.DineIn);
+
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    internal static string Money(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
+
+    public void Dispose() => Cart.Changed -= Refresh;
+}

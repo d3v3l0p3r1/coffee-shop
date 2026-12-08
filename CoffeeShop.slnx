@@ -54,7 +54,18 @@
   <Folder Name="/src/ServiceDefaults/">
     <Project Path="src/ServiceDefaults/CoffeeShop.ServiceDefaults/CoffeeShop.ServiceDefaults.csproj" />
   </Folder>
+  <Folder Name="/src/Web/">
+    <Project Path="src/Web/CoffeeShop.Pos.Host/CoffeeShop.Pos.Host.csproj" />
+    <Project Path="src/Web/CoffeeShop.Pos/CoffeeShop.Pos.csproj" />
+    <Project Path="src/Web/CoffeeShop.Web.Shared/CoffeeShop.Web.Shared.csproj" />
+  </Folder>
   <Folder Name="/tests/" />
+  <Folder Name="/tests/E2E/">
+    <Project Path="tests/E2E/CoffeeShop.Pos.E2ETests/CoffeeShop.Pos.E2ETests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Web/">
+    <Project Path="tests/Web/CoffeeShop.Pos.Tests/CoffeeShop.Pos.Tests.csproj" />
+  </Folder>
   <Folder Name="/tests/Architecture/">
     <Project Path="tests/Architecture/CoffeeShop.ArchitectureTests/CoffeeShop.ArchitectureTests.csproj" />
     <Project Path="tests/Architecture/CoffeeShop.Bad.Contracts/CoffeeShop.Bad.Contracts.csproj" />
@@ -78,6 +89,7 @@
     <File Path="README.md" />
   </Folder>
   <Folder Name="/tools/">
+    <Project Path="tools/DevSeed/CoffeeShop.DevSeed.csproj" />
     <Project Path="tools/DlqReplay/CoffeeShop.DlqReplay.csproj" />
   </Folder>
 </Solution>

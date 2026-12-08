@@ -18,9 +18,10 @@ Charges and refunds. A fake gateway approves every positive amount until Stripe 
 |---|---|
 | `GET /api/payments/by-order/{orderId}` | payment of an order |
 | `POST /api/payments/{id}/refund` | refund a succeeded payment |
+| `POST /api/payments/dev/simulate-success` | **Development only** (`Payments:EnableDevStub=true`, T20; the host refuses to start with it elsewhere): Cashier; `{ orderId, method }` pays an order of the caller's store with the fake gateway and publishes `PaymentSucceeded` (waits up to 5 s for `OrderCreated`); repeating it answers the same payment. Removed when T23/T24 bring card and cash |
 | `POST /webhooks/psp/{provider}` | anonymous, no CORS, body ≤ 1 MB (`ExtraRoutePrefixes`); answers 501 until Stripe webhooks and signature checks (T23) |
 
-Consumes `OrderCreated` (consumer group `payments`) and charges it with the fake gateway; publishes `PaymentSucceeded` / `PaymentFailed` to `payments.payment-events.v1`.
+Consumes `OrderCreated` (consumer group `payments`) and charges it with the fake gateway (with the dev stub on, it only records the payment as Pending and the POS pays through the stub); publishes `PaymentSucceeded` / `PaymentFailed` to `payments.payment-events.v1`.
 
 ## Projects
 
@@ -38,6 +39,7 @@ Consumes `OrderCreated` (consumer group `payments`) and charges it with the fake
 | `Payment.cs` | `Payment` (with `StoreId`), `PaymentStatus`, `PaymentsDbContext` |
 | `PaymentGateway.cs` | `IPaymentGateway`, `FakePaymentGateway` (approves positive amounts) |
 | `OrderCreatedHandler.cs` | charges the order, publishes `PaymentSucceeded` / `PaymentFailed` |
+| `DevPaymentStub.cs` | `PaymentsOptions` (section `Payments`, `EnableDevStub`) and the Development payment endpoint |
 
 ## Wiring
 
