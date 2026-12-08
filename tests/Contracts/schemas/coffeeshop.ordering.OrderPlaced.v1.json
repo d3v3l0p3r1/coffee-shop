@@ -171,6 +171,14 @@
       ],
       "format": "date-time"
     },
+    "customerId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "default": null
+    },
     "storeId": {
       "type": "string",
       "format": "uuid"

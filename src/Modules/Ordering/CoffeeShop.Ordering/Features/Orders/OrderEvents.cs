@@ -22,7 +22,7 @@ internal static class OrderEvents
             case Transition.Paid:
                 events.Publish(key, new OrderPlaced(
                     o.Id, o.OrderNumber, o.Channel, o.ConsumptionMode, o.TicketLabel, o.ContractLines(), o.PaidAt ?? at,
-                    LoyaltyRedemptionId: null, PickupAt: null)
+                    LoyaltyRedemptionId: null, PickupAt: null, o.CustomerId)
                 { StoreId = o.StoreId, OccurredAt = at });
                 break;
             case Transition.Completed:

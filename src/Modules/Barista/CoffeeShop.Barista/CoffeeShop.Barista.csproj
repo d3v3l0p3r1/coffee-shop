@@ -6,6 +6,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Messaging\CoffeeShop.Messaging.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Modularity\CoffeeShop.Modularity.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Persistence\CoffeeShop.Persistence.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Security\CoffeeShop.Security.csproj" />
     <ProjectReference Include="..\CoffeeShop.Barista.Contracts\CoffeeShop.Barista.Contracts.csproj" />
+    <ProjectReference Include="..\..\Ordering\CoffeeShop.Ordering.Contracts\CoffeeShop.Ordering.Contracts.csproj" />
   </ItemGroup>
 </Project>
