@@ -31,7 +31,7 @@ tests/Integration/                 host, persistence and Kafka messaging tests (
 templates/module/                  `dotnet new coffeeshop-module` template
 tools/DlqReplay/                   list / replay platform.dlq.v1 (docs/runbooks/dlq-replay.md)
 infra/                             Bicep
-docs/{adr,runbooks,diagrams,ux,plan}/
+docs/{adr,runbooks,diagrams,ux,plan,assets}/
 ```
 
 ## Modules
