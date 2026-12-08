@@ -2,7 +2,7 @@
 tags:
   - type/module
   - module/barista
-  - status/empty
+  - status/final
   - phase/mvp
 aliases:
   - Barista module
@@ -10,9 +10,9 @@ aliases:
 
 # Barista module
 
-Schema `barista` · routes `/api/barista` and hub `/hubs/kds` (declared in `ExtraRoutePrefixes`, mapped in T19) · consumer group `barista` · switch `Modules:Barista:Enabled`
+Schema `barista` · routes `/api/barista` and hub `/hubs/kds` · consumer group `barista` · switch `Modules:Barista:Enabled`
 
-Ticket queue for the barista display (KDS). Empty until T19.
+Tickets for the barista display (KDS), task [[docs/plan/tasks/T19-barista-kds-module|T19]]: a paid order becomes a ticket, baristas move it through In progress and Ready, the rest of the system hears about it through `OrderInProgress` and `OrderReady`, and displays get every change over SignalR. The KDS UI is T21. Details: [[src/Modules/Barista/CoffeeShop.Barista/Features/Tickets/README|Tickets]].
 
 ## Projects
 
@@ -20,13 +20,39 @@ Ticket queue for the barista display (KDS). Empty until T19.
 |---|---|
 | `CoffeeShop.Barista` | implementation; everything `internal` except `BaristaModule` |
 | `CoffeeShop.Barista.Contracts` | public surface for other modules (BCL + Messaging.Abstractions only); `Events/TicketEvents.cs`: `OrderInProgress`, `OrderReady` on `barista.ticket-events.v1` |
-| `CoffeeShop.Barista.Tests` | unit tests: `BaristaModuleTests` |
+| `CoffeeShop.Barista.Tests` | `BaristaModuleTests` (unit); `TicketTests`, `KdsHubTests` (integration: `BaristaApp` fixture with Postgres in a container, fake Entra, no Kafka, SignalR test client) |
 
 ## Key files
 
 | File | Role |
 |---|---|
-| `BaristaModule.cs` | module class only; no endpoints or handlers yet |
+| `BaristaModule.cs` | DbContext with the hub notification interceptor, consumer (`OrderPlaced`, `OrderCancelled`), `TicketDesk`, `TicketNotifications`, `BaristaMetrics`, `TicketHousekeeping`, SignalR; maps the ticket API and `/hubs/kds` |
+| `BaristaOptions.cs` | section `Barista` (below) |
+| `Persistence/BaristaDbContext.cs` | table `tickets`; migration `Tickets` |
+| `Features/Tickets/` | model, handlers, endpoints, hub, housekeeping, metrics |
+
+## API
+
+| Method | Path | Policy | Effect |
+|---|---|---|---|
+| GET | `/api/barista/tickets?status=active&station=` | `Kitchen` | New, InProgress, Ready from the last 2 min, Cancelled from the last 30 s; oldest first; `station` = `Bar` or `Food` (case-insensitive) keeps tickets with a line there |
+| POST | `/api/barista/tickets/{id}/start` | `Kitchen` | New → InProgress, publishes `OrderInProgress`; a repeat is 200 without an event |
+| POST | `/api/barista/tickets/{id}/ready` | `Kitchen` | New/InProgress → Ready, publishes `OrderReady`; a repeat is 200 without an event |
+| POST | `/api/barista/tickets/{id}/undo` | `Kitchen` | reverts the last start/ready within 10 s while its event is still in the outbox (the row is deleted); else 409 |
+| POST | `/api/barista/tickets/{id}/recall` | `Kitchen` | Ready/Done → Ready again for 2 min, no event |
+| Hub | `/hubs/kds` | `Kitchen` | group `store:{storeId}`; `TicketCreated`, `TicketUpdated`, `TicketCancelled`, `TicketRemoved` with the ticket DTO |
+
+`Kitchen` = Barista, Manager, Owner, KdsDevice ([[src/BuildingBlocks/CoffeeShop.Security/README|Security]]). The staff id on events comes from the staff token switched in on the KDS device.
+
+## Configuration
+
+| Key | Default | |
+|---|---|---|
+| `Barista:ReadyToDone` | `00:02:00` | Ready → Done (leaves the display) |
+| `Barista:UndoWindow` | `00:00:10` | |
+| `Barista:CancelledVisible` | `00:00:30` | cancelled tickets stay in the list, struck through |
+| `Barista:Retention` | `7.00:00:00` | tickets are deleted after this |
+| `Barista:HousekeepingInterval` | `00:00:15` | |
 
 ## Wiring
 
@@ -34,9 +60,12 @@ Ticket queue for the barista display (KDS). Empty until T19.
 |---|---|
 | Provides queries | none |
 | Requires queries | none |
-| Consumes | none yet (T19: `OrderPlaced`, `OrderCancelled`) |
-| Publishes | none yet (T19: `OrderInProgress`, `OrderReady`) |
+| Consumes | `OrderPlaced`, `OrderCancelled` (`ordering.order-events.v1`) |
+| Publishes | `OrderInProgress`, `OrderReady` on `barista.ticket-events.v1`, key = order id |
+| Metrics | meter `CoffeeShop.Barista`: `barista.order_to_ready_seconds`, `barista.wait_to_start_seconds` (tag `station`) |
 
-References [[src/BuildingBlocks/CoffeeShop.Modularity/README|Modularity]] and [[src/BuildingBlocks/CoffeeShop.Messaging/README|Messaging]]. Related modules: [[src/Modules/Ordering/README|Ordering]]. Target design: [[docs/plan/tasks/T19-barista-kds-module|T19]]. Module rules: [[src/Modules/README|Modules]].
+The host runs one replica in the MVP: the hub has no backplane yet (T40).
 
-Test: `dotnet test --project src/Modules/Barista/CoffeeShop.Barista.Tests`
+References [[src/BuildingBlocks/CoffeeShop.Modularity/README|Modularity]], [[src/BuildingBlocks/CoffeeShop.Messaging/README|Messaging]], [[src/BuildingBlocks/CoffeeShop.Persistence/README|Persistence]] and [[src/BuildingBlocks/CoffeeShop.Security/README|Security]]. Related modules: [[src/Modules/Ordering/README|Ordering]]. Module rules: [[src/Modules/README|Modules]].
+
+Test: `dotnet test --project src/Modules/Barista/CoffeeShop.Barista.Tests` (integration tests need Docker)

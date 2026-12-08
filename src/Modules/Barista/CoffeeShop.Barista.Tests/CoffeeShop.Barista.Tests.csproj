@@ -1,5 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\CoffeeShop.Barista\CoffeeShop.Barista.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Security.Testing\CoffeeShop.Security.Testing.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Messaging.Testing\CoffeeShop.Messaging.Testing.csproj" />
   </ItemGroup>
 </Project>

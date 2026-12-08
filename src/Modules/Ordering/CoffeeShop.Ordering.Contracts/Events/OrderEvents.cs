@@ -25,7 +25,7 @@ public sealed record OrderCreated(
     Guid? CreatedByStaffId,
     Guid? LoyaltyRedemptionId) : IntegrationEvent;
 
-/// <summary>The order is paid; Barista creates a ticket. <c>TicketLabel</c> is an optional cup name, max 20 chars.</summary>
+/// <summary>The order is paid; Barista creates a ticket. <c>TicketLabel</c> is an optional cup name, max 20 chars. <c>CustomerId</c> (added in T19, optional) lets Barista name the customer on <c>OrderReady</c>.</summary>
 [EventType("coffeeshop.ordering.OrderPlaced.v1", Topic = OrderingTopics.OrderEvents)]
 public sealed record OrderPlaced(
     Guid OrderId,
@@ -36,7 +36,8 @@ public sealed record OrderPlaced(
     IReadOnlyList<OrderLine> Lines,
     DateTimeOffset PaidAt,
     Guid? LoyaltyRedemptionId,
-    DateTimeOffset? PickupAt) : IntegrationEvent;
+    DateTimeOffset? PickupAt,
+    Guid? CustomerId = null) : IntegrationEvent;
 
 /// <summary>Why an order was cancelled.</summary>
 public enum OrderCancelReason

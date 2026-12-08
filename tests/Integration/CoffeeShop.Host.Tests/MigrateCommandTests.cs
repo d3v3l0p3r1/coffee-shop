@@ -31,7 +31,7 @@ public sealed class MigrateCommandTests : IAsyncLifetime
         Assert.Equal(["ordering"], await ModuleSchemasAsync());
 
         Assert.Equal(0, await MigrationRunner.MigrateAsync(host.Services, NullLogger.Instance, onlySchema: null, Ct));
-        Assert.Equal(["catalog", "inventory", "ordering", "payments"], await ModuleSchemasAsync()); // Loyalty is off
+        Assert.Equal(["barista", "catalog", "inventory", "ordering", "payments"], await ModuleSchemasAsync()); // Loyalty is off
         Assert.Contains("ordering.orders", await TablesAsync());
         Assert.Contains("ordering.__ef_migrations_history", await TablesAsync());
 
