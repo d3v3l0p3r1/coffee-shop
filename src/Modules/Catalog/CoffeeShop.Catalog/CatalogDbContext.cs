@@ -1,5 +1,6 @@
 using CoffeeShop.Catalog.Features.Menu;
 using CoffeeShop.Catalog.Features.Staff;
+using CoffeeShop.Catalog.Features.Stores;
 using CoffeeShop.Persistence;
 using CoffeeShop.Security;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +13,8 @@ internal sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> option
 
     /// <summary>Admin changes (staff, menu, prices, recipes) are written to <c>catalog.audit_log</c>.</summary>
     public override bool HasAuditLog => true;
+
+    public DbSet<Store> Stores => Set<Store>();
 
     public DbSet<Category> Categories => Set<Category>();
 
@@ -28,6 +31,7 @@ internal sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> option
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         ConfigureMenu(modelBuilder);
+        ConfigureStores(modelBuilder);
 
         modelBuilder.Entity<StaffMember>(staff =>
         {
@@ -41,6 +45,48 @@ internal sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> option
             staff.Property(s => s.IsActive).HasDefaultValue(true);
             staff.HasIndex(s => new { s.StoreId, s.IsActive });
             staff.HasIndex(s => s.EntraObjectId).HasFilter("entra_object_id IS NOT NULL");
+        });
+    }
+
+    private static void ConfigureStores(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Store>(store =>
+        {
+            store.ToTable("stores", t =>
+            {
+                t.HasCheckConstraint("ck_stores_cash_max_bill", "cash_max_bill > 0");
+                t.HasCheckConstraint("ck_stores_cash_rounding_increment", "cash_rounding_increment > 0 AND cash_rounding_increment <= 1");
+            });
+            store.Property(s => s.Id).ValueGeneratedNever();
+            store.Property(s => s.Name).HasMaxLength(StoreValidator.MaxNameLength);
+            store.Property(s => s.AddressLine1).HasMaxLength(StoreValidator.MaxTextLength);
+            store.Property(s => s.City).HasMaxLength(StoreValidator.MaxTextLength);
+            store.Property(s => s.State).HasMaxLength(2).IsFixedLength();
+            store.Property(s => s.PostalCode).HasMaxLength(10);
+            store.Property(s => s.TimeZone).HasMaxLength(64);
+            store.Property(s => s.Currency).HasMaxLength(3).IsFixedLength();
+            store.Property(s => s.TaxJurisdiction).HasMaxLength(StoreValidator.MaxCodeLength);
+            store.Property(s => s.CertificateOfAuthority).HasMaxLength(StoreValidator.MaxCodeLength);
+            store.Property(s => s.ReceiptFooter).HasMaxLength(StoreValidator.MaxFooterLength);
+            store.Property(s => s.OpeningHours).HasColumnType("jsonb");
+            store.Property(s => s.UpdatedBy).HasMaxLength(64);
+            store.HasMany(s => s.TaxRates).WithOne().HasForeignKey(r => r.StoreId).OnDelete(DeleteBehavior.Cascade);
+            store.HasMany(s => s.TaxRules).WithOne().HasForeignKey(r => r.StoreId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<StoreTaxRate>(rate =>
+        {
+            rate.ToTable("store_tax_rates", t => t.HasCheckConstraint("ck_store_tax_rates_rate", "rate >= 0 AND rate < 1"));
+            rate.HasKey(r => new { r.StoreId, r.EffectiveFrom });
+            rate.Property(r => r.Rate).HasPrecision(7, 5);
+        });
+
+        modelBuilder.Entity<StoreTaxRule>(rule =>
+        {
+            rule.ToTable("store_tax_rules");
+            rule.HasKey(r => new { r.StoreId, r.TaxCategory, r.ConsumptionMode });
+            rule.Property(r => r.TaxCategory).HasConversion<string>().HasMaxLength(32);
+            rule.Property(r => r.ConsumptionMode).HasConversion<string>().HasMaxLength(16);
         });
     }
 

@@ -23,14 +23,14 @@ public interface ICatalogQueries
     /// </summary>
     Task<MenuDto> GetMenuAsync(CancellationToken cancellationToken);
 
-    /// <summary>Settings of the current store, or <see langword="null"/> while stores are not configured (T17).</summary>
+    /// <summary>The current store (T17), or <see langword="null"/> when the caller has no store or it is not configured.</summary>
     Task<StoreDto?> GetCurrentStoreAsync(CancellationToken cancellationToken);
 
     /// <summary>Active staff of the current store, as shown on the POS/KDS sign-in screen. Never PIN data.</summary>
     Task<IReadOnlyList<StaffRosterEntryDto>> GetStaffRosterAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>A store as the POS needs it. Filled in by T17 (store settings and tax configuration).</summary>
+/// <summary>A store as the POS needs it. Full settings: <c>GET /api/catalog/stores/current</c> and <c>StoreSettingsChanged</c>.</summary>
 public sealed record StoreDto(Guid Id, string Name, string TimeZone, string Currency);
 
 /// <summary>One entry of the staff roster.</summary>

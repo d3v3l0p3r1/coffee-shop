@@ -546,6 +546,174 @@ namespace CoffeeShop.Catalog.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CoffeeShop.Catalog.Features.Stores.Store", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AddressLine1")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("address_line1");
+
+                    b.Property<TimeOnly>("BusinessDayStartsAt")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("business_day_starts_at");
+
+                    b.Property<decimal>("CashMaxBill")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("cash_max_bill");
+
+                    b.Property<decimal>("CashRoundingIncrement")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("cash_rounding_increment");
+
+                    b.Property<string>("CertificateOfAuthority")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("certificate_of_authority");
+
+                    b.Property<string>("City")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("city");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasColumnName("currency")
+                        .IsFixedLength();
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("OpeningHours")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("opening_hours");
+
+                    b.Property<string>("PostalCode")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("postal_code");
+
+                    b.Property<string>("ReceiptFooter")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("receipt_footer");
+
+                    b.Property<string>("State")
+                        .HasMaxLength(2)
+                        .HasColumnType("character(2)")
+                        .HasColumnName("state")
+                        .IsFixedLength();
+
+                    b.Property<string>("TaxJurisdiction")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("tax_jurisdiction");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("time_zone");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_stores");
+
+                    b.ToTable("stores", "catalog", t =>
+                        {
+                            t.HasCheckConstraint("ck_stores_cash_max_bill", "cash_max_bill > 0");
+
+                            t.HasCheckConstraint("ck_stores_cash_rounding_increment", "cash_rounding_increment > 0 AND cash_rounding_increment <= 1");
+                        });
+                });
+
+            modelBuilder.Entity("CoffeeShop.Catalog.Features.Stores.StoreTaxRate", b =>
+                {
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("store_id");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from");
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(7, 5)
+                        .HasColumnType("numeric(7,5)")
+                        .HasColumnName("rate");
+
+                    b.HasKey("StoreId", "EffectiveFrom")
+                        .HasName("pk_store_tax_rates");
+
+                    b.ToTable("store_tax_rates", "catalog", t =>
+                        {
+                            t.HasCheckConstraint("ck_store_tax_rates_rate", "rate >= 0 AND rate < 1");
+                        });
+                });
+
+            modelBuilder.Entity("CoffeeShop.Catalog.Features.Stores.StoreTaxRule", b =>
+                {
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("store_id");
+
+                    b.Property<string>("TaxCategory")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("tax_category");
+
+                    b.Property<string>("ConsumptionMode")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("consumption_mode");
+
+                    b.Property<bool>("Taxable")
+                        .HasColumnType("boolean")
+                        .HasColumnName("taxable");
+
+                    b.HasKey("StoreId", "TaxCategory", "ConsumptionMode")
+                        .HasName("pk_store_tax_rules");
+
+                    b.ToTable("store_tax_rules", "catalog");
+                });
+
             modelBuilder.Entity("CoffeeShop.Persistence.AuditLogEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -794,6 +962,26 @@ namespace CoffeeShop.Catalog.Persistence.Migrations
                         .HasConstraintName("fk_recipe_lines_menu_items_menu_item_id");
                 });
 
+            modelBuilder.Entity("CoffeeShop.Catalog.Features.Stores.StoreTaxRate", b =>
+                {
+                    b.HasOne("CoffeeShop.Catalog.Features.Stores.Store", null)
+                        .WithMany("TaxRates")
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_store_tax_rates_stores_store_id");
+                });
+
+            modelBuilder.Entity("CoffeeShop.Catalog.Features.Stores.StoreTaxRule", b =>
+                {
+                    b.HasOne("CoffeeShop.Catalog.Features.Stores.Store", null)
+                        .WithMany("TaxRules")
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_store_tax_rules_stores_store_id");
+                });
+
             modelBuilder.Entity("CoffeeShop.Catalog.Features.Menu.MenuItem", b =>
                 {
                     b.Navigation("ComboComponents");
@@ -813,6 +1001,13 @@ namespace CoffeeShop.Catalog.Persistence.Migrations
             modelBuilder.Entity("CoffeeShop.Catalog.Features.Menu.ModifierOption", b =>
                 {
                     b.Navigation("Effects");
+                });
+
+            modelBuilder.Entity("CoffeeShop.Catalog.Features.Stores.Store", b =>
+                {
+                    b.Navigation("TaxRates");
+
+                    b.Navigation("TaxRules");
                 });
 #pragma warning restore 612, 618
         }

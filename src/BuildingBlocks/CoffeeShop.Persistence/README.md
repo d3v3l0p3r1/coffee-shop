@@ -22,7 +22,8 @@ Shared EF Core + Npgsql setup so every module follows the data rules (plan §8.4
 | `ScopeContext` (`ICurrentStore`, `ICurrentActor`) | Scoped store and actor (`UserId`, `Role`, `ApprovedBy`). Set by `UseCoffeeShopAuthentication` ([[src/BuildingBlocks/CoffeeShop.Security/README\|Security]], T14) and the message inbox (from the event's store, T09). The rich request identity is `CoffeeShop.Security.ICurrentUser`. Unset store → store-scoped queries return nothing; use `IgnoreQueryFilters()` for deliberate cross-store work. |
 | `OutboxMessage`, `ProcessedMessage` | `outbox_messages` and `processed_messages` in every module schema (T09). Written by `IEventPublisher` and the inbox in `CoffeeShop.Messaging`, not by hand. |
 | `OutboxSignal` | Wakes the module's outbox relay when a transaction that wrote outbox rows commits. |
-| `MigrationRunner` | Behind `CoffeeShop.Host migrate [--module <name>]`. |
+| `MigrationRunner` | Behind `CoffeeShop.Host migrate [--module <name>]`. After a module's migrations it runs the module's `IModuleDataSeed`s. |
+| `IModuleDataSeed` | Idempotent reference data written by `migrate` through module code (audited, events via the outbox), e.g. Catalog's first store (T17). Register as a singleton. |
 | `PostgresDataSources` | Builds every Npgsql data source. With `Postgres:EntraAuth=true` (Azure) the password is an Entra ID token of the managed identity (`AZURE_CLIENT_ID`), refreshed before it expires; the connection string carries no password (T11). |
 
 ## Migrations

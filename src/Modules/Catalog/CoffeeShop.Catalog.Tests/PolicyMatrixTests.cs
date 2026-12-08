@@ -43,7 +43,7 @@ public sealed partial class PolicyMatrixTests(CatalogApp catalog)
         var endpoints = Endpoints();
         Assert.Contains(endpoints, e => e.Pattern == "/api/catalog/staff/pin-sessions");
         Assert.Contains(endpoints, e => e.Pattern == "/api/catalog/admin/items/{id:guid}/availability");
-        Assert.All(endpoints, e => Assert.True(e.Policies.Length > 0 || e.Anonymous, $"{e.Method} {e.Pattern} declares no access"));
+        Assert.All(endpoints, e => Assert.True(e.Declared || e.Anonymous, $"{e.Method} {e.Pattern} declares no access"));
 
         var failures = new List<string>();
         foreach (var endpoint in endpoints)
@@ -105,7 +105,7 @@ public sealed partial class PolicyMatrixTests(CatalogApp catalog)
     [GeneratedRegex("\\{[^}]+\\}")]
     private static partial Regex RouteValue();
 
-    // Every Catalog endpoint: each one declares its policies or is anonymous (default deny catches the rest, T15).
+    // Every Catalog endpoint: each one declares its policies (or plain RequireAuthorization) or is anonymous.
     private List<EndpointInfo> Endpoints() =>
         [.. catalog.App.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText!.StartsWith("/api/catalog/", StringComparison.Ordinal))
@@ -113,6 +113,7 @@ public sealed partial class PolicyMatrixTests(CatalogApp catalog)
                 e.RoutePattern.RawText!,
                 e.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Single(),
                 [.. e.RequiredPolicies()],
+                e.Metadata.GetMetadata<IAuthorizeData>() is not null,
                 e.Metadata.GetMetadata<IAllowAnonymous>() is not null,
                 e.Metadata.GetMetadata<IAcceptsMetadata>()?.ContentTypes.Contains("multipart/form-data") == true))
             ];
@@ -124,5 +125,5 @@ public sealed partial class PolicyMatrixTests(CatalogApp catalog)
         Forbidden,
     }
 
-    private sealed record EndpointInfo(string Pattern, string Method, string[] Policies, bool Anonymous, bool Multipart);
+    private sealed record EndpointInfo(string Pattern, string Method, string[] Policies, bool Declared, bool Anonymous, bool Multipart);
 }
