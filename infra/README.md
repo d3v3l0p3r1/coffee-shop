@@ -2,7 +2,7 @@
 tags:
   - type/folder
   - type/infra
-  - status/scaffold
+  - status/final
 aliases:
   - infra
   - Bicep
@@ -10,19 +10,80 @@ aliases:
 
 # infra
 
-Azure infrastructure as code in **Bicep** (decision D9), region East US 2 (D12), one environment under $100/month (D13). Back to [[CLAUDE|agent guide]].
+The single Azure environment `prod` in Bicep (plan §9, decisions D9, D12, D13; task [[docs/plan/tasks/T11-azure-infrastructure-bicep|T11]]), resource group `rg-coffeeshop-prod` in **East US 2**. Everything is created from `main.bicep`; there are no passwords or keys: every service uses Entra ID through managed identities. Back to [[CLAUDE|agent guide]]. Changes here need the owner's review (CODEOWNERS).
 
-| File | Content |
+Layout: `main.bicep` + `main.bicepparam` (entry point), [[infra/modules/README|modules/]] (one file per resource group of things below), [[infra/scripts/README|scripts/]] (SQL and one-off procedures), `topics.json` (event hubs and consumer groups).
+
+| Module | Creates |
 |---|---|
-| `main.bicep` | Log Analytics; Container Registry (Basic) + user-assigned identity with AcrPull; Event Hubs **Standard** namespace with one event hub per topic; PostgreSQL Flexible Server 17 (B1ms) with database `coffeeshop`; Container Apps environment and one container app `host` with the Postgres and Kafka connection strings as secrets. Outputs `registryLoginServer`, `hostUrl`. |
-| `main.bicepparam` | `prefix = 'cafe'`; `postgresAdminPassword` from env var `POSTGRES_ADMIN_PASSWORD`. Never put secrets in this file. |
+| `monitoring` | Log Analytics (30 d, 0.15 GB/day cap, alert at 80%), Application Insights, owner action group |
+| `network` | VNet 10.10.0.0/16, subnets `aca` (/23) and `pg` (/27, delegated), private DNS zone for Postgres |
+| `identity` | `id-coffeeshop-host` (the app) and `id-coffeeshop-pgadmin` (database bootstrap only) |
+| `acr` | Registry Basic, no admin user, AcrPull for the host identity |
+| `eventhubs` | Standard 1 TU, no auto-inflate, local auth off, TLS 1.2; the topics and consumer groups of `topics.json`; Data Sender + Receiver for the host |
+| `postgres` | Flexible Server B1ms, PG 17, 32 GB, 35-day backups, private access only, Entra auth only, database `coffeeshop` |
+| `keyvault` | Standard, RBAC, purge protection; Secrets User + Crypto User for the host |
+| `storage` | StorageV2 LRS, shared keys off; `menu-images`, `receipts`, `exports`; Blob Data Contributor for the host |
+| `containerapps-env` | Consumption environment in the VNet |
+| `app` | `ca-coffeeshop-host`: 0.5 vCPU / 1 GiB, external ingress, probes `/alive` + `/health`, multiple revisions, 0–1 replicas with a KEDA cron rule for opening hours |
+| `job` | `job-coffeeshop-migrate` (`migrate`) and `job-coffeeshop-pg-bootstrap` (`bootstrap-db`), manual |
+| `comms` | Communication Services + Azure-managed email domain (receipts, T26) |
+| `budget` | Subscription budget $100/month: 50/80/100% actual, 100% forecast |
+
+`topics.json` is the single list of event hubs; `TopologyTests` in [[tests/Integration/README|tests/Integration]] fails when it drifts from `TopicCatalog` in [[src/BuildingBlocks/CoffeeShop.Messaging/README|Messaging]] or from the modules' consumers. The host connects to Postgres with Entra tokens (`PostgresDataSources` in [[src/BuildingBlocks/CoffeeShop.Persistence/README|Persistence]]) and creates its database role with `bootstrap-db` ([[src/Host/CoffeeShop.Host/README|Host]]).
+
+## Provision
+
+Prerequisites: subscription (T02 B8), `az` ≥ 2.60 with Bicep, Owner on the resource group (role assignments).
 
 ```bash
-az deployment group create -g <resource-group> -f infra/main.bicep -p infra/main.bicepparam
-# first deploy, before images exist: add -p deployApps=false
+az group create -n rg-coffeeshop-prod -l eastus2
+export COFFEESHOP_OWNER_EMAIL=owner@yourshop.com
+export COFFEESHOP_PG_ADMIN_OBJECT_ID=$(az ad signed-in-user show --query id -o tsv)
+export COFFEESHOP_PG_ADMIN_NAME=$(az ad signed-in-user show --query userPrincipalName -o tsv)
+az deployment group what-if -g rg-coffeeshop-prod -p infra/main.bicepparam
+az deployment group create  -g rg-coffeeshop-prod -p infra/main.bicepparam
 ```
 
-> [!warning] Scaffold
-> The event hub list still uses the scaffold topic names (`ordering.order-placed`, …), not `TopicCatalog` in [[src/BuildingBlocks/CoffeeShop.Messaging/README|Messaging]]. Auth uses connection strings and a Postgres admin password. [[docs/plan/tasks/T11-azure-infrastructure-bicep|T11]] reworks this into the final setup with managed identity; [[docs/plan/tasks/T12-cd-and-migrations|T12]] adds the deployment pipeline and the migrate job.
+The first run uses a public placeholder image with probes off. After T12 pushed the host image:
 
-Changes here need the owner's review (CODEOWNERS). Cost and sizing: [[docs/plan/README|plan]] §9 and §16.
+```bash
+export COFFEESHOP_HOST_IMAGE=<registry>/coffeeshop-host@sha256:... COFFEESHOP_ENABLE_PROBES=true
+az deployment group create -g rg-coffeeshop-prod -p infra/main.bicepparam
+az containerapp job start -n job-coffeeshop-pg-bootstrap -g rg-coffeeshop-prod   # once: host role + grants
+az containerapp job start -n job-coffeeshop-migrate -g rg-coffeeshop-prod        # T12 does this on every deploy
+```
+
+A second `create` with the same parameters changes nothing (`what-if` shows no changes); keep `budgetStartDate` fixed.
+
+### Custom domain (`app.<domain>`)
+
+1. Deploy once with `COFFEESHOP_DOMAIN=app.<domain>`: binds the hostname without a certificate and requests a free managed certificate.
+2. Create the DNS records at the registrar: `CNAME app → <hostFqdn output>` and `TXT asuid.app → <customDomainVerificationId output>`. This is the only manual step.
+3. When the certificate shows *Succeeded* (`az containerapp env certificate list -g rg-coffeeshop-prod -n cae-coffeeshop`), deploy again with `COFFEESHOP_BIND_CERTIFICATE=true` (SNI binding).
+
+## Monthly cost estimate (East US 2, list prices, verify in the Azure pricing calculator)
+
+| Item | Assumption | ≈ $/month |
+|---|---|---|
+| Event Hubs Standard | 1 TU × 730 h; ingress events negligible | 22 |
+| PostgreSQL B1ms | compute 730 h + 32 GB storage; backup up to 32 GB free | 16 |
+| Container Apps | 0.5 vCPU / 1 GiB, 1 replica ~15 h/day, minus the monthly free grant | 15–20 |
+| Container Registry Basic | | 5 |
+| Key Vault, Storage, Communication Services | low volume | 2–3 |
+| Log Analytics / App Insights | under the 5 GB free allowance (daily cap) | 0 |
+| VNet, private DNS zone | DNS zone $0.50 | 1 |
+| **Total** | | **≈ 61–69** (target ≤ 80, budget alert at 100) |
+
+Not included: Front Door (not used at launch), PgBouncer (not available on the Burstable tier; the app's Npgsql pools are enough for one replica).
+
+## Differences from the task text
+
+- **PgBouncer:** the built-in PgBouncer is not offered on Burstable servers, so it is off. Revisit with a General Purpose SKU.
+- **Database bootstrap** runs as a Container Apps job inside the VNet with a dedicated Entra admin identity, because the server has no public endpoint; `scripts/pg-bootstrap.sql` holds the same statements.
+- **Consumer groups:** the Bicep creates one Event Hubs consumer group per consuming module (`topics.json`). Whether Kafka clients need them pre-created or create their own is an open point for the first Event Hubs spike (T08 criterion 1).
+
+## Other docs
+
+- [[infra/scripts/reset-before-go-live|reset-before-go-live]]: data reset before the first sale (T35).
+- Deployment workflow, OIDC and `what-if` on PRs: [[docs/plan/tasks/T12-cd-and-migrations|T12]]. Cost and sizing: [[docs/plan/README|plan]] §9 and §16.

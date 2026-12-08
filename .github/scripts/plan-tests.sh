@@ -3,7 +3,7 @@
 #   plan-tests.sh <base sha> <head sha>      (or: plan-tests.sh --files <file with changed paths>)
 # Writes to $GITHUB_OUTPUT (or stdout):
 #   integration=<space-separated test projects>  run_integration=true|false
-#   run_contracts=true|false
+#   run_contracts=true|false   run_infra=true|false
 # Rules:
 #   - BuildingBlocks, Host, AppHost, ServiceDefaults, tests/Integration, build files or this workflow → everything.
 #   - A module change → that module's tests, the tests of every module that references its .Contracts,
@@ -41,12 +41,21 @@ else
     affected+=$'\n'"$dependants"
   done
   for module in $(sort -u <<< "$affected"); do projects+=$'\n'"$(module_tests "$module")"; done
-  if [[ -n "$modules" ]]; then projects+=$'\n'"tests/Integration/CoffeeShop.Host.Tests/CoffeeShop.Host.Tests.csproj"; fi
+  # the host composes all modules; its TopologyTests check infra/topics.json against the code
+  if [[ -n "$modules" ]] || grep -q '^infra/topics\.json$' <<< "$changed"; then
+    projects+=$'\n'"tests/Integration/CoffeeShop.Host.Tests/CoffeeShop.Host.Tests.csproj"
+  fi
 fi
 
 projects=$(grep -v '^$' <<< "$projects" | sort -u | tr '\n' ' ' | sed 's/ $//' || true)
 out "integration=$projects"
 out "run_integration=$([[ -n "$projects" ]] && echo true || echo false)"
+
+if grep -qE '^infra/' <<< "$changed" || grep -qE '^\.github/(workflows/pr\.yml|scripts/)' <<< "$changed"; then
+  out "run_infra=true"
+else
+  out "run_infra=false"
+fi
 
 if [[ "$everything" == true ]] || grep -qE '^(src/Modules/[^/]+/CoffeeShop\.[^/]+\.Contracts/|src/BuildingBlocks/CoffeeShop\.Messaging\.Abstractions/|tests/Contracts/)' <<< "$changed"; then
   out "run_contracts=true"

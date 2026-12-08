@@ -22,6 +22,7 @@ Shared EF Core + Npgsql setup so every module follows the data rules (plan §8.4
 | `OutboxMessage`, `ProcessedMessage` | `outbox_messages` and `processed_messages` in every module schema (T09). Written by `IEventPublisher` and the inbox in `CoffeeShop.Messaging`, not by hand. |
 | `OutboxSignal` | Wakes the module's outbox relay when a transaction that wrote outbox rows commits. |
 | `MigrationRunner` | Behind `CoffeeShop.Host migrate [--module <name>]`. |
+| `PostgresDataSources` | Builds every Npgsql data source. With `Postgres:EntraAuth=true` (Azure) the password is an Entra ID token of the managed identity (`AZURE_CLIENT_ID`), refreshed before it expires; the connection string carries no password (T11). |
 
 ## Migrations
 
@@ -40,4 +41,4 @@ dotnet run --project src/Host/CoffeeShop.Host -- migrate --module ordering  # on
 ```
 
 The host never migrates on startup. A module migration must not reference another schema.
-PgBouncer (T11): add `No Reset On Close=true;Max Auto Prepare=0` to the connection string when using transaction pooling (port 6432).
+PgBouncer is off in Azure (not offered on the Burstable tier, see [[infra/README|infra]]). If it is turned on later, add `No Reset On Close=true;Max Auto Prepare=0` to the connection string for transaction pooling (port 6432).

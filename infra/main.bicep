@@ -1,159 +1,197 @@
-// Azure infrastructure for the coffee shop platform.
-// Deploy: az deployment group create -g <resource-group> -f infra/main.bicep -p infra/main.bicepparam
+// Coffee shop: the single Azure environment (prod), resource group scope (plan §9, task T11).
+//   az deployment group create -g rg-coffeeshop-prod -p main.bicepparam
+// No secrets: every service uses the host's managed identity (Entra ID); Postgres, Event Hubs and Storage
+// have password / local / shared-key auth disabled.
 targetScope = 'resourceGroup'
 
-@description('Short prefix for resource names, e.g. "cafe".')
-@maxLength(8)
-param prefix string = 'cafe'
-
 param location string = resourceGroup().location
+@description('Owner e-mail for budget and monitoring alerts.')
+param ownerEmail string
+@description('Entra object id and UPN (or group name) of the PostgreSQL Entra administrator.')
+param postgresAdminObjectId string
+param postgresAdminPrincipalName string
+@allowed([ 'User', 'Group', 'ServicePrincipal' ])
+param postgresAdminPrincipalType string = 'User'
+@description('Host image, e.g. acrxxxx.azurecr.io/coffeeshop-host@sha256:... . T12 deploys new images; the first run may use a public placeholder with enableProbes=false.')
+param hostImage string
+param enableProbes bool = true
+param timeZone string = 'America/New_York'
+param scaleUpCron string = '30 6 * * *'
+param scaleDownCron string = '30 21 * * *'
+param customDomain string = ''
+param bindCertificate bool = false
+@description('Turn off only if Event Hubs Standard rejects the idempotent producer (T08 open point).')
+param kafkaIdempotence bool = true
+@description('First day of the month the budget starts, yyyy-MM-01. Keep it fixed so re-runs are no-ops.')
+param budgetStartDate string
+param budgetAmount int = 100
+param deployBudget bool = true
 
-@description('Container image tag pushed to the registry by CI.')
-param imageTag string = 'latest'
+var tags = { env: 'prod', app: 'coffeeshop', owner: ownerEmail }
+var suffix = take(uniqueString(resourceGroup().id), 6)
 
-@description('Set to false for the first deploy, before any images exist in the registry.')
-param deployApps bool = true
+module monitoring 'modules/monitoring.bicep' = {
+  name: 'monitoring'
+  params: { location: location, tags: tags, alertEmail: ownerEmail }
+}
 
-param postgresAdminLogin string = 'cafeadmin'
-@secure()
-param postgresAdminPassword string
+module network 'modules/network.bicep' = {
+  name: 'network'
+  params: { location: location, tags: tags }
+}
 
-var suffix = uniqueString(resourceGroup().id)
-var topics = [
-  'ordering.order-placed'
-  'ordering.order-completed'
-  'payments.payment-completed'
-  'payments.payment-failed'
-  'inventory.stock-low'
-  'catalog.menu-item-changed'
+module identity 'modules/identity.bicep' = {
+  name: 'identity'
+  params: { location: location, tags: tags }
+}
+
+// Postgres Entra administrator used only by the bootstrap job (Postgres is reachable only inside the VNet).
+module pgAdminIdentity 'modules/identity.bicep' = {
+  name: 'identity-pgadmin'
+  params: { location: location, tags: tags, name: 'id-coffeeshop-pgadmin' }
+}
+
+module acr 'modules/acr.bicep' = {
+  name: 'acr'
+  params: { location: location, tags: tags, name: 'acrcoffeeshop${suffix}', pullPrincipalId: identity.outputs.principalId }
+}
+
+module eventHubs 'modules/eventhubs.bicep' = {
+  name: 'eventhubs'
+  params: { location: location, tags: tags, name: 'evhns-coffeeshop-${suffix}', senderReceiverPrincipalIds: [ identity.outputs.principalId ] }
+}
+
+module postgres 'modules/postgres.bicep' = {
+  name: 'postgres'
+  params: {
+    location: location
+    tags: tags
+    name: 'psql-coffeeshop-${suffix}'
+    subnetId: network.outputs.pgSubnetId
+    privateDnsZoneId: network.outputs.pgDnsZoneId
+    adminObjectId: postgresAdminObjectId
+    adminPrincipalName: postgresAdminPrincipalName
+    adminPrincipalType: postgresAdminPrincipalType
+    bootstrapIdentityPrincipalId: pgAdminIdentity.outputs.principalId
+    bootstrapIdentityName: pgAdminIdentity.outputs.name
+  }
+}
+
+module keyVault 'modules/keyvault.bicep' = {
+  name: 'keyvault'
+  params: { location: location, tags: tags, name: 'kv-coffeeshop-${suffix}', hostPrincipalId: identity.outputs.principalId }
+}
+
+module storage 'modules/storage.bicep' = {
+  name: 'storage'
+  params: { location: location, tags: tags, name: 'stcoffeeshop${suffix}', hostPrincipalId: identity.outputs.principalId }
+}
+
+module comms 'modules/comms.bicep' = {
+  name: 'comms'
+  params: { tags: tags }
+}
+
+resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' existing = {
+  name: 'log-coffeeshop'
+}
+
+module environment 'modules/containerapps-env.bicep' = {
+  name: 'containerapps-env'
+  params: {
+    location: location
+    tags: tags
+    subnetId: network.outputs.acaSubnetId
+    workspaceCustomerId: monitoring.outputs.workspaceCustomerId
+    workspaceSharedKey: logs.listKeys().primarySharedKey
+  }
+}
+
+// Settings shared by the app and the migration job. No secrets: Entra tokens for Postgres and Kafka.
+var hostEnv = [
+  { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
+  { name: 'ConnectionStrings__coffeeshop', value: 'Host=${postgres.outputs.fqdn};Database=coffeeshop;Username=${identity.outputs.name};Ssl Mode=Require' }
+  { name: 'Postgres__EntraAuth', value: 'true' }
+  { name: 'Kafka__BootstrapServers', value: eventHubs.outputs.bootstrapServers }
+  { name: 'Kafka__Auth', value: 'EntraId' }
+  { name: 'Kafka__EnableIdempotence', value: string(kafkaIdempotence) }
+  { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: monitoring.outputs.appInsightsConnectionString }
+  { name: 'KeyVault__Uri', value: keyVault.outputs.uri }
+  { name: 'Storage__BlobEndpoint', value: storage.outputs.blobEndpoint }
+  { name: 'Email__Endpoint', value: comms.outputs.endpoint }
 ]
 
-// ---------- Observability ----------
-resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
-  name: '${prefix}-logs-${suffix}'
-  location: location
-  properties: { sku: { name: 'PerGB2018' }, retentionInDays: 30 }
-}
-
-// ---------- Registry + identity for pulling images ----------
-resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
-  name: '${prefix}acr${suffix}'
-  location: location
-  sku: { name: 'Basic' }
-  properties: { adminUserEnabled: false }
-}
-
-resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
-  name: '${prefix}-apps-id'
-  location: location
-}
-
-resource acrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: registry
-  name: guid(registry.id, identity.id, 'acrpull')
-  properties: {
-    principalId: identity.properties.principalId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d')
+module hostApp 'modules/app.bicep' = {
+  name: 'app-host'
+  params: {
+    location: location
+    tags: tags
+    name: 'ca-coffeeshop-host'
+    environmentId: environment.outputs.id
+    identityId: identity.outputs.id
+    identityClientId: identity.outputs.clientId
+    registryServer: acr.outputs.loginServer
+    image: hostImage
+    env: hostEnv
+    enableProbes: enableProbes
+    timeZone: timeZone
+    scaleUpCron: scaleUpCron
+    scaleDownCron: scaleDownCron
+    customDomain: customDomain
+    bindCertificate: bindCertificate
   }
 }
 
-// ---------- Messaging: Event Hubs with the Kafka endpoint ----------
-resource eventHubs 'Microsoft.EventHub/namespaces@2024-01-01' = {
-  name: '${prefix}-events-${suffix}'
-  location: location
-  sku: { name: 'Standard', tier: 'Standard', capacity: 1 } // Standard is the lowest tier with Kafka support
-  properties: { kafkaEnabled: true, minimumTlsVersion: '1.2' }
-}
-
-resource hubs 'Microsoft.EventHub/namespaces/eventhubs@2024-01-01' = [for topic in topics: {
-  parent: eventHubs
-  name: topic // Event Hubs does not auto-create topics, so each one is declared here
-  properties: { partitionCount: 4, messageRetentionInDays: 7 }
-}]
-
-resource eventHubsAuth 'Microsoft.EventHub/namespaces/authorizationRules@2024-01-01' = {
-  parent: eventHubs
-  name: 'services'
-  properties: { rights: ['Listen', 'Send'] }
-}
-
-// ---------- Database: PostgreSQL, one database, schema per module (D8) ----------
-// Password auth until T11 switches the host to Entra ID (managed identity).
-resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
-  name: '${prefix}-pg-${suffix}'
-  location: location
-  sku: { name: 'Standard_B1ms', tier: 'Burstable' }
-  properties: {
-    version: '17'
-    administratorLogin: postgresAdminLogin
-    administratorLoginPassword: postgresAdminPassword
-    storage: { storageSizeGB: 32 }
-    backup: { backupRetentionDays: 7, geoRedundantBackup: 'Disabled' }
-    highAvailability: { mode: 'Disabled' }
+module migrateJob 'modules/job.bicep' = {
+  name: 'job-migrate'
+  params: {
+    location: location
+    tags: tags
+    name: 'job-coffeeshop-migrate'
+    environmentId: environment.outputs.id
+    identityId: identity.outputs.id
+    identityClientId: identity.outputs.clientId
+    registryIdentityId: identity.outputs.id
+    registryServer: acr.outputs.loginServer
+    image: hostImage
+    args: [ 'migrate' ]
+    env: hostEnv
   }
 }
 
-resource postgresAllowAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = {
-  parent: postgres
-  name: 'AllowAzureServices'
-  properties: { startIpAddress: '0.0.0.0', endIpAddress: '0.0.0.0' }
-}
-
-resource coffeeshopDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
-  parent: postgres
-  name: 'coffeeshop'
-}
-
-// ---------- Container Apps ----------
-resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
-  name: '${prefix}-env'
-  location: location
-  properties: {
-    appLogsConfiguration: {
-      destination: 'log-analytics'
-      logAnalyticsConfiguration: {
-        customerId: logs.properties.customerId
-        sharedKey: logs.listKeys().primarySharedKey
-      }
-    }
+// Run once after the first provision: az containerapp job start -n job-coffeeshop-pg-bootstrap -g <rg>
+module bootstrapJob 'modules/job.bicep' = {
+  name: 'job-pg-bootstrap'
+  params: {
+    location: location
+    tags: tags
+    name: 'job-coffeeshop-pg-bootstrap'
+    environmentId: environment.outputs.id
+    identityId: pgAdminIdentity.outputs.id
+    identityClientId: pgAdminIdentity.outputs.clientId
+    registryIdentityId: identity.outputs.id
+    registryServer: acr.outputs.loginServer
+    image: hostImage
+    args: [ 'bootstrap-db', '--principal', identity.outputs.name ]
+    env: [
+      { name: 'ConnectionStrings__coffeeshop', value: 'Host=${postgres.outputs.fqdn};Database=postgres;Username=${pgAdminIdentity.outputs.name};Ssl Mode=Require' }
+      { name: 'Postgres__EntraAuth', value: 'true' }
+    ]
   }
 }
 
-var kafkaEnv = [
-  { name: 'Kafka__BootstrapServers', value: '${eventHubs.name}.servicebus.windows.net:9093' }
-  { name: 'Kafka__ConnectionString', secretRef: 'kafka-connection' }
-]
-
-// The one deployable (modular monolith, D1). T11 reworks this into the final, sub-$100/month setup.
-resource hostApp 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
-  name: 'host'
-  location: location
-  identity: { type: 'UserAssigned', userAssignedIdentities: { '${identity.id}': {} } }
-  dependsOn: [acrPull]
-  properties: {
-    managedEnvironmentId: environment.id
-    configuration: {
-      ingress: { external: true, targetPort: 8080 }
-      registries: [{ server: registry.properties.loginServer, identity: identity.id }]
-      secrets: [
-        { name: 'db', value: 'Host=${postgres.properties.fullyQualifiedDomainName};Database=${coffeeshopDb.name};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require' }
-        { name: 'kafka-connection', value: eventHubsAuth.listKeys().primaryConnectionString }
-      ]
-    }
-    template: {
-      containers: [{
-        name: 'host'
-        image: '${registry.properties.loginServer}/coffee-shop/host:${imageTag}'
-        resources: { cpu: json('0.5'), memory: '1Gi' }
-        env: concat([{ name: 'ConnectionStrings__coffeeshop', secretRef: 'db' }], kafkaEnv)
-        probes: [{ type: 'Liveness', httpGet: { path: '/alive', port: 8080 } }]
-      }]
-      // Module consumers live in the host, so one replica keeps reading topics.
-      scale: { minReplicas: 1, maxReplicas: 2 }
-    }
-  }
+module budget 'modules/budget.bicep' = if (deployBudget) {
+  name: 'budget'
+  scope: subscription()
+  params: { amount: budgetAmount, contactEmail: ownerEmail, startDate: budgetStartDate }
 }
 
-output registryLoginServer string = registry.properties.loginServer
-output hostUrl string = deployApps ? 'https://${hostApp!.properties.configuration.ingress.fqdn}' : ''
+output hostFqdn string = hostApp.outputs.fqdn
+output customDomainVerificationId string = hostApp.outputs.customDomainVerificationId
+output registry string = acr.outputs.loginServer
+output postgresServer string = postgres.outputs.name
+output postgresFqdn string = postgres.outputs.fqdn
+output hostIdentityName string = identity.outputs.name
+output eventHubsBootstrapServers string = eventHubs.outputs.bootstrapServers
+output migrateJob string = migrateJob.outputs.name
+output bootstrapJob string = bootstrapJob.outputs.name
