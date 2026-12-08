@@ -1,0 +1,229 @@
+name: PR
+
+# Every pull request: build + format, unit and architecture tests, integration tests for what changed,
+# contract compatibility, vulnerable packages, PR title. Plan §12-§14, task T10.
+on:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      integration: ${{ steps.plan.outputs.integration }}
+      run_integration: ${{ steps.plan.outputs.run_integration }}
+      run_contracts: ${{ steps.plan.outputs.run_contracts }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: plan
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            .github/scripts/plan-tests.sh "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
+          else
+            # merge queue / manual run: everything
+            echo "src/BuildingBlocks/x" > /tmp/all && .github/scripts/plan-tests.sh --files /tmp/all
+          fi
+      - run: |
+          echo "### Test plan" >> "$GITHUB_STEP_SUMMARY"
+          echo "- integration: \`${{ steps.plan.outputs.integration || 'none' }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- contracts: ${{ steps.plan.outputs.run_contracts }}" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - run: dotnet restore CoffeeShop.slnx
+      - run: dotnet build CoffeeShop.slnx -c Release --no-restore
+      - name: Format
+        run: dotnet format CoffeeShop.slnx --verify-no-changes --no-restore
+
+  unit:
+    name: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - run: dotnet build CoffeeShop.slnx -c Release
+      - name: Architecture and module unit tests
+        run: |
+          status=0
+          for project in tests/Architecture/CoffeeShop.ArchitectureTests/*.csproj src/Modules/*/CoffeeShop.*.Tests/*.csproj; do
+            dotnet test --project "$project" -c Release --no-build \
+              --filter-not-trait "Category=Integration" --ignore-exit-code 8 \
+              --results-directory "$GITHUB_WORKSPACE/TestResults/unit" --report-trx \
+              --coverage --coverage-output-format cobertura || status=1
+          done
+          exit $status
+      - uses: dorny/test-reporter@v2
+        if: ${{ !cancelled() }}
+        with:
+          name: unit test results
+          path: TestResults/unit/*.trx
+          reporter: dotnet-trx
+          fail-on-empty: false
+      - name: Coverage summary (reported, not blocking)
+        if: ${{ !cancelled() }}
+        uses: danielpalme/ReportGenerator-GitHub-Action@v5
+        with:
+          reports: TestResults/unit/**/*.cobertura.xml
+          targetdir: TestResults/coverage
+          reporttypes: MarkdownSummaryGithub
+          assemblyfilters: +CoffeeShop.*;-*.Tests;-*Tests;-CoffeeShop.Bad*
+      - name: Publish coverage to the job summary
+        if: ${{ !cancelled() }}
+        run: cat TestResults/coverage/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY" || true
+
+  integration:
+    needs: plan
+    if: needs.plan.outputs.run_integration == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Pull container images in the background
+        run: |
+          (docker pull postgres:17.6 && docker pull confluentinc/cp-kafka:7.9.0) > /tmp/pull.log 2>&1 &
+      - run: dotnet build CoffeeShop.slnx -c Release
+      - name: Integration tests (Testcontainers)
+        env:
+          PROJECTS: ${{ needs.plan.outputs.integration }}
+        run: |
+          status=0
+          for project in $PROJECTS; do
+            case "$project" in
+              tests/Integration/*) filter=() ;;                                   # whole project
+              *) filter=(--filter-trait "Category=Integration" --ignore-exit-code 8) ;; # module projects: integration tests only
+            esac
+            dotnet test --project "$project" -c Release --no-build "${filter[@]}" \
+              --results-directory "$GITHUB_WORKSPACE/TestResults/integration" --report-trx || status=1
+          done
+          exit $status
+      - uses: dorny/test-reporter@v2
+        if: ${{ !cancelled() }}
+        with:
+          name: integration test results
+          path: TestResults/integration/*.trx
+          reporter: dotnet-trx
+          fail-on-empty: false
+
+  contracts:
+    needs: plan
+    if: needs.plan.outputs.run_contracts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Event schema compatibility
+        run: dotnet test --project tests/Contracts/CoffeeShop.ContractTests -c Release
+      - name: Snapshots are committed
+        run: |
+          # A new event writes its snapshot and fails locally; CI must see it committed.
+          git status --porcelain tests/Contracts/schemas
+          test -z "$(git status --porcelain tests/Contracts/schemas)"
+
+  deps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Vulnerable packages (fail on High or Critical)
+        run: |
+          dotnet restore CoffeeShop.slnx
+          dotnet list CoffeeShop.slnx package --vulnerable --include-transitive --format json > vulnerable.json
+          jq -r '[.projects[]?.frameworks[]? | (.topLevelPackages // []) + (.transitivePackages // []) | .[]
+                  | select(.vulnerabilities != null) | .vulnerabilities[] as $v
+                  | "\(.id) \(.resolvedVersion): \($v.severity) \($v.advisoryurl)"] | unique | .[]' vulnerable.json | tee findings.txt
+          if grep -qE ': (High|Critical) ' findings.txt; then
+            echo "::error::Packages with High or Critical vulnerabilities (see above)."
+            exit 1
+          fi
+
+  commits:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: PR title is a conventional commit (squash merge uses it)
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9-]+\))?!?: .+'
+          if ! [[ "$TITLE" =~ $pattern ]]; then
+            echo "::error::PR title '$TITLE' is not a conventional commit, e.g. 'feat(ordering): add order cancellation'."
+            exit 1
+          fi
+
+  codeql:
+    # Code scanning on a private repository needs GitHub Code Security. Set the repository variable
+    # CODE_SCANNING=true once it is enabled (docs/plan/tasks/T10-ci-pipeline.md).
+    if: vars.CODE_SCANNING == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: csharp
+          build-mode: none
+      - uses: github/codeql-action/analyze@v4
