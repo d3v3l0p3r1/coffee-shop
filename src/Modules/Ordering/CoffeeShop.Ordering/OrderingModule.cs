@@ -24,6 +24,9 @@ public sealed class OrderingModule : IModule
     string IModule.Name => Name;
 
     /// <inheritdoc />
+    public IReadOnlyCollection<string> ExtraRoutePrefixes => ["/hubs/orders"];   // SignalR hub (T18)
+
+    /// <inheritdoc />
     public IReadOnlyCollection<Type> RequiredQueries => [typeof(ICatalogQueries)];
 
     /// <inheritdoc />

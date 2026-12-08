@@ -18,6 +18,7 @@ Order lifecycle and pricing.
 |---|---|
 | `GET /api/ordering/orders/{id}` | one order |
 | `POST /api/ordering/orders` | place an order (prices from `ICatalogQueries`), publishes `OrderCreated` |
+| `/hubs/orders` | SignalR hub, declared in `ExtraRoutePrefixes`; mapped in T18 |
 | `POST /api/ordering/orders/{id}/status` | Paid → Preparing → Ready → Completed, publishes `OrderCompleted` |
 
 Consumes `PaymentSucceeded` → order Paid, publishes `OrderPlaced` (consumer group `ordering`). A declined card leaves the order pending.

@@ -13,6 +13,9 @@ public sealed class BaristaModule : IModule
     string IModule.Name => Name;
 
     /// <inheritdoc />
+    public IReadOnlyCollection<string> ExtraRoutePrefixes => ["/hubs/kds"];   // SignalR hub (T19)
+
+    /// <inheritdoc />
     public void Register(IHostApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

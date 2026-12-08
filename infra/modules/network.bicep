@@ -46,5 +46,6 @@ resource pgDnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-0
 }
 
 output acaSubnetId string = vnet.properties.subnets[0].id
+output acaSubnetPrefix string = vnet.properties.subnets[0].properties.addressPrefix
 output pgSubnetId string = vnet.properties.subnets[1].id
 output pgDnsZoneId string = pgDns.id

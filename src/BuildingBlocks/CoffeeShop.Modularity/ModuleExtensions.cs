@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -42,15 +43,14 @@ public static class ModuleExtensions
     }
 
     /// <summary>
-    /// Maps the endpoints of every enabled module (plus <c>/api/&lt;module&gt;/_ping</c> for the deployment smoke test)
-    /// and tags each request's activity with <c>module=&lt;name&gt;</c>.
+    /// Tags each request's activity with <c>module=&lt;name&gt;</c> when its path is under a module's prefix. Call it early
+    /// in the pipeline, so requests that authentication or rate limiting rejects are tagged too.
     /// </summary>
-    public static WebApplication MapModules(this WebApplication app)
+    public static IApplicationBuilder UseModuleTags(this IApplicationBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        var catalog = app.Services.GetRequiredService<ModuleCatalog>();
-
-        app.Use(async (context, next) =>
+        var catalog = app.ApplicationServices.GetRequiredService<ModuleCatalog>();
+        return app.Use(async (context, next) =>
         {
             if (Activity.Current is { } activity && ModuleOf(context.Request.Path, catalog) is { } module)
             {
@@ -59,17 +59,64 @@ public static class ModuleExtensions
 
             await next(context);
         });
+    }
 
+    /// <summary>
+    /// Maps the endpoints of every enabled module (plus the anonymous <c>/api/&lt;module&gt;/_ping</c> for the deployment
+    /// smoke test). Fails when a module maps a route outside its prefixes (T15).
+    /// </summary>
+    public static WebApplication MapModules(this WebApplication app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        var catalog = app.Services.GetRequiredService<ModuleCatalog>();
+
+        IEndpointRouteBuilder routes = app;
         foreach (var module in catalog.Enabled)
         {
+            var before = Patterns(routes);
+
             // Deployment smoke test (T12): proves the module is enabled and routed in this revision.
             app.MapGet($"/api/{module.Name}/_ping", () => Results.Ok(new { module = module.Name }))
+                .AllowAnonymous()
                 .ExcludeFromDescription();
             module.Map(app);
+
+            var added = Patterns(routes);
+            foreach (var pattern in before)
+            {
+                added.Remove(pattern);
+            }
+
+            var outside = added.Where(p => !IsOwnRoute(module, p)).Distinct().ToList();
+            if (outside.Count > 0)
+            {
+                throw new InvalidOperationException(
+                    $"Module '{module.Name}' maps routes outside /api/{module.Name}: {string.Join(", ", outside)}. " +
+                    $"Keep routes under its prefix, or declare a hub or webhook prefix in {nameof(IModule.ExtraRoutePrefixes)}.");
+            }
         }
 
         return app;
     }
+
+    /// <summary>Whether <paramref name="pattern"/> is under <c>/api/&lt;name&gt;</c> or one of the module's extra prefixes.</summary>
+    public static bool IsOwnRoute(IModule module, string pattern)
+    {
+        ArgumentNullException.ThrowIfNull(module);
+        ArgumentNullException.ThrowIfNull(pattern);
+        var path = new PathString("/" + pattern.TrimStart('/'));
+        return path.StartsWithSegments($"/api/{module.Name}", StringComparison.OrdinalIgnoreCase)
+            || module.ExtraRoutePrefixes.Any(prefix => path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The <see cref="ModuleCatalog"/> that <see cref="AddModules"/> registered, for host wiring before the app is built.</summary>
+    public static ModuleCatalog GetModuleCatalog(this IServiceCollection services) =>
+        services.LastOrDefault(d => d.ServiceType == typeof(ModuleCatalog))?.ImplementationInstance as ModuleCatalog
+        ?? throw new InvalidOperationException("Call AddModules first.");
+
+    // Route patterns of every endpoint mapped so far (a multiset: two methods on one path count twice).
+    private static List<string> Patterns(IEndpointRouteBuilder routes) =>
+        [.. routes.DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>().Select(e => "/" + e.RoutePattern.RawText!.TrimStart('/'))];
 
     /// <summary>Whether <paramref name="module"/> is enabled in <paramref name="configuration"/>.</summary>
     public static bool IsEnabled(IConfiguration configuration, IModule module)
@@ -109,16 +156,8 @@ public static class ModuleExtensions
         }
     }
 
-    private static string? ModuleOf(PathString path, ModuleCatalog catalog)
-    {
-        if (!path.StartsWithSegments("/api", out var rest) && !path.StartsWithSegments("/hubs", out rest))
-        {
-            return null;
-        }
-
-        var segment = rest.Value?.TrimStart('/').Split('/', 2)[0];
-        return catalog.Enabled.FirstOrDefault(m => string.Equals(m.Name, segment, StringComparison.OrdinalIgnoreCase))?.Name;
-    }
+    private static string? ModuleOf(PathString path, ModuleCatalog catalog) =>
+        path.HasValue ? catalog.Enabled.FirstOrDefault(m => IsOwnRoute(m, path.Value!))?.Name : null;
 }
 
 /// <summary>All known modules and the enabled ones, available from DI after <see cref="ModuleExtensions.AddModules"/>.</summary>

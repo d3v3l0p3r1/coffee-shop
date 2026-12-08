@@ -10,7 +10,7 @@ aliases:
 
 # Barista module
 
-Schema `barista` · routes `/api/barista` · consumer group `barista` · switch `Modules:Barista:Enabled`
+Schema `barista` · routes `/api/barista` and hub `/hubs/kds` (declared in `ExtraRoutePrefixes`, mapped in T19) · consumer group `barista` · switch `Modules:Barista:Enabled`
 
 Ticket queue for the barista display (KDS). Empty until T19.
 

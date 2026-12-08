@@ -51,6 +51,10 @@ public static class CoffeeShopPolicies
 
     internal static void Configure(AuthorizationOptions options)
     {
+        // Default deny (T15): an endpoint without [Authorize] metadata still needs a signed-in caller. Anonymous
+        // endpoints say so with AllowAnonymous (health, deployment ping, JWKS, PSP webhooks).
+        options.FallbackPolicy = new AuthorizationPolicyBuilder(CoffeeShopAuthentication.Scheme).RequireAuthenticatedUser().Build();
+
         foreach (var (name, roles) in Roles)
         {
             options.AddPolicy(name, policy => policy.RequireAuthenticatedUser().RequireClaim(CoffeeShopClaims.Role, roles));

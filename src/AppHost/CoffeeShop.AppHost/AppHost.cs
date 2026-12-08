@@ -20,6 +20,7 @@ builder.AddProject<Projects.CoffeeShop_Host>("host")
     .WithReference(database)
     .WithReference(kafka)
     .WithEnvironment("Kafka__CreateTopics", "true")   // local only: Bicep creates the event hubs in Azure
+    .WithEnvironment("Security__DevelopmentIssuer__Enabled", "true")   // local only: POST /dev/token stands in for Entra ID
     .WaitFor(kafka)
     .WaitFor(database)
     .WaitForCompletion(migrate)

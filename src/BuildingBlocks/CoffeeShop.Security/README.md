@@ -26,7 +26,8 @@ Staff identity, roles and authorization (task [[docs/plan/tasks/T14-staff-identi
 
 | Type | Role |
 |---|---|
-| `AddCoffeeShopAuthentication()` | Entra JWT bearer + `CoffeeShop` scheme (default) + policies + `ICurrentUser` + staff tokens. The host calls it; T15 adds the default-deny fallback policy. |
+| `AddCoffeeShopAuthentication()` | Entra JWT bearer + `CoffeeShop` scheme (default) + policies + `ICurrentUser` + staff tokens. **Default deny** (T15): the fallback policy requires a signed-in caller, so endpoints without roles still need a token; anonymous ones say `AllowAnonymous`. On `/hubs/*` only, tokens may come as query parameters `access_token`, `staff_token`, `override_token` (browsers cannot set WebSocket headers). |
+| `DevelopmentIssuer` | `Security:DevelopmentIssuer:Enabled=true` (Development only, the host refuses to start with it elsewhere): `MapDevelopmentIssuer()` maps `POST /dev/token` `{ roles, storeId, objectId? }` → `{ accessToken, objectId, expiresAt }`, accepted like an Entra token. Used by the AppHost, the walking-skeleton test and PWA work before the tenant exists. |
 | `AddStaffTokens()` | `IStaffTokenService` and the signer only (Catalog calls it, it issues tokens). |
 | `ICurrentUser` | `UserObjectId`, `StaffId`, `DeviceId`, `StoreId`, `Roles`, `IsDevice`, `OverrideStaffId`, `ActorId`. `ClaimsCurrentUser` reads any principal. |
 | `CoffeeShopRoles`, `CoffeeShopClaims`, `CoffeeShopHeaders` | Names of roles, claims (`oid`, `roles`, `store_id`, `device_id`, `staff_id`, `override_staff_id`) and headers. |

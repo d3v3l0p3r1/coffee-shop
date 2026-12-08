@@ -54,6 +54,8 @@ az containerapp job start -n job-coffeeshop-pg-bootstrap -g rg-coffeeshop-prod  
 az containerapp job start -n job-coffeeshop-migrate -g rg-coffeeshop-prod        # T12 does this on every deploy
 ```
 
+CORS origins of the PWAs (T15): `export COFFEESHOP_PWA_ORIGINS=https://pos.<domain>,https://admin.<domain>` before `create`. The host trusts `X-Forwarded-*` only from the Container Apps subnet (`Api__KnownNetworks__0`, set from the network module).
+
 Staff sign-in (T14), once: `infra/entra/setup-entra.sh <pos origin> <admin origin>` (export the two printed `COFFEESHOP_ENTRA_*` variables before the next `create`, which sets `Security__Entra__*` on the host) and `infra/scripts/create-staff-token-key.sh rg-coffeeshop-prod`. Details in [[infra/entra/README|infra/entra]].
 
 A second `create` with the same parameters changes nothing (`what-if` shows no changes); keep `budgetStartDate` fixed.

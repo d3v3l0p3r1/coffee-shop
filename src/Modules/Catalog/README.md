@@ -25,7 +25,7 @@ Menu items, sizes and prices; staff profiles and PIN sign-in (T14, [[src/Modules
 
 The menu endpoints are still scaffold without roles; T16 rebuilds them with roles and audit (T15 adds default deny).
 
-Query interface: `ICatalogQueries.GetMenuItemAsync` (used by Ordering until T18).
+Query interface `ICatalogQueries`: `GetMenuItemAsync` (used by Ordering until T18); `GetMenuAsync`, `GetCurrentStoreAsync` (null until T17) and `GetStaffRosterAsync` (store of the request) for the host's POS bootstrap (T15). DTOs `MenuItemDto`, `StoreDto`, `StaffRosterEntryDto`.
 Rebuilt in T16.
 
 ## Projects

@@ -15,6 +15,7 @@ Plan, task specs, decisions and operational docs. Back to [[CLAUDE|agent guide]]
 | `plan/README.md` | [[docs/plan/README\|Project plan]] | v0.4 architecture plan, 20 sections; section numbers like "§7.4" in code and specs point here |
 | `plan/tasks/` | [[docs/plan/tasks/README\|Task index]] | 44 ordered task specs (T01–T44) + [[docs/plan/tasks/00-conventions\|00-conventions]] |
 | `decisions.md` | [[docs/decisions\|Decision log]] | closed decisions D1–D16 and assumptions A1–A10 |
+| `routes.md` | [[docs/routes\|Route table]] | every public path, its owner and access; the YARP map for T44 |
 | `adr/` | [[docs/adr/README\|ADRs]] | architecture decision records (T01) |
 | `diagrams/` | [[docs/diagrams/README\|Diagrams]] | Mermaid diagrams |
 | `runbooks/` | [[docs/runbooks/README\|Runbooks]] | operational procedures (T31) |

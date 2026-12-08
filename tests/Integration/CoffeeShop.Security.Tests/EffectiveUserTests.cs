@@ -48,6 +48,9 @@ public sealed class EffectiveUserTests : IAsyncLifetime
             _app.MapGet($"/policy/{policy}", () => "ok").RequireAuthorization(policy);
         }
 
+        _app.MapGet("/hubs/test/negotiate", () => "ok").RequireAuthorization(CoffeeShopPolicies.Cashier);
+        _app.MapGet("/api/test/query-token", () => "ok").RequireAuthorization(CoffeeShopPolicies.Cashier);
+
         await _app.StartAsync(Ct);
         _client = _app.GetTestClient();
     }
@@ -192,6 +195,20 @@ public sealed class EffectiveUserTests : IAsyncLifetime
 
         Assert.Equal(StoreB, (await WhoAmIAsync(owner, StoreB)).StoreId);
         Assert.Null((await WhoAmIAsync(manager, StoreB)).StoreId);
+    }
+
+    [Fact]
+    public async Task Hubs_take_tokens_from_the_query_string_and_other_paths_do_not()
+    {
+        var device = TestCaller.Device(StoreA);
+        var cashier = await device.WithStaffAsync(Tokens, Guid.CreateVersion7(), CoffeeShopRoles.Cashier, Ct);
+        var query = $"access_token={TestIdentity.CreateEntraToken(device.ObjectId, device.Roles, StoreA)}&staff_token={cashier.StaffToken}";
+
+        using var hub = await _client.GetAsync(new Uri($"/hubs/test/negotiate?{query}", UriKind.Relative), Ct);
+        using var api = await _client.GetAsync(new Uri($"/api/test/query-token?{query}", UriKind.Relative), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, hub.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, api.StatusCode);
     }
 
     [Fact]
