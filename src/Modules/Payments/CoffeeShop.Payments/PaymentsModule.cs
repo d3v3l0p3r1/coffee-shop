@@ -28,7 +28,7 @@ public sealed class PaymentsModule : IModule
         builder.Services.Configure<JsonOptions>(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         builder.AddModuleDbContext<PaymentsDbContext>(Name);
         builder.Services.AddSingleton<IPaymentGateway, FakePaymentGateway>();
-        builder.Services.AddEventHandler<OrderCreated, OrderCreatedHandler>(Name);
+        builder.AddModuleConsumer(Name, c => c.AddEventHandler<OrderCreated, OrderCreatedHandler>());
     }
 
     /// <inheritdoc />

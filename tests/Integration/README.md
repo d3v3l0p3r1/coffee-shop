@@ -15,4 +15,6 @@ Part of [[tests/README|tests]].
 | `CoffeeShop.Host.Tests` | nothing external | [[src/Host/CoffeeShop.Host/README\|host]] via `WebApplicationFactory`: startup with all modules and `/alive` (`HostStartupTests`), 404 for unknown or disabled routes, module switches and query validation (`ModuleSwitchTests`), `module` tag on request activities (`ModuleTelemetryTests`), `/health` 503 when Postgres is unreachable |
 | `CoffeeShop.AppHost.Tests` | Docker | [[src/AppHost/CoffeeShop.AppHost/README\|AppHost]] smoke test with `Aspire.Hosting.Testing`: host becomes healthy after migrations (`AppHostSmokeTests`) |
 
+`CoffeeShop.Messaging.Tests` (Docker) covers [[src/BuildingBlocks/CoffeeShop.Messaging/README|Messaging]] against Kafka via Testcontainers: dispatch, retries, retry topic, DLQ and replay, partition pause, trace propagation (`ConsumerTests`); option binding (`OptionsTests`).
+
 `CoffeeShop.Persistence.Tests` (Docker) covers [[src/BuildingBlocks/CoffeeShop.Persistence/README|Persistence]] against Postgres via Testcontainers.

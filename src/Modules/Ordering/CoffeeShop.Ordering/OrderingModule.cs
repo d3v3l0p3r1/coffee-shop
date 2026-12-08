@@ -32,7 +32,7 @@ public sealed class OrderingModule : IModule
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.Configure<JsonOptions>(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         builder.AddModuleDbContext<OrderingDbContext>(Name);
-        builder.Services.AddEventHandler<PaymentSucceeded, PaymentSucceededHandler>(Name);
+        builder.AddModuleConsumer(Name, c => c.AddEventHandler<PaymentSucceeded, PaymentSucceededHandler>());
     }
 
     /// <inheritdoc />

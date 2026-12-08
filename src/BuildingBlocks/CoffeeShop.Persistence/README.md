@@ -9,7 +9,7 @@ Shared EF Core + Npgsql setup so every module follows the data rules (plan §8.4
 | `DataRulesInterceptor` | On save: throws on a non-UTC `DateTimeOffset`, fills `IAuditable` (`CreatedAt`, `UpdatedAt`, `UpdatedBy`) and an empty `StoreId` of new rows from the current store. |
 | `Entity` | `Id` is a UUIDv7 (`Guid.CreateVersion7()`). |
 | `Money` | Amount + ISO currency; `Money.Usd` rounds half away from zero; arithmetic throws on mixed currencies. |
-| `ScopeContext` (`ICurrentStore`, `ICurrentUser`) | Scoped store and user. Set by auth middleware (T14) and the message consumer (T08). Unset store → store-scoped queries return nothing; use `IgnoreQueryFilters()` for deliberate cross-store work. |
+| `ScopeContext` (`ICurrentStore`, `ICurrentUser`) | Scoped store and user. Set by auth middleware (T14) and the message inbox (T09; T08 passes the store in `MessageContext.StoreId`). Unset store → store-scoped queries return nothing; use `IgnoreQueryFilters()` for deliberate cross-store work. |
 | `MigrationRunner` | Behind `CoffeeShop.Host migrate [--module <name>]`. |
 
 ## Migrations

@@ -11,7 +11,7 @@ namespace CoffeeShop.Ordering;
 /// </summary>
 internal sealed class PaymentSucceededHandler(OrderingDbContext db, IEventPublisher events) : IEventHandler<PaymentSucceeded>
 {
-    public async Task HandleAsync(PaymentSucceeded @event, CancellationToken cancellationToken)
+    public async Task HandleAsync(PaymentSucceeded @event, MessageContext context, CancellationToken cancellationToken)
     {
         var order = await db.Orders.FindAsync([@event.OrderId], cancellationToken);
         if (order is not { Status: OrderStatus.Placed })

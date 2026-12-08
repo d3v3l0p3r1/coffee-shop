@@ -1,18 +1,12 @@
 using Confluent.Kafka;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Options;
 
 namespace CoffeeShop.Messaging;
 
 /// <summary>Readiness: the broker answers a metadata request within 5 seconds.</summary>
-internal sealed class KafkaHealthCheck(IOptions<KafkaOptions> options) : IHealthCheck, IDisposable
+internal sealed class KafkaHealthCheck(KafkaClientFactory clients) : IHealthCheck, IDisposable
 {
-    private readonly Lazy<IAdminClient> _admin = new(() =>
-    {
-        var config = new AdminClientConfig();
-        options.Value.Apply(config);
-        return new AdminClientBuilder(config).Build();
-    });
+    private readonly Lazy<IAdminClient> _admin = new(clients.CreateAdmin);
 
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {

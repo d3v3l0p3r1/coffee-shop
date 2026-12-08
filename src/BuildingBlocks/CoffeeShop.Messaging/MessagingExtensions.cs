@@ -2,18 +2,22 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace CoffeeShop.Messaging;
 
 public static class MessagingExtensions
 {
     /// <summary>
-    /// Registers the Kafka publisher (bound to the "Kafka" section, with <c>ConnectionStrings:kafka</c> from Aspire
-    /// as bootstrap servers when present), the Kafka readiness check and the development topic initializer.
-    /// Called once by the host.
+    /// Host, once: Kafka options (section <c>Kafka</c>; <c>ConnectionStrings:kafka</c> from Aspire wins for the brokers),
+    /// authentication, the producer, the publisher, the Kafka readiness check and the development topic initializer.
     /// </summary>
-    public static IServiceCollection AddKafkaMessaging(this IServiceCollection services, IConfiguration configuration)
+    public static IHostApplicationBuilder AddKafkaMessaging(this IHostApplicationBuilder builder)
     {
+        ArgumentNullException.ThrowIfNull(builder);
+        var configuration = builder.Configuration;
+        var services = builder.Services;
+
         services.Configure<KafkaOptions>(configuration.GetSection(KafkaOptions.SectionName));
         services.PostConfigure<KafkaOptions>(o =>
         {
@@ -21,29 +25,67 @@ public static class MessagingExtensions
             {
                 o.BootstrapServers = fromAspire;
             }
+
+            if (o.HandlerRetryDelays.Length == 0)
+            {
+                o.HandlerRetryDelays = KafkaOptions.DefaultHandlerRetryDelays;
+            }
+
+            if (o.RetryTopicDelays.Length == 0)
+            {
+                o.RetryTopicDelays = KafkaOptions.DefaultRetryTopicDelays;
+            }
         });
-        services.TryAddSingleton<IEventPublisher, KafkaEventPublisher>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<KafkaClientFactory>();
+        services.TryAddSingleton<IKafkaProducer, KafkaProducer>();
+        services.TryAddScoped<MessageContextAccessor>();
+        services.TryAddScoped<IEventPublisher, DirectEventPublisher>();
+        services.TryAddSingleton(sp => new DeadLetterReplayer(
+            sp.GetRequiredService<KafkaClientFactory>(), sp.GetRequiredService<IKafkaProducer>(), sp.GetRequiredService<ILogger<DeadLetterReplayer>>()));
         services.AddHostedService<KafkaTopicInitializer>();
         services.TryAddSingleton<KafkaHealthCheck>();
         services.TryAddSingleton(sp => new ConsumerTopology(sp.GetServices<HandlerRegistration>()));
         services.AddHealthChecks().AddCheck<KafkaHealthCheck>("kafka", tags: ["ready"]);
-        return services;
+        return builder;
     }
 
     /// <summary>
-    /// Subscribes <typeparamref name="THandler"/> to the topic of <typeparamref name="TEvent"/> in the consumer
-    /// group <paramref name="consumerGroup"/>. Each module uses its own name as consumer group, so two modules
-    /// that handle the same event each receive every message, exactly as two separate services would.
+    /// Module: one Kafka consumer with consumer group <paramref name="consumerGroup"/> (the module name) for all the
+    /// module's handlers. Two modules that handle the same event each receive every message and keep their own
+    /// offsets, exactly as two separate services would.
     /// </summary>
-    public static IServiceCollection AddEventHandler<TEvent, THandler>(this IServiceCollection services, string consumerGroup)
+    public static IHostApplicationBuilder AddModuleConsumer(this IHostApplicationBuilder builder, string consumerGroup, Action<ModuleConsumerBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(consumerGroup);
+        ArgumentNullException.ThrowIfNull(configure);
+        configure(new ModuleConsumerBuilder(builder.Services, consumerGroup));
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ModuleConsumers>());
+        return builder;
+    }
+}
+
+/// <summary>Registers the event handlers of one module's consumer.</summary>
+public sealed class ModuleConsumerBuilder
+{
+    private readonly IServiceCollection _services;
+    private readonly string _consumerGroup;
+
+    internal ModuleConsumerBuilder(IServiceCollection services, string consumerGroup)
+    {
+        _services = services;
+        _consumerGroup = consumerGroup;
+    }
+
+    /// <summary>Handles <typeparamref name="TEvent"/> (topic from its <see cref="EventTypeAttribute"/>) with <typeparamref name="THandler"/>.</summary>
+    public ModuleConsumerBuilder AddEventHandler<TEvent, THandler>()
         where TEvent : IntegrationEvent
         where THandler : class, IEventHandler<TEvent>
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(consumerGroup);
         _ = EventTypeRegistry.Describe(typeof(TEvent)); // fail at startup when the contract has no [EventType]
-        services.AddScoped<THandler>();
-        services.AddSingleton(new HandlerRegistration(consumerGroup, typeof(TEvent), typeof(THandler)));
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ModuleConsumers>());
-        return services;
+        _services.AddScoped<THandler>();
+        _services.AddSingleton(new HandlerRegistration(_consumerGroup, typeof(TEvent), typeof(THandler)));
+        return this;
     }
 }

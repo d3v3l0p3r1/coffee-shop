@@ -2,7 +2,6 @@ using Confluent.Kafka;
 using Confluent.Kafka.Admin;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace CoffeeShop.Messaging;
 
@@ -10,20 +9,18 @@ namespace CoffeeShop.Messaging;
 /// Development helper: creates the topics of <see cref="TopicCatalog"/> when <see cref="KafkaOptions.CreateTopics"/>
 /// is true. Existing topics are left alone. Never enabled in Azure, where Bicep owns the event hubs.
 /// </summary>
-internal sealed partial class KafkaTopicInitializer(IOptions<KafkaOptions> options, ILogger<KafkaTopicInitializer> logger) : IHostedService
+internal sealed partial class KafkaTopicInitializer(KafkaClientFactory clients, ILogger<KafkaTopicInitializer> logger) : IHostedService
 {
     private static readonly TimeSpan RetentionSevenDays = TimeSpan.FromDays(7);
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        if (!options.Value.CreateTopics)
+        if (!clients.Options.CreateTopics)
         {
             return;
         }
 
-        var config = new AdminClientConfig();
-        options.Value.Apply(config);
-        using var admin = new AdminClientBuilder(config).Build();
+        using var admin = clients.CreateAdmin();
 
         var existing = admin.GetMetadata(TimeSpan.FromSeconds(10)).Topics.Select(t => t.Topic).ToHashSet(StringComparer.Ordinal);
         var missing = TopicCatalog.All.Where(t => !existing.Contains(t.Name)).ToList();
