@@ -3,6 +3,9 @@
   <PropertyGroup>
     <InvariantGlobalization>true</InvariantGlobalization>
     <UserSecretsId>coffeeshop-host</UserSecretsId>
+    <!-- Image: dotnet publish -t:PublishContainer (T12). Chiseled Ubuntu with ICU and tzdata (store time zones), non-root, port 8080. -->
+    <ContainerRepository>coffeeshop/host</ContainerRepository>
+    <ContainerFamily>noble-chiseled-extra</ContainerFamily>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="AspNetCore.HealthChecks.NpgSql" />

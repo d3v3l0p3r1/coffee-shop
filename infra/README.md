@@ -86,4 +86,6 @@ Not included: Front Door (not used at launch), PgBouncer (not available on the B
 ## Other docs
 
 - [[infra/scripts/reset-before-go-live|reset-before-go-live]]: data reset before the first sale (T35).
-- Deployment workflow, OIDC and `what-if` on PRs: [[docs/plan/tasks/T12-cd-and-migrations|T12]]. Cost and sizing: [[docs/plan/README|plan]] §9 and §16.
+- `scripts/setup-github-oidc.sh`: Entra app with federated credentials for the Deploy workflow (T12); see [[infra/scripts/README|scripts]].
+- Deployment: `.github/workflows/deploy.yml` builds the image, runs the migrate job, starts a candidate revision and promotes it after the smoke test. It is skipped until `setup-github-oidc.sh` has run and the repository variables are set. Runbooks: [[docs/runbooks/rollback|rollback]], [[docs/runbooks/db-migrations|database migrations]]. Task: [[docs/plan/tasks/T12-cd-and-migrations|T12]]. Cost and sizing: [[docs/plan/README|plan]] §9 and §16.
+- **Re-running the Bicep after deployments:** pass the image that is live (`az containerapp show -n ca-coffeeshop-host -g rg-coffeeshop-prod --query "properties.template.containers[0].image" -o tsv`) as `COFFEESHOP_HOST_IMAGE`, or the template goes back to the parameter's image.
