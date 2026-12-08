@@ -20,3 +20,7 @@ param bindCertificate = bool(readEnvironmentVariable('COFFEESHOP_BIND_CERTIFICAT
 
 param budgetStartDate = '2026-12-01'
 param budgetAmount = 100
+
+// Staff sign-in (T14): values printed by infra/entra/setup-entra.sh.
+param entraApiClientId = readEnvironmentVariable('COFFEESHOP_ENTRA_API_CLIENT_ID', '')
+param entraStoreIdClaim = readEnvironmentVariable('COFFEESHOP_ENTRA_STORE_CLAIM', 'store_id')

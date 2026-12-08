@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Test helpers (test projects only): a fake Entra issuer and ready-made identities for policy tests (T14). -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CoffeeShop.Security\CoffeeShop.Security.csproj" />
+  </ItemGroup>
+</Project>

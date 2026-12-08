@@ -17,4 +17,6 @@ Part of [[tests/README|tests]].
 
 `CoffeeShop.Messaging.Tests` (Docker) covers [[src/BuildingBlocks/CoffeeShop.Messaging/README|Messaging]] against Kafka via Testcontainers: dispatch, retries, retry topic, DLQ and replay, partition pause, trace propagation (`ConsumerTests`); option binding (`OptionsTests`); outbox atomicity and crash safety, two relays without duplicates, per-key order, latency, backlog metrics and the inbox (`OutboxTests`, `OutboxFixture`).
 
-`CoffeeShop.Persistence.Tests` (Docker) covers [[src/BuildingBlocks/CoffeeShop.Persistence/README|Persistence]] against Postgres via Testcontainers.
+`CoffeeShop.Persistence.Tests` (Docker) covers [[src/BuildingBlocks/CoffeeShop.Persistence/README|Persistence]] against Postgres via Testcontainers, including the audit log (`BehaviourTests`).
+
+`CoffeeShop.Security.Tests` (no Docker) covers [[src/BuildingBlocks/CoffeeShop.Security/README|Security]]: staff token issue, validation, expiry, tampering and JWKS (`StaffTokenServiceTests`); effective roles through the real handler on a `TestServer` with a fake Entra issuer: device-only rights, staff role on its device, store-A token rejected on a store-B device, expired token falls back to device rights, manager override records both ids, Owner `X-Store-Id` (`EffectiveUserTests`).

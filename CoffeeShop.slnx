@@ -9,6 +9,8 @@
     <Project Path="src/BuildingBlocks/CoffeeShop.Messaging/CoffeeShop.Messaging.csproj" />
     <Project Path="src/BuildingBlocks/CoffeeShop.Modularity/CoffeeShop.Modularity.csproj" />
     <Project Path="src/BuildingBlocks/CoffeeShop.Persistence/CoffeeShop.Persistence.csproj" />
+    <Project Path="src/BuildingBlocks/CoffeeShop.Security.Testing/CoffeeShop.Security.Testing.csproj" />
+    <Project Path="src/BuildingBlocks/CoffeeShop.Security/CoffeeShop.Security.csproj" />
   </Folder>
   <Folder Name="/src/Host/">
     <Project Path="src/Host/CoffeeShop.Host/CoffeeShop.Host.csproj" />
@@ -66,6 +68,7 @@
     <Project Path="tests/Integration/CoffeeShop.Host.Tests/CoffeeShop.Host.Tests.csproj" />
     <Project Path="tests/Integration/CoffeeShop.Messaging.Tests/CoffeeShop.Messaging.Tests.csproj" />
     <Project Path="tests/Integration/CoffeeShop.Persistence.Tests/CoffeeShop.Persistence.Tests.csproj" />
+    <Project Path="tests/Integration/CoffeeShop.Security.Tests/CoffeeShop.Security.Tests.csproj" />
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path=".editorconfig" />

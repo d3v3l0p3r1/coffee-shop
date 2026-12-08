@@ -16,7 +16,7 @@ public static class PersistenceExtensions
     /// <summary>
     /// Registers <typeparamref name="TContext"/> for a module: Npgsql with <c>Search Path=&lt;schema&gt;</c> (so raw SQL
     /// cannot silently hit another schema), migrations history and migrations in the module's own schema and assembly,
-    /// snake_case names and the data-rules interceptor. The migration runner (<c>migrate</c>) picks it up.
+    /// snake_case names, the data-rules interceptor and the audit interceptor. The migration runner (<c>migrate</c>) picks it up.
     /// </summary>
     public static IHostApplicationBuilder AddModuleDbContext<TContext>(
         this IHostApplicationBuilder builder, string schema, string connectionName = "coffeeshop")
@@ -28,7 +28,7 @@ public static class PersistenceExtensions
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.TryAddScoped<ScopeContext>();
         builder.Services.TryAddScoped<ICurrentStore>(sp => sp.GetRequiredService<ScopeContext>());
-        builder.Services.TryAddScoped<ICurrentUser>(sp => sp.GetRequiredService<ScopeContext>());
+        builder.Services.TryAddScoped<ICurrentActor>(sp => sp.GetRequiredService<ScopeContext>());
         builder.Services.TryAddSingleton<OutboxSignal>();
 
         var connectionString = ModuleConnectionString(builder.Configuration.GetConnectionString(connectionName), schema);
@@ -44,7 +44,8 @@ public static class PersistenceExtensions
                 : options.UseNpgsql(connectionString, Npgsql))
             .UseSnakeCaseNamingConvention()
             .AddInterceptors(
-                new DataRulesInterceptor(sp.GetRequiredService<TimeProvider>(), sp.GetService<ICurrentUser>(), sp.GetService<ICurrentStore>()),
+                new DataRulesInterceptor(sp.GetRequiredService<TimeProvider>(), sp.GetService<ICurrentActor>(), sp.GetService<ICurrentStore>()),
+                new AuditInterceptor(sp.GetRequiredService<TimeProvider>(), sp.GetService<ICurrentActor>(), sp.GetService<ICurrentStore>()),
                 new OutboxSignalInterceptor(sp.GetRequiredService<OutboxSignal>(), schema)));
 
         builder.Services.AddSingleton(new ModuleDbContext(schema, typeof(TContext)));

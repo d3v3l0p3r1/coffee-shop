@@ -31,19 +31,34 @@ public interface ICurrentStore
     Guid? StoreId { get; }
 }
 
-/// <summary>The user behind the current request (T14). <see langword="null"/> for system work.</summary>
-public interface ICurrentUser
+/// <summary>
+/// Who changes data in the current scope, as the persistence layer records it (<c>updated_by</c>, <c>audit_log</c>).
+/// <see langword="null"/> for system work. The rich request identity (roles, device, staff) is
+/// <c>CoffeeShop.Security.ICurrentUser</c> (T14); the host copies it into <see cref="ScopeContext"/>.
+/// </summary>
+public interface ICurrentActor
 {
+    /// <summary>Staff id, or the Entra object id when no staff member is signed in.</summary>
     string? UserId { get; }
+
+    /// <summary>Effective role of the actor, e.g. <c>Cashier</c>.</summary>
+    string? Role { get; }
+
+    /// <summary>Manager who approved the action with an override token (refunds, voids), if any.</summary>
+    string? ApprovedBy { get; }
 }
 
 /// <summary>
-/// Settable store and user for one DI scope. Request middleware (T14) and the message consumer (T08) set them;
+/// Settable store and actor for one DI scope. Request middleware (T14) and the message consumer (T08) set them;
 /// tests set them directly.
 /// </summary>
-public sealed class ScopeContext : ICurrentStore, ICurrentUser
+public sealed class ScopeContext : ICurrentStore, ICurrentActor
 {
     public Guid? StoreId { get; set; }
 
     public string? UserId { get; set; }
+
+    public string? Role { get; set; }
+
+    public string? ApprovedBy { get; set; }
 }

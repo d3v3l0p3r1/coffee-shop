@@ -9,6 +9,7 @@ using CoffeeShop.Notifications;
 using CoffeeShop.Ordering;
 using CoffeeShop.Payments;
 using CoffeeShop.Persistence;
+using CoffeeShop.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -22,7 +23,7 @@ if (builder.Configuration.GetConnectionString("coffeeshop") is { Length: > 0 } d
     builder.Services.AddHealthChecks().AddNpgSql(sp => sp.GetRequiredKeyedService<Npgsql.NpgsqlDataSource>("health"), name: "postgres", tags: ["ready"]);
 }
 
-// builder.AddCoffeeShopAuthentication();   // T14
+builder.AddCoffeeShopAuthentication();
 builder.AddModules(
     typeof(CatalogModule),
     typeof(OrderingModule),
@@ -51,18 +52,9 @@ if (app.Environment.IsDevelopment())
 
 app.UseExceptionHandler();
 
-// Until T14 takes the store from the token claim `store_id`: accept it from a header.
-app.Use(async (context, next) =>
-{
-    if (Guid.TryParse(context.Request.Headers["X-Store-Id"], out var storeId)
-        && context.RequestServices.GetService<ScopeContext>() is { } scope)
-    {
-        scope.StoreId = storeId;
-    }
-
-    await next(context);
-});
 app.UseStatusCodePages();
+// Entra token + staff token → effective user; store and actor → ScopeContext (T14). Default policy and rate limits: T15.
+app.UseCoffeeShopAuthentication();
 app.MapDefaultEndpoints();
 app.MapModules();
 

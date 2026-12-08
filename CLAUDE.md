@@ -21,7 +21,7 @@ Coffee shop platform: a **.NET 10 modular monolith** (one deployable, `CoffeeSho
 | Host | [[src/Host/CoffeeShop.Host/README\|CoffeeShop.Host]] | the one deployable, composition root, `migrate` command |
 | AppHost | [[src/AppHost/CoffeeShop.AppHost/README\|CoffeeShop.AppHost]] | Aspire local run: Kafka, Postgres, migrate, host |
 | ServiceDefaults | [[src/ServiceDefaults/CoffeeShop.ServiceDefaults/README\|CoffeeShop.ServiceDefaults]] | OpenTelemetry, `/health`, `/alive`, resilience |
-| Building blocks | [[src/BuildingBlocks/README\|BuildingBlocks]] | Modularity, Messaging, Messaging.Abstractions (event envelope), Persistence |
+| Building blocks | [[src/BuildingBlocks/README\|BuildingBlocks]] | Modularity, Messaging, Messaging.Abstractions (event envelope), Persistence (incl. audit log), Security (staff sign-in, roles, policies) |
 | Modules | [[src/Modules/README\|Modules]] | Catalog, Ordering, Payments, Barista, Inventory, Loyalty, Notifications |
 | Tests | [[tests/README\|tests]] | architecture rules, event contract tests, host and Aspire integration tests |
 | Module template | [[templates/README\|templates]] | `dotnet new coffeeshop-module` |

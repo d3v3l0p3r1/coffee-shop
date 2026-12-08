@@ -1,8 +1,10 @@
 using CoffeeShop.Catalog.Contracts;
 using CoffeeShop.Catalog.Contracts.Events;
+using CoffeeShop.Catalog.Features.Staff;
 using CoffeeShop.Messaging;
 using CoffeeShop.Modularity;
 using CoffeeShop.Persistence;
+using CoffeeShop.Security;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -12,7 +14,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace CoffeeShop.Catalog;
 
-/// <summary>Catalog module: menu items, sizes and prices. Owns the <c>catalog</c> schema.</summary>
+/// <summary>Catalog module: menu items, sizes and prices, staff profiles and PIN sign-in. Owns the <c>catalog</c> schema.</summary>
 public sealed class CatalogModule : IModule
 {
     /// <summary>Module name: route prefix, schema and consumer group.</summary>
@@ -29,6 +31,7 @@ public sealed class CatalogModule : IModule
         ArgumentNullException.ThrowIfNull(builder);
         builder.AddModuleDbContext<CatalogDbContext>(Name);
         builder.Services.AddScoped<ICatalogQueries, CatalogQueries>();
+        builder.AddStaffTokens();
     }
 
     /// <inheritdoc />
@@ -40,6 +43,7 @@ public sealed class CatalogModule : IModule
         menu.MapGet("/{id:guid}", GetMenuItem);
         menu.MapPost("/", CreateMenuItem);
         menu.MapPut("/{id:guid}/availability", SetAvailability);
+        app.MapStaff();
     }
 
     private static async Task<IResult> GetMenu(CatalogDbContext db, bool? availableOnly, CancellationToken ct) =>
@@ -68,7 +72,7 @@ public sealed class CatalogModule : IModule
 
         if (store.StoreId is not { } storeId)
         {
-            return TypedResults.Problem("Unknown store: send the X-Store-Id header (T14 takes it from the token).", statusCode: StatusCodes.Status400BadRequest);
+            return TypedResults.Problem("Unknown store: the token has no store_id.", statusCode: StatusCodes.Status400BadRequest);
         }
 
         item.IsAvailable = isAvailable;

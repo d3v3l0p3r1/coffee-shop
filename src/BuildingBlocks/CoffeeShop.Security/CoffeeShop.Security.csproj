@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Staff identity, roles and policies (T14). Used by the host and, after an extraction, by every service. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Azure.Security.KeyVault.Keys" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Only for ScopeContext: the request's store and actor reach the DbContext (store filter, audit log). -->
+    <ProjectReference Include="..\CoffeeShop.Persistence\CoffeeShop.Persistence.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="CoffeeShop.Security.Tests" />
+  </ItemGroup>
+</Project>
