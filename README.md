@@ -90,6 +90,10 @@ The Aspire dashboard opens with Kafka (+ Kafka UI), Postgres (+ pgAdmin), the `m
 The host waits for `migrate` to finish; it never changes the schema on startup. All catalogue topics
 (`TopicCatalog`) are created with their partition counts.
 
+Try the flow (the same as `WalkingSkeletonTests`): `POST /api/catalog/menu`, then `POST /api/ordering/orders`; Payments charges it through Kafka and the order becomes `Paid` (`GET /api/ordering/orders/{id}`).
+
+Kafka and Postgres keep their data in Docker volumes (`coffeeshop.apphost-*-kafka-data`, `-pg-data`). If consumers log `JoinGroup failed: Inconsistent group protocol` after an upgrade of the messaging code, remove the Kafka volume (`docker volume rm <name>`) with the AppHost stopped.
+
 ## New module
 
 ```bash
