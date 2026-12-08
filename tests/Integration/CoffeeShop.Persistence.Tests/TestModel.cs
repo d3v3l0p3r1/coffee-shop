@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CoffeeShop.Persistence.Tests;
 
 /// <summary>A sample entity that uses every data rule.</summary>
+[Audited]
 internal sealed class MenuPrice : Entity, IStoreScoped, IAuditable, IAggregateRoot
 {
     public Guid StoreId { get; set; }
@@ -15,6 +16,9 @@ internal sealed class MenuPrice : Entity, IStoreScoped, IAuditable, IAggregateRo
 
     public DateTimeOffset ValidFrom { get; set; }
 
+    [AuditIgnore]
+    public string? Secret { get; set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -25,6 +29,8 @@ internal sealed class MenuPrice : Entity, IStoreScoped, IAuditable, IAggregateRo
 internal sealed class AlphaDbContext(DbContextOptions<AlphaDbContext> options) : CoffeeShopDbContext(options)
 {
     public override string Schema => "alpha";
+
+    public override bool HasAuditLog => true;
 
     public DbSet<MenuPrice> Prices => Set<MenuPrice>();
 

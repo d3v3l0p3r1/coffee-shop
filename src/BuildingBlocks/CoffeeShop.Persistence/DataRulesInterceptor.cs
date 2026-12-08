@@ -8,7 +8,7 @@ namespace CoffeeShop.Persistence;
 /// On save: rejects non-UTC <see cref="DateTimeOffset"/> values, fills <see cref="IAuditable"/> columns and the
 /// <see cref="IStoreScoped.StoreId"/> of new rows from the current store when it is empty.
 /// </summary>
-internal sealed class DataRulesInterceptor(TimeProvider clock, ICurrentUser? user = null, ICurrentStore? store = null) : SaveChangesInterceptor
+internal sealed class DataRulesInterceptor(TimeProvider clock, ICurrentActor? user = null, ICurrentStore? store = null) : SaveChangesInterceptor
 {
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {

@@ -87,6 +87,42 @@ public sealed class BehaviourTests(PostgresFixture postgres)
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => db2.SaveChangesAsync(Ct));
     }
 
+    [Fact]
+    public async Task Changes_to_audited_entities_are_logged_in_the_same_save_without_ignored_properties()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 8, 9, 0, 0, TimeSpan.Zero));
+        using var services = postgres.BuildServices(clock);
+        await using var scope = services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<ScopeContext>();
+        (context.StoreId, context.UserId, context.Role, context.ApprovedBy) = (StoreA, "cashier-1", "Cashier", "manager-2");
+        var db = scope.ServiceProvider.GetRequiredService<AlphaDbContext>();
+        var price = new MenuPrice { ItemName = "americano", UnitPrice = Money.Usd(3), Secret = "s3cret" };
+        db.Prices.Add(price);
+        await db.SaveChangesAsync(Ct);
+
+        price.UnitPrice = Money.Usd(3.25m);
+        price.Secret = "other";
+        await db.SaveChangesAsync(Ct);
+        price.Secret = "only-ignored";
+        await db.SaveChangesAsync(Ct);
+        db.Prices.Remove(price);
+        await db.SaveChangesAsync(Ct);
+
+        var rows = await db.Set<AuditLogEntry>().AsNoTracking().Where(a => a.EntityId == price.Id.ToString()).OrderBy(a => a.Id).ToListAsync(Ct);
+        Assert.Equal(["create", "update", "delete"], rows.Select(r => r.Action));
+        Assert.All(rows, r => Assert.Equal((StoreA, "cashier-1", "Cashier", "manager-2", nameof(MenuPrice), clock.GetUtcNow()),
+            (r.StoreId, r.ActorId, r.ActorRole, r.ApprovedBy, r.Entity, r.At)));
+        Assert.Null(rows[0].Before);
+        Assert.Equal("americano", System.Text.Json.JsonDocument.Parse(rows[0].After!).RootElement.GetProperty("itemName").GetString());
+        Assert.Equal(3m, AmountOf(rows[1].Before));
+        Assert.Equal(3.25m, AmountOf(rows[1].After));
+        Assert.Null(rows[2].After);
+        Assert.DoesNotContain(rows, r => (r.Before + r.After).Contains("s3cret", StringComparison.Ordinal) || (r.Before + r.After).Contains("updatedAt", StringComparison.Ordinal));
+    }
+
+    private static decimal AmountOf(string? json) =>
+        System.Text.Json.JsonDocument.Parse(json!).RootElement.GetProperty("unitPrice.amount").GetDecimal();
+
     private static async Task SaveAsync(ServiceProvider services, Guid store, MenuPrice price)
     {
         await using var scope = services.CreateAsyncScope();

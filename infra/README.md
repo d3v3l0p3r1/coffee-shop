@@ -12,7 +12,7 @@ aliases:
 
 The single Azure environment `prod` in Bicep (plan §9, decisions D9, D12, D13; task [[docs/plan/tasks/T11-azure-infrastructure-bicep|T11]]), resource group `rg-coffeeshop-prod` in **East US 2**. Everything is created from `main.bicep`; there are no passwords or keys: every service uses Entra ID through managed identities. Back to [[CLAUDE|agent guide]]. Changes here need the owner's review (CODEOWNERS).
 
-Layout: `main.bicep` + `main.bicepparam` (entry point), [[infra/modules/README|modules/]] (one file per resource group of things below), [[infra/scripts/README|scripts/]] (SQL and one-off procedures), `topics.json` (event hubs and consumer groups).
+Layout: `main.bicep` + `main.bicepparam` (entry point), [[infra/modules/README|modules/]] (one file per resource group of things below), [[infra/scripts/README|scripts/]] (SQL and one-off procedures), [[infra/entra/README|entra/]] (app registrations, roles and device accounts for staff sign-in, T14), `topics.json` (event hubs and consumer groups).
 
 | Module | Creates |
 |---|---|
@@ -22,7 +22,7 @@ Layout: `main.bicep` + `main.bicepparam` (entry point), [[infra/modules/README|m
 | `acr` | Registry Basic, no admin user, AcrPull for the host identity |
 | `eventhubs` | Standard 1 TU, no auto-inflate, local auth off, TLS 1.2; the topics and consumer groups of `topics.json`; Data Sender + Receiver for the host |
 | `postgres` | Flexible Server B1ms, PG 17, 32 GB, 35-day backups, private access only, Entra auth only, database `coffeeshop` |
-| `keyvault` | Standard, RBAC, purge protection; Secrets User + Crypto User for the host |
+| `keyvault` | Standard, RBAC, purge protection; Secrets User + Crypto User for the host. Key `staff-token-signing` comes from `scripts/create-staff-token-key.sh` (not Bicep, so re-runs add no key version) |
 | `storage` | StorageV2 LRS, shared keys off; `menu-images`, `receipts`, `exports`; Blob Data Contributor for the host |
 | `containerapps-env` | Consumption environment in the VNet |
 | `app` | `ca-coffeeshop-host`: 0.5 vCPU / 1 GiB, external ingress, probes `/alive` + `/health`, multiple revisions, 0–1 replicas with a KEDA cron rule for opening hours |
@@ -53,6 +53,8 @@ az deployment group create -g rg-coffeeshop-prod -p infra/main.bicepparam
 az containerapp job start -n job-coffeeshop-pg-bootstrap -g rg-coffeeshop-prod   # once: host role + grants
 az containerapp job start -n job-coffeeshop-migrate -g rg-coffeeshop-prod        # T12 does this on every deploy
 ```
+
+Staff sign-in (T14), once: `infra/entra/setup-entra.sh <pos origin> <admin origin>` (export the two printed `COFFEESHOP_ENTRA_*` variables before the next `create`, which sets `Security__Entra__*` on the host) and `infra/scripts/create-staff-token-key.sh rg-coffeeshop-prod`. Details in [[infra/entra/README|infra/entra]].
 
 A second `create` with the same parameters changes nothing (`what-if` shows no changes); keep `budgetStartDate` fixed.
 

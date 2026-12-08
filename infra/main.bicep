@@ -26,6 +26,10 @@ param kafkaIdempotence bool = true
 param budgetStartDate string
 param budgetAmount int = 100
 param deployBudget bool = true
+@description('Entra staff sign-in (T14): application id URI and client id of coffeeshop-api, and the claim that carries the store (printed by infra/entra/setup-entra.sh).')
+param entraApiAudience string = 'api://coffeeshop-api'
+param entraApiClientId string = ''
+param entraStoreIdClaim string = 'store_id'
 
 var tags = { env: 'prod', app: 'coffeeshop', owner: ownerEmail }
 var suffix = take(uniqueString(resourceGroup().id), 6)
@@ -108,7 +112,14 @@ module environment 'modules/containerapps-env.bicep' = {
 }
 
 // Settings shared by the app and the migration job. No secrets: Entra tokens for Postgres and Kafka.
-var hostEnv = [
+var entraEnv = concat([
+  { name: 'Security__Entra__TenantId', value: tenant().tenantId }
+  { name: 'Security__Entra__StoreIdClaim', value: entraStoreIdClaim }
+  { name: 'Security__Entra__Audiences__0', value: entraApiAudience }
+], empty(entraApiClientId) ? [] : [
+  { name: 'Security__Entra__Audiences__1', value: entraApiClientId }
+])
+var hostEnv = concat(entraEnv, [
   { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
   { name: 'ConnectionStrings__coffeeshop', value: 'Host=${postgres.outputs.fqdn};Database=coffeeshop;Username=${identity.outputs.name};Ssl Mode=Require' }
   { name: 'Postgres__EntraAuth', value: 'true' }
@@ -119,7 +130,7 @@ var hostEnv = [
   { name: 'KeyVault__Uri', value: keyVault.outputs.uri }
   { name: 'Storage__BlobEndpoint', value: storage.outputs.blobEndpoint }
   { name: 'Email__Endpoint', value: comms.outputs.endpoint }
-]
+])
 
 module hostApp 'modules/app.bicep' = {
   name: 'app-host'

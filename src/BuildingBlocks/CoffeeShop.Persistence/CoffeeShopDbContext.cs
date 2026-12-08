@@ -16,6 +16,12 @@ public abstract class CoffeeShopDbContext(DbContextOptions options) : DbContext(
     /// <summary>The module's schema, e.g. <c>ordering</c>. Constant per context type (the model is cached per type).</summary>
     public abstract string Schema { get; }
 
+    /// <summary>
+    /// Whether the module keeps an <c>audit_log</c> table (modules with admin endpoints: Catalog, Payments, Inventory).
+    /// Changes to <see cref="AuditedAttribute"/> entities are then logged on save. Constant per context type.
+    /// </summary>
+    public virtual bool HasAuditLog => false;
+
     /// <summary>Store of the current scope. Read by the query filter on every query.</summary>
     protected internal Guid? CurrentStoreId => CurrentStore?.StoreId;
 
@@ -37,6 +43,10 @@ public abstract class CoffeeShopDbContext(DbContextOptions options) : DbContext(
         modelBuilder.HasDefaultSchema(Schema);
         ConfigureModel(modelBuilder);
         ConfigureOutbox(modelBuilder);
+        if (HasAuditLog)
+        {
+            ConfigureAuditLog(modelBuilder);
+        }
 
         foreach (var entity in modelBuilder.Model.GetEntityTypes().Where(e => !e.IsOwned() && e.BaseType is null).ToList())
         {
@@ -80,6 +90,24 @@ public abstract class CoffeeShopDbContext(DbContextOptions options) : DbContext(
             inbox.HasIndex(m => m.ProcessedAt);
         });
     }
+
+    private static void ConfigureAuditLog(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<AuditLogEntry>(audit =>
+        {
+            audit.ToTable("audit_log");
+            audit.HasKey(a => a.Id);
+            audit.Property(a => a.Id).ValueGeneratedNever();
+            audit.Property(a => a.ActorId).HasMaxLength(64);
+            audit.Property(a => a.ActorRole).HasMaxLength(32);
+            audit.Property(a => a.ApprovedBy).HasMaxLength(64);
+            audit.Property(a => a.Action).HasMaxLength(16);
+            audit.Property(a => a.Entity).HasMaxLength(100);
+            audit.Property(a => a.EntityId).HasMaxLength(100);
+            audit.Property(a => a.Before).HasColumnType("jsonb");
+            audit.Property(a => a.After).HasColumnType("jsonb");
+            audit.HasIndex(a => new { a.StoreId, a.At });
+            audit.HasIndex(a => new { a.Entity, a.EntityId });
+        });
 
     private static void ConfigureMoney(IMutableEntityType entity)
     {
