@@ -45,7 +45,9 @@ public sealed class BaristaModule : IModule
         services.AddScoped<TicketDesk>();
         services.AddSingleton<BaristaMetrics>();
         services.AddHostedService<TicketHousekeeping>();
-        services.AddSignalR().AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+        services.AddSignalR().AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
+            // Displays notice a dead line quickly: a ping every 5 s, the client gives up after 15 s of silence (T21).
+            .AddHubOptions<KdsHub>(o => o.KeepAliveInterval = KdsHub.KeepAliveInterval);
     }
 
     /// <inheritdoc />

@@ -61,17 +61,44 @@ public sealed class PosApp : IAsyncLifetime
     public string? NoBrowser { get; private set; }
 
     /// <summary>A fresh tablet: new browser context (no service worker, no session), landscape 10".</summary>
-    public async Task<IPage> NewTabletAsync()
+    public Task<IPage> NewTabletAsync() => OpenAsync("/", 1280, 800, setup: null);
+
+    /// <summary>
+    /// A fresh barista display (<c>/kds</c>, 1080p). Every tone it plays is recorded in <c>window.__tones</c> (the
+    /// oscillator type: <c>sine</c> for the new-ticket chime, <c>square</c> for the cancel tone).
+    /// </summary>
+    public Task<IPage> NewDisplayAsync(Func<IBrowserContext, Task>? setup = null) => OpenAsync("/kds", 1920, 1080, setup, """
+        window.__tones = [];
+        const create = AudioContext.prototype.createOscillator;
+        AudioContext.prototype.createOscillator = function () {
+          const osc = create.call(this);
+          const start = osc.start.bind(osc);
+          osc.start = (...args) => { window.__tones.push(osc.type); return start(...args); };
+          return osc;
+        };
+        """);
+
+    private async Task<IPage> OpenAsync(string path, int width, int height, Func<IBrowserContext, Task>? setup, string? initScript = null)
     {
         if (NoBrowser is not null)
         {
             Assert.Skip($"No Chromium for Playwright: {NoBrowser}");
         }
 
-        var context = await Browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = 1280, Height = 800 }, BaseURL = PosUrl.ToString() });
+        var context = await Browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = width, Height = height }, BaseURL = PosUrl.ToString() });
         context.SetDefaultTimeout(30_000);
+        if (initScript is not null)
+        {
+            await context.AddInitScriptAsync(initScript);
+        }
+
+        if (setup is not null)
+        {
+            await setup(context);
+        }
+
         var page = await context.NewPageAsync();
-        await page.GotoAsync("/");
+        await page.GotoAsync(path);
         return page;
     }
 

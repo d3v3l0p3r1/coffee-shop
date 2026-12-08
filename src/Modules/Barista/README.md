@@ -12,7 +12,7 @@ aliases:
 
 Schema `barista` · routes `/api/barista` and hub `/hubs/kds` · consumer group `barista` · switch `Modules:Barista:Enabled`
 
-Tickets for the barista display (KDS), task [[docs/plan/tasks/T19-barista-kds-module|T19]]: a paid order becomes a ticket, baristas move it through In progress and Ready, the rest of the system hears about it through `OrderInProgress` and `OrderReady`, and displays get every change over SignalR. The KDS UI is T21. Details: [[src/Modules/Barista/CoffeeShop.Barista/Features/Tickets/README|Tickets]].
+Tickets for the barista display (KDS), task [[docs/plan/tasks/T19-barista-kds-module|T19]]: a paid order becomes a ticket, baristas move it through In progress and Ready, the rest of the system hears about it through `OrderInProgress` and `OrderReady`, and displays get every change over SignalR. The KDS UI is `/kds` in [[src/Web/CoffeeShop.Pos/README|Pos]] (T21). Details: [[src/Modules/Barista/CoffeeShop.Barista/Features/Tickets/README|Tickets]].
 
 ## Projects
 
@@ -36,11 +36,12 @@ Tickets for the barista display (KDS), task [[docs/plan/tasks/T19-barista-kds-mo
 | Method | Path | Policy | Effect |
 |---|---|---|---|
 | GET | `/api/barista/tickets?status=active&station=` | `Kitchen` | New, InProgress, Ready from the last 2 min, Cancelled from the last 30 s; oldest first; `station` = `Bar` or `Food` (case-insensitive) keeps tickets with a line there |
+| GET | `/api/barista/tickets?status=recent&station=` | `Kitchen` | the recall list: Ready and Done tickets made ready in the last `RecallWindow`, newest first, at most 50 |
 | POST | `/api/barista/tickets/{id}/start` | `Kitchen` | New → InProgress, publishes `OrderInProgress`; a repeat is 200 without an event |
 | POST | `/api/barista/tickets/{id}/ready` | `Kitchen` | New/InProgress → Ready, publishes `OrderReady`; a repeat is 200 without an event |
 | POST | `/api/barista/tickets/{id}/undo` | `Kitchen` | reverts the last start/ready within 10 s while its event is still in the outbox (the row is deleted); else 409 |
 | POST | `/api/barista/tickets/{id}/recall` | `Kitchen` | Ready/Done → Ready again for 2 min, no event |
-| Hub | `/hubs/kds` | `Kitchen` | group `store:{storeId}`; `TicketCreated`, `TicketUpdated`, `TicketCancelled`, `TicketRemoved` with the ticket DTO |
+| Hub | `/hubs/kds` | `Kitchen` | group `store:{storeId}`; `TicketCreated`, `TicketUpdated`, `TicketCancelled`, `TicketRemoved` with the ticket DTO; keep-alive every 5 s so displays notice a dead line within 15 s |
 
 `Kitchen` = Barista, Manager, Owner, KdsDevice ([[src/BuildingBlocks/CoffeeShop.Security/README|Security]]). The staff id on events comes from the staff token switched in on the KDS device.
 
@@ -51,6 +52,7 @@ Tickets for the barista display (KDS), task [[docs/plan/tasks/T19-barista-kds-mo
 | `Barista:ReadyToDone` | `00:02:00` | Ready → Done (leaves the display) |
 | `Barista:UndoWindow` | `00:00:10` | |
 | `Barista:CancelledVisible` | `00:00:30` | cancelled tickets stay in the list, struck through |
+| `Barista:RecallWindow` | `00:30:00` | tickets made ready in this window are in the recall list |
 | `Barista:Retention` | `7.00:00:00` | tickets are deleted after this |
 | `Barista:HousekeepingInterval` | `00:00:15` | |
 

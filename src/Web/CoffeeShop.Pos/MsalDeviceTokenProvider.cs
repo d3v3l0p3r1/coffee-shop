@@ -1,4 +1,5 @@
 using CoffeeShop.Web.Shared;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.WebAssembly.Authentication;
 
 namespace CoffeeShop.Pos;
@@ -15,8 +16,12 @@ internal sealed class MsalDeviceTokenProvider(IServiceProvider services) : IDevi
     }
 }
 
-/// <summary>Role names the POS uses.</summary>
+/// <summary>Device roles of the app: a counter POS, or a barista display (opened on <c>/kds</c>).</summary>
 internal static class PosRoles
 {
     public const string Device = "PosDevice";
+    public const string KdsDevice = "KdsDevice";
+
+    public static string For(NavigationManager navigation) =>
+        navigation.ToBaseRelativePath(navigation.Uri).StartsWith("kds", StringComparison.OrdinalIgnoreCase) ? KdsDevice : Device;
 }

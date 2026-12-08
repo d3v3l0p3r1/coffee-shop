@@ -11,7 +11,7 @@ aliases:
 
 # CoffeeShop.Pos
 
-The counter POS: a Blazor WebAssembly PWA for a 10–11" tablet in landscape (task [[docs/plan/tasks/T20-counter-pos-pwa|T20]], wireframes T03). Online only: the offline queue is T30. Served by [[src/Web/CoffeeShop.Pos.Host/README|Pos.Host]]. Part of [[src/Web/README|Web]].
+The counter POS: a Blazor WebAssembly PWA for a 10–11" tablet in landscape (task [[docs/plan/tasks/T20-pos-pwa|T20]], wireframes T03), and on `/kds` the barista display (KDS, task [[docs/plan/tasks/T21-kds-ui|T21]]). Online only: the offline queue is T30. Served by [[src/Web/CoffeeShop.Pos.Host/README|Pos.Host]]. Part of [[src/Web/README|Web]].
 
 ## Flow
 
@@ -24,19 +24,36 @@ The counter POS: a Blazor WebAssembly PWA for a 10–11" tablet in landscape (ta
 7. Orders: today's orders, filter by status, live status from `/hubs/orders`, cancel (a paid order needs a manager, T25).
 8. 86: the ⃠ toggle on the menu turns a tap into "sold out / back" (`PATCH /api/catalog/admin/items/{id}/availability`).
 
+## Barista display (`/kds`)
+
+A device opened on `/kds` is a barista display: in Development the device token gets the `KdsDevice` role instead of `PosDevice` (the path at load decides; a device is one or the other). Built for a 21"+ screen in landscape, readable from 2 m.
+
+1. Start-up: `GET /api/barista/tickets?status=active`, then `/hubs/kds` (`TicketCreated`, `TicketUpdated`, `TicketCancelled`, `TicketRemoved`). The hub client retries forever (1–5 s) and every (re)connect re-reads the list, so a network cut of any length ends with the right tickets without a reload. The hub pings every 5 s and the client times out after 15 s of silence.
+2. Bar: connection dot (green live, amber reconnecting, red when disconnected for more than 10 s), store, open count, station filter All / Bar / Food (localStorage `kds.station`), Recall, sound state, optional PIN.
+3. Columns New, In progress, Ready, oldest first. Card: order number, cup name, HERE / TO GO, age timer (amber from 3 min, red from 5 min; Ready stops the timer), lines as `qty × size name`, modifiers indented, notes highlighted, station tags. Timers use the server's clock (`Date` header of the list).
+4. Tap a New card → start; tap an In-progress card → ready. A snackbar offers **Undo** for 10 s (`409` when the event has already left: "use Recall").
+5. Long-press a card (600 ms) or the Recall button: Ready and Done tickets of the last 30 min (`status=recent`); a tap puts one back in Ready.
+6. A cancelled ticket stays struck through for 30 s in its column, then leaves.
+7. Sounds (Web Audio, no files): a two-note chime for a new ticket of the display's station, two low buzzes for a cancel. Browsers allow sound only after a first touch, so the bar says "Tap to enable sound" until then. A Manager or Owner signed in with their PIN can mute the display (localStorage `kds.muted`).
+8. Optional barista PIN: actions then carry the staff id instead of the device's. Screen Wake Lock keeps the display on (taken again when the tab shows).
+
 ## Files
 
 | File | Role |
 |---|---|
-| `Program.cs` | reads `/client-config.json`, registers MudBlazor, device sign-in (MSAL or development issuer), the API client and app state |
+| `Program.cs` | reads `/client-config.json`, registers MudBlazor, device sign-in (MSAL or development issuer; POS or KDS role by path), the API client and app state |
 | `Orders/PosState.cs` | bootstrap data and modifier groups; local 86 update |
 | `Orders/Cart.cs` | lines, mode, order id, debounced server quotes, sold-out removal |
 | `Orders/ModifierSelection.cs` | choices for one item; min/max and allergens |
 | `Orders/Checkout.cs` | create → pay (stub) → wait for Paid; a changed total or a cancelled order gets a new order id |
+| `Kds/TicketBoard.cs` | the display's state: tickets per column, station filter, timers and colours, sounds to play, cancelled tickets for 30 s, connection level, re-read on (re)connect |
+| `Kds/KdsDevice.cs` | `IKdsDevice` (sounds, wake lock, settings) on `wwwroot/js/kds.js` |
+| `Layout/KdsLayout.razor`, `Layout/KdsTheme.cs` | dark, high-contrast layout of the display |
+| `Components/Kds/` | `TicketCard` (tap / long press), `RecallDialog`, `KdsPinDialog` |
 | `Layout/MainLayout.razor` | app bar (store, staff, Lock, offline placeholder), bootstrap and PIN gates, idle touch tracking |
 | `Components/` | `PinScreen`, `ModeChooser`, `MenuGrid`, `ModifierPicker` / `ModifierDialog`, `CartPanel`, `PaymentScreen` |
-| `Pages/` | `NewOrder` (`/`), `Orders` (`/orders`), `Authentication` (MSAL callbacks) |
-| `wwwroot/` | `index.html`, manifest (landscape), service worker (caches the app shell when published), `css/app.css` (48 px+ touch targets) |
+| `Pages/` | `NewOrder` (`/`), `Orders` (`/orders`), `Kds` (`/kds`), `Authentication` (MSAL callbacks) |
+| `wwwroot/` | `index.html`, manifest (landscape), service worker (caches the app shell when published), `css/app.css` (48 px+ touch targets; `kds-*` display styles), `js/kds.js` |
 
 Elements carry `data-test` attributes for the bUnit and Playwright tests.
 

@@ -1,0 +1,78 @@
+@* Recall: tickets made in the last 30 min; one tap puts it back in Ready (2 min). *@
+@inject TicketBoard Board
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h5">Recall a ticket</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+        }
+        @if (_tickets is null)
+        {
+            <MudProgressCircular Indeterminate="true" />
+        }
+        else if (_tickets.Count == 0)
+        {
+            <MudText data-test="recall-empty">Nothing was made in the last 30 minutes.</MudText>
+        }
+        else
+        {
+            <MudStack Spacing="2" Style="max-height:60vh;overflow-y:auto">
+                @foreach (var ticket in _tickets)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" Class="kds-recall-row"
+                               OnClick="() => RecallAsync(ticket)" Disabled="_busy" data-test="@($"recall-{ticket.OrderNumber}")">
+                        <span class="kds-recall-number">#@ticket.OrderNumber</span>
+                        <span class="flex-grow-1 text-left ml-4">@(ticket.TicketLabel ?? "") @string.Join(", ", ticket.Lines.Where(l => !l.IsComboHeading).Select(l => l.Name))</span>
+                        <span>@(ticket.Status == TicketStatus.Ready ? "Ready" : "Done") @(ticket.ReadyAt?.ToLocalTime().ToString("t", CultureInfo.CurrentCulture))</span>
+                    </MudButton>
+                }
+            </MudStack>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Class="pos-touch" OnClick="() => Dialog.Cancel()" data-test="recall-close">Close</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    private IReadOnlyList<KdsTicket>? _tickets;
+    private string? _error;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _tickets = await Board.RecentAsync();
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = ex is ApiException ? ex.Message : "No connection to the server.";
+            _tickets = [];
+        }
+    }
+
+    private async Task RecallAsync(KdsTicket ticket)
+    {
+        _busy = true;
+        try
+        {
+            Dialog.Close(DialogResult.Ok(await Board.RecallAsync(ticket.Id)));
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = ex is ApiException ? ex.Message : "No connection to the server.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

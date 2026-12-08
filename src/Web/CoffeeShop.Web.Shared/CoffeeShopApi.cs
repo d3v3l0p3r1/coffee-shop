@@ -103,6 +103,36 @@ public sealed class CoffeeShopApi(HttpClient http, StaffSession staff)
         using var response = await SendAsync(request, ct);
     }
 
+    /// <summary>
+    /// <c>GET /api/barista/tickets</c>: <paramref name="recent"/> false for the display (New, InProgress, Ready, briefly
+    /// Cancelled; oldest first), true for the recall list (Ready and Done of the last 30 min, newest first).
+    /// </summary>
+    public async Task<KdsTicketList> GetTicketsAsync(bool recent = false, CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "api/barista/tickets?status=" + (recent ? "recent" : "active"));
+        using var response = await SendAsync(request, ct);
+        return new KdsTicketList(await ReadAsync<List<KdsTicket>>(response, ct), response.Headers.Date);
+    }
+
+    /// <summary>New → InProgress; a repeat (double tap) is harmless.</summary>
+    public Task<KdsTicket> StartTicketAsync(Guid ticketId, CancellationToken ct = default) => TicketActionAsync(ticketId, "start", ct);
+
+    /// <summary>New or InProgress → Ready; a repeat is harmless.</summary>
+    public Task<KdsTicket> ReadyTicketAsync(Guid ticketId, CancellationToken ct = default) => TicketActionAsync(ticketId, "ready", ct);
+
+    /// <summary>Reverts the last start or ready within 10 s; 409 (<see cref="ApiException"/>) when it is too late.</summary>
+    public Task<KdsTicket> UndoTicketAsync(Guid ticketId, CancellationToken ct = default) => TicketActionAsync(ticketId, "undo", ct);
+
+    /// <summary>Ready or Done → Ready again (back on the display for 2 min).</summary>
+    public Task<KdsTicket> RecallTicketAsync(Guid ticketId, CancellationToken ct = default) => TicketActionAsync(ticketId, "recall", ct);
+
+    private async Task<KdsTicket> TicketActionAsync(Guid ticketId, string action, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"api/barista/tickets/{ticketId}/{action}");
+        using var response = await SendAsync(request, ct);
+        return await ReadAsync<KdsTicket>(response, ct);
+    }
+
     private async Task<T> PostAsync<T>(string path, object body, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body, body.GetType(), options: Json) };

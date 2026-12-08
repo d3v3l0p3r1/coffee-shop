@@ -1,0 +1,223 @@
+@page "/kds"
+@layout KdsLayout
+@implements IDisposable
+@inject TicketBoard Board
+@inject PosState Pos
+@inject StaffSession Staff
+@inject IKdsDevice Device
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>Barista display</PageTitle>
+
+<div class="kds-page" @onpointerdown="UnlockAudioAsync">
+    <div class="kds-bar">
+        <span class="kds-dot kds-dot-@Board.Connection.ToString().ToLowerInvariant()" data-test="connection" data-state="@Board.Connection"
+              aria-label="@ConnectionText"></span>
+        <span class="kds-store" data-test="store-name">@(Pos.Bootstrap?.Store?.Name ?? "Barista display")</span>
+        @if (Board.Connection != ConnectionLevel.Online)
+        {
+            <span class="kds-connection-text" data-test="connection-text">@ConnectionText</span>
+        }
+        <span class="kds-count" data-test="ticket-count">@Board.Count open</span>
+        <span class="flex-grow-1"></span>
+        <MudButtonGroup Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Large">
+            @foreach (var filter in Enum.GetValues<StationFilter>())
+            {
+                <MudButton Class="pos-touch" Variant="@(Board.Filter == filter ? Variant.Filled : Variant.Outlined)"
+                           OnClick="() => SetFilterAsync(filter)" data-test="@($"station-{filter}")">@filter</MudButton>
+            }
+        </MudButtonGroup>
+        <MudButton Class="pos-touch ml-3" Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.History"
+                   OnClick="OpenRecallAsync" data-test="recall">Recall</MudButton>
+        @if (CanMute)
+        {
+            <MudIconButton Class="pos-touch" Icon="@(_muted ? Icons.Material.Filled.VolumeOff : Icons.Material.Filled.VolumeUp)"
+                           OnClick="ToggleMuteAsync" aria-label="@(_muted ? "Sound off (tap to turn on)" : "Sound on (tap to mute)")" data-test="mute" />
+        }
+        else if (_muted)
+        {
+            <MudIcon Icon="@Icons.Material.Filled.VolumeOff" Class="ml-2" data-test="muted" />
+        }
+        @if (!_audioReady && !_muted)
+        {
+            <MudChip T="string" Color="Color.Warning" Icon="@Icons.Material.Filled.TouchApp" data-test="sound-blocked">Tap to enable sound</MudChip>
+        }
+        @if (Staff.IsSignedIn)
+        {
+            <span class="ml-3" data-test="staff-name">@Staff.Staff?.DisplayName</span>
+            <MudButton Class="pos-touch ml-2" Variant="Variant.Outlined" Color="Color.Default" OnClick="Staff.Lock" data-test="staff-sign-out">Sign out</MudButton>
+        }
+        else
+        {
+            <MudButton Class="pos-touch ml-3" Variant="Variant.Outlined" Color="Color.Default" StartIcon="@Icons.Material.Filled.Person"
+                       OnClick="SignInAsync" data-test="staff-sign-in">PIN</MudButton>
+        }
+    </div>
+
+    @if (Board.Error is { } error)
+    {
+        <MudAlert Severity="Severity.Error" Class="ma-2" data-test="kds-error">
+            @error <MudButton Variant="Variant.Text" OnClick="() => Board.LoadAsync()">Try again</MudButton>
+        </MudAlert>
+    }
+
+    <div class="kds-columns">
+        @foreach (var (column, title) in Columns)
+        {
+            var tickets = Board.Column(column);
+            <section class="kds-column" data-test="@($"column-{column}")">
+                <header class="kds-column-head">@title <span class="kds-column-count">@tickets.Count(t => t.Status != TicketStatus.Cancelled)</span></header>
+                <div class="kds-column-body">
+                    @foreach (var ticket in tickets)
+                    {
+                        <TicketCard @key="ticket.Id" Ticket="ticket" Age="Board.Age(ticket)" Level="Board.Level(ticket)" Busy="_busy.Contains(ticket.Id)"
+                                    OnTap="AdvanceAsync" OnHold="OpenRecallAsync" />
+                    }
+                </div>
+            </section>
+        }
+    </div>
+</div>
+
+@code {
+    internal const string FilterKey = "kds.station";
+    internal const string MutedKey = "kds.muted";
+    private static readonly TimeSpan UndoWindow = TimeSpan.FromSeconds(10);
+
+    private static readonly (KdsColumn Column, string Title)[] Columns =
+        [(KdsColumn.New, "New"), (KdsColumn.InProgress, "In progress"), (KdsColumn.Ready, "Ready")];
+
+    private readonly HashSet<Guid> _busy = [];
+    private bool _muted;
+    private bool _audioReady;
+
+    private bool CanMute => Staff.IsSignedIn && Staff.Staff?.Role is "Manager" or "Owner";
+
+    private string ConnectionText => Board.Connection switch
+    {
+        ConnectionLevel.Online => "Live",
+        ConnectionLevel.Reconnecting => "Reconnecting…",
+        _ => "Offline: showing the last known tickets",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Messages at the bottom: the bar at the top holds the controls (a device is either a POS or a display).
+        Snackbar.Configuration.PositionClass = Defaults.Classes.Position.BottomCenter;
+        Board.Changed += Refresh;
+        Board.Sound += Play;
+        Staff.Changed += Refresh;
+        if (Enum.TryParse<StationFilter>(await Device.GetSettingAsync(FilterKey), out var filter))
+        {
+            Board.SetFilter(filter);
+        }
+
+        _muted = await Device.GetSettingAsync(MutedKey) == "true";
+        _ = Pos.LoadAsync(); // store name and staff roster for the PIN; the display works without them
+        await Board.StartAsync();
+        _audioReady = await Device.IsAudioReadyAsync();
+        await Device.KeepAwakeAsync();
+    }
+
+    private async Task UnlockAudioAsync()
+    {
+        if (!_audioReady)
+        {
+            _audioReady = await Device.UnlockAudioAsync();
+        }
+    }
+
+    private async Task SetFilterAsync(StationFilter filter)
+    {
+        Board.SetFilter(filter);
+        await Device.SetSettingAsync(FilterKey, filter.ToString());
+    }
+
+    private async Task ToggleMuteAsync()
+    {
+        _muted = !_muted;
+        await Device.SetSettingAsync(MutedKey, _muted ? "true" : "false");
+    }
+
+    private async Task AdvanceAsync(KdsTicket ticket)
+    {
+        if (!_busy.Add(ticket.Id))
+        {
+            return;
+        }
+
+        try
+        {
+            if (await Board.AdvanceAsync(ticket) is { } changed)
+            {
+                var what = changed.Status == TicketStatus.Ready ? "ready" : "started";
+                Snackbar.Add($"#{changed.OrderNumber} {what}", Severity.Normal, options =>
+                {
+                    options.Action = "Undo";
+                    options.ActionColor = Color.Primary;
+                    options.VisibleStateDuration = (int)UndoWindow.TotalMilliseconds;
+                    options.OnClick = _ => UndoAsync(changed);
+                }, key: $"undo-{changed.Id}-{changed.Status}");
+            }
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+            await Board.LoadAsync(); // someone else may have changed it
+        }
+        catch (HttpRequestException)
+        {
+            Snackbar.Add("No connection: the tap did not reach the server. Try again.", Severity.Error);
+        }
+        finally
+        {
+            _busy.Remove(ticket.Id);
+        }
+    }
+
+    private async Task UndoAsync(KdsTicket ticket)
+    {
+        try
+        {
+            await Board.UndoAsync(ticket.Id);
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Status == System.Net.HttpStatusCode.Conflict ? "Too late to undo: hold the ticket or use Recall." : ex.Message, Severity.Warning);
+        }
+        catch (HttpRequestException)
+        {
+            Snackbar.Add("No connection: undo did not reach the server.", Severity.Error);
+        }
+    }
+
+    private async Task OpenRecallAsync()
+    {
+        var dialog = await Dialogs.ShowAsync<RecallDialog>("Recall", new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true });
+        if (await dialog.Result is { Canceled: false, Data: KdsTicket recalled })
+        {
+            Snackbar.Add($"#{recalled.OrderNumber} is back in Ready", Severity.Info);
+        }
+    }
+
+    private async Task SignInAsync() =>
+        await Dialogs.ShowAsync<KdsPinDialog>("Staff PIN", new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseOnEscapeKey = true });
+
+    private void Play(KdsSound sound)
+    {
+        if (!_muted)
+        {
+            _ = Device.PlayAsync(sound);
+        }
+    }
+
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Board.Changed -= Refresh;
+        Board.Sound -= Play;
+        Staff.Changed -= Refresh;
+    }
+}

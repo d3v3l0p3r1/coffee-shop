@@ -276,6 +276,33 @@ public sealed class TicketTests(BaristaApp barista)
     }
 
     [Fact]
+    public async Task The_recent_list_shows_ready_and_done_tickets_of_the_last_30_minutes_newest_first()
+    {
+        var storeId = Guid.CreateVersion7();
+        var kds = await barista.BaristaAsync(storeId);
+        var old = await barista.PlaceAsync(storeId);
+        var done = await barista.PlaceAsync(storeId);
+        var ready = await barista.PlaceAsync(storeId);
+        var waiting = await barista.PlaceAsync(storeId);
+        foreach (var placed in new[] { old, done, ready })
+        {
+            var ticketId = (await barista.TicketAsync(placed.OrderId)).Id;
+            using var response = await barista.SendAsync(kds, HttpMethod.Post, $"{TicketEndpoints.Path}/{ticketId}/ready");
+            response.EnsureSuccessStatusCode();
+        }
+
+        await barista.AgeAsync(old.OrderId, TimeSpan.FromMinutes(31));
+        await barista.AgeAsync(done.OrderId, TimeSpan.FromMinutes(5));
+        await barista.Housekeeping.RunAsync(Ct);
+
+        var recent = await barista.GetActiveAsync(kds, "?status=recent");
+
+        Assert.Equal([ready.OrderId, done.OrderId], OrderIds(recent));
+        Assert.Equal(["Ready", "Done"], recent.EnumerateArray().Select(t => t.GetProperty("status").GetString()));
+        Assert.DoesNotContain(waiting.OrderId, OrderIds(recent));
+    }
+
+    [Fact]
     public async Task Tickets_older_than_7_days_are_deleted()
     {
         var storeId = Guid.CreateVersion7();

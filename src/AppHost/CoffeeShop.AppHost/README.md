@@ -23,6 +23,6 @@ Aspire AppHost for **local development only** (never deployed). Part of [[src/RE
 
 Run: `aspire run` or `dotnet run --project src/AppHost/CoffeeShop.AppHost` (needs Docker). Try the order → payment flow as described in the [[README|root README]]. Kafka and Postgres keep data in Docker volumes (`CoffeeShop:PersistData=false`, as the tests pass it, starts from empty containers); if consumers log `JoinGroup failed: Inconsistent group protocol` after a messaging change, stop the AppHost and remove the Kafka volume.
 
-Try the POS: run `dotnet run --project tools/DevSeed` once ([[tools/DevSeed/README|DevSeed]]), open http://localhost:5126, sign in as Alex with PIN 1234. KDS (T21) and back office (T22) join here the same way.
+Try the POS: run `dotnet run --project tools/DevSeed` once ([[tools/DevSeed/README|DevSeed]]), open http://localhost:5126, sign in as Alex with PIN 1234. The barista display is http://localhost:5126/kds (`dotnet run --project tools/DevSeed -- --orders 4` puts paid demo orders on it). The back office (T22) joins here the same way.
 
 Tested by `CoffeeShop.AppHost.Tests` in [[tests/Integration/README|tests/Integration]] and `CoffeeShop.Pos.E2ETests` in [[tests/E2E/README|tests/E2E]] (need Docker).

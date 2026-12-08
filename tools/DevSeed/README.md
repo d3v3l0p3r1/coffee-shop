@@ -8,7 +8,7 @@ aliases:
 
 # DevSeed
 
-`dotnet run --project tools/DevSeed [-- http://localhost:5000/]`: puts a demo menu and staff into the Manhattan store of a **local** host, so the POS ([[src/Web/CoffeeShop.Pos/README|Pos]]) has something to sell. Uses the public API with a manager token from `POST /dev/token`, so it works only against a host in Development with the development issuer on (the AppHost does that). Fixed ids: running it twice is harmless.
+`dotnet run --project tools/DevSeed [-- http://localhost:5000/] [--orders N]`: puts a demo menu and staff into the Manhattan store of a **local** host, so the POS ([[src/Web/CoffeeShop.Pos/README|Pos]]) has something to sell. Uses the public API with a manager token from `POST /dev/token`, so it works only against a host in Development with the development issuer on (the AppHost does that). Fixed ids: running it twice is harmless.
 
 | Data | |
 |---|---|
@@ -16,4 +16,6 @@ aliases:
 | Food | Croissant, Bagel with cream cheese (station Food, allergens) |
 | Staff (PIN) | Alex, Cashier (1234) · Sam, Barista (2345) · Morgan, Manager (9876) |
 
-`PosDemo.SeedAsync(HttpClient)` is also used by [[tests/E2E/README|tests/E2E]].
+`--orders N` then places and pays N demo orders like the POS does (device token, Alex's PIN, create, Development payment stub), so the barista display `/kds` has tickets: `PosDemo.PlaceOrderAsync`.
+
+`PosDemo.SeedAsync(HttpClient)` and `PosDemo.PlaceOrderAsync` are also used by [[tests/E2E/README|tests/E2E]].

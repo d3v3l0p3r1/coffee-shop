@@ -14,7 +14,7 @@ The shop's progressive web apps: Blazor WebAssembly, MudBlazor (decided in T20; 
 
 | Project | Note | Role |
 |---|---|---|
-| `CoffeeShop.Web.Shared` | [[src/Web/CoffeeShop.Web.Shared/README\|Web.Shared]] | API client, device sign-in, staff session (PIN), orders hub client; shared by the POS and the KDS (T21) |
+| `CoffeeShop.Web.Shared` | [[src/Web/CoffeeShop.Web.Shared/README\|Web.Shared]] | API client, device sign-in, staff session (PIN), orders and KDS hub clients; shared by the POS and the KDS |
 | `CoffeeShop.Pos` | [[src/Web/CoffeeShop.Pos/README\|Pos]] | counter POS PWA (T20) |
 | `CoffeeShop.Pos.Host` | [[src/Web/CoffeeShop.Pos.Host/README\|Pos.Host]] | static host of the POS: files and `/client-config.json` |
 

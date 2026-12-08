@@ -12,8 +12,8 @@ Unit and component tests of the PWAs, no Docker, run by the `unit` CI job. Part 
 
 | Project | What |
 |---|---|
-| `CoffeeShop.Pos.Tests` | bUnit + xUnit v3 for [[src/Web/CoffeeShop.Pos/README\|Pos]]: `ModifierSelectionTests` (min/max, choose-one, sold-out options, allergens), `CartTests` (mode first, one debounced quote, server totals, sold-out removal, failures), `StaffSessionTests` (idle lock, expiry, staff header, 401 locks), `ComponentTests` (modifier picker, mode chooser, cart totals and Card/Cash) |
+| `CoffeeShop.Pos.Tests` | bUnit + xUnit v3 for [[src/Web/CoffeeShop.Pos/README\|Pos]]: `ModifierSelectionTests` (min/max, choose-one, sold-out options, allergens), `CartTests` (mode first, one debounced quote, server totals, sold-out removal, failures), `StaffSessionTests` (idle lock, expiry, staff header, 401 locks), `ComponentTests` (modifier picker, mode chooser, cart totals and Card/Cash), `TicketBoardTests` (KDS columns and station filter, timer colours, server clock, chime and cancel tone, cancelled for 30 s, tap actions, reconnect re-read), `KdsComponentTests` (ticket card, timer colours, tap and long press, the `/kds` page: filter restored, chime, mute, connection dot) |
 
-API calls go to a `StubHandler`; time is a `FakeTimeProvider`.
+API calls go to a `StubHandler`; time is a `FakeTimeProvider`; the KDS hub and browser services are `FakeFeed` and `FakeDevice` (`KdsFakes.cs`).
 
 Test: `dotnet test --project tests/Web/CoffeeShop.Pos.Tests`

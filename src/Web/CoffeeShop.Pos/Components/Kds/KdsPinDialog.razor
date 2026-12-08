@@ -1,0 +1,29 @@
+@* Optional barista PIN on the display: actions then carry the staff id instead of the device's. *@
+@implements IDisposable
+@inject StaffSession Staff
+
+<MudDialog>
+    <DialogContent>
+        <PinScreen />
+    </DialogContent>
+    <DialogActions>
+        <MudButton Class="pos-touch" OnClick="() => Dialog.Cancel()" data-test="pin-cancel">Cancel</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    protected override void OnInitialized() => Staff.Changed += Close;
+
+    private void Close()
+    {
+        if (Staff.IsSignedIn)
+        {
+            _ = InvokeAsync(() => Dialog.Close());
+        }
+    }
+
+    public void Dispose() => Staff.Changed -= Close;
+}

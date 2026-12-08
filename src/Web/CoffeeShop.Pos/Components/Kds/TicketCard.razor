@@ -1,0 +1,133 @@
+@* One ticket: big number, name, HERE/TO GO, age timer, lines, stations. Tap = next step; hold = recall list. *@
+@implements IDisposable
+
+<div class="@CssClass" data-test="@($"ticket-{Ticket.OrderNumber}")" data-status="@Ticket.Status" data-age="@Level"
+     @onpointerdown="Down" @onpointerup="Up" @onpointerleave="Leave" @oncontextmenu:preventDefault="true">
+    <div class="kds-card-head">
+        <span class="kds-number" data-test="ticket-number">#@Ticket.OrderNumber</span>
+        @if (!string.IsNullOrWhiteSpace(Ticket.TicketLabel))
+        {
+            <span class="kds-label" data-test="ticket-label">@Ticket.TicketLabel</span>
+        }
+        <span class="kds-mode @(Ticket.ConsumptionMode == ConsumptionMode.ToGo ? "to-go" : "here")" data-test="ticket-mode">
+            @(Ticket.ConsumptionMode == ConsumptionMode.ToGo ? "TO GO" : "HERE")
+        </span>
+        <span class="kds-age kds-age-@Level.ToString().ToLowerInvariant()" data-test="ticket-age">@Format(Age)</span>
+    </div>
+    @if (Ticket.Channel != OrderChannel.Counter)
+    {
+        <div class="kds-channel">@Ticket.Channel</div>
+    }
+    <ul class="kds-lines">
+        @foreach (var line in Ticket.Lines)
+        {
+            <li class="@(line.IsComboHeading ? "kds-combo" : null)" data-test="ticket-line">
+                <span class="kds-qty">@line.Quantity ×</span>
+                @if (!line.IsComboHeading && !string.IsNullOrEmpty(line.SizeCode))
+                {
+                    <span class="kds-size">@line.SizeCode</span>
+                }
+                <span>@line.Name</span>
+                @foreach (var modifier in line.Modifiers)
+                {
+                    <div class="kds-modifier">@modifier</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(line.Notes))
+                {
+                    <div class="kds-note" data-test="ticket-note">@line.Notes</div>
+                }
+            </li>
+        }
+    </ul>
+    <div class="kds-stations">
+        @foreach (var station in Ticket.Stations)
+        {
+            <span class="kds-station">@station</span>
+        }
+        @if (Ticket.Status == TicketStatus.Cancelled)
+        {
+            <span class="kds-cancelled-tag" data-test="ticket-cancelled">CANCELLED</span>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>A press this long opens the recall list instead of acting.</summary>
+    public static readonly TimeSpan LongPress = TimeSpan.FromMilliseconds(600);
+
+    [Parameter, EditorRequired]
+    public KdsTicket Ticket { get; set; } = null!;
+
+    [Parameter]
+    public TimeSpan Age { get; set; }
+
+    [Parameter]
+    public AgeLevel Level { get; set; }
+
+    [Parameter]
+    public bool Busy { get; set; }
+
+    [Parameter]
+    public EventCallback<KdsTicket> OnTap { get; set; }
+
+    [Parameter]
+    public EventCallback OnHold { get; set; }
+
+    private CancellationTokenSource? _press;
+    private bool _held;
+
+    private string CssClass => $"kds-card kds-status-{Ticket.Status.ToString().ToLowerInvariant()}{(Busy ? " kds-busy" : "")}";
+
+    internal static string Format(TimeSpan age) =>
+        age.TotalHours >= 1 ? $"{(int)age.TotalHours}:{age.Minutes:00}:{age.Seconds:00}" : $"{(int)age.TotalMinutes}:{age.Seconds:00}";
+
+    private async Task Down(PointerEventArgs e)
+    {
+        if (e.Button > 0)
+        {
+            return;
+        }
+
+        _press?.Cancel();
+        _press?.Dispose();
+        _press = new CancellationTokenSource();
+        _held = false;
+        var token = _press.Token;
+        try
+        {
+            await Task.Delay(LongPress, token);
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+
+        _held = true;
+        await OnHold.InvokeAsync();
+    }
+
+    private async Task Up(PointerEventArgs e)
+    {
+        if (_press is null)
+        {
+            return;
+        }
+
+        _press.Cancel();
+        _press.Dispose();
+        _press = null;
+        if (!_held && !Busy && Ticket.Status is TicketStatus.New or TicketStatus.InProgress)
+        {
+            await OnTap.InvokeAsync(Ticket);
+        }
+    }
+
+    private void Leave()
+    {
+        _press?.Cancel();
+        _press?.Dispose();
+        _press = null;
+    }
+
+    public void Dispose() => _press?.Dispose();
+}

@@ -21,7 +21,7 @@ src/
     CoffeeShop.Messaging/          outbox publisher + relay, inbox, one Kafka consumer per module, retry/DLQ, topic catalogue
     CoffeeShop.Messaging.Testing/  outbox assertions and the handler idempotency harness
     CoffeeShop.Persistence/        EF Core base DbContext, Money, store filter, migration runner
-  Web/                             Blazor WebAssembly PWAs: CoffeeShop.Pos (+ .Host static host), CoffeeShop.Web.Shared
+  Web/                             Blazor WebAssembly PWAs: CoffeeShop.Pos (counter POS and /kds barista display, + .Host static host), CoffeeShop.Web.Shared
   Modules/<Name>/
     CoffeeShop.<Name>/             implementation, internal types, one public <Name>Module class
     CoffeeShop.<Name>.Contracts/   public surface: events, query interfaces, DTOs
@@ -44,7 +44,7 @@ docs/{adr,runbooks,diagrams,ux,plan,assets}/
 | Catalog | `catalog` | done (menu, stores, staff), T16/T17 | yes |
 | Ordering | `ordering` | done (pricing, NY tax, state machine, hub), T18 | yes |
 | Payments | `payments` | scaffold code with a fake gateway (Development: POS payment stub), Stripe in T23 | yes |
-| Barista | `barista` | done (KDS tickets, hub), T19 | yes |
+| Barista | `barista` | done (KDS tickets, hub), T19; display `/kds`, T21 | yes |
 | Inventory | `inventory` | scaffold code, T29 (phase 2) | yes |
 | Loyalty | `loyalty` | scaffold code, T36 (phase 2) | no |
 | Notifications | `notifications` | empty, T38 (phase 2) | no |

@@ -18,8 +18,10 @@ Client pieces every shop PWA needs (T20, reused by the KDS in T21). Razor class 
 | `IDeviceTokenProvider` | the device's access token. `DevelopmentDeviceTokenProvider` asks the host's `POST /dev/token` (Development only, [[src/BuildingBlocks/CoffeeShop.Security/README|Security]]); the POS adds an MSAL one for Entra |
 | `StaffSession` | the staff member signed in with their PIN: staff token **in memory only**, locked by the Lock button, after `IdleLockSeconds` without a touch, at token expiry, or on a 401 |
 | `ApiAuthHandler` | adds `Authorization: Bearer <device token>` and `X-Staff-Token` |
-| `CoffeeShopApi` | typed client: bootstrap (with ETag/304), PIN sessions, quote, create, get, list and cancel orders, 86 an item, the Development payment stub. Errors are `ApiException` with the problem's message, field errors and `UnavailableItems` |
+| `CoffeeShopApi` | typed client: bootstrap (with ETag/304), PIN sessions, quote, create, get, list and cancel orders, 86 an item, the Development payment stub, barista tickets (active and recent lists with the server time, start, ready, undo, recall). Errors are `ApiException` with the problem's message, field errors and `UnavailableItems` |
 | `ApiModels.cs` | client copies of request and response bodies (the server types are internal to their modules) |
 | `OrdersHubClient` | `/hubs/orders` with automatic reconnect: `StatusChanged`, `Reconnected` |
+| `KdsModels.cs` | `KdsTicket`, `KdsTicketLine`, `TicketStatus`, `KdsTicketList` |
+| `IKdsFeed`, `KdsHubClient` | `/hubs/kds` for the barista display: `Received(method, ticket)`, `StateChanged` (`Connecting`, `Connected`, `Reconnecting`); retries forever, also after a failed first connect or a close; server timeout 15 s |
 
 The typed client is written by hand for now; generating it from the host's OpenAPI documents (Kiota) is a follow-up once the API settles.
