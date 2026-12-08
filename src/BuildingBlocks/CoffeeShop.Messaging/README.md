@@ -9,7 +9,7 @@ aliases:
 
 # CoffeeShop.Messaging
 
-Kafka building block (plan §7.1, §7.4, §11; task T08). The same code runs against local Kafka (Aspire) and Azure Event Hubs; only configuration changes. Outbox/inbox arrive in T09. Part of [[src/BuildingBlocks/README|BuildingBlocks]]; references [[src/BuildingBlocks/CoffeeShop.Messaging.Abstractions/README|Messaging.Abstractions]] (envelope, `[EventType]`).
+Kafka building block (plan §7.1, §7.4, §11; task T08). The same code runs against local Kafka (Aspire) and Azure Event Hubs; only configuration changes. Transactional outbox and idempotent inbox since T09. Part of [[src/BuildingBlocks/README|BuildingBlocks]]; references [[src/BuildingBlocks/CoffeeShop.Messaging.Abstractions/README|Messaging.Abstractions]] (envelope, `[EventType]`).
 
 ## Use
 
@@ -29,7 +29,29 @@ internal sealed class PaymentSucceededHandler : IEventHandler<PaymentSucceeded>
 }
 ```
 
-Business code publishes through `IEventPublisher` (scoped). Until the outbox lands (T09) it produces directly; `IKafkaProducer` is meant for the outbox relay only.
+Business code publishes through `IEventPublisher` (scoped), then saves:
+
+```csharp
+db.Orders.Add(order);
+events.Publish(order.Id.ToString(), new OrderCreated(...) { StoreId = order.StoreId });
+await db.SaveChangesAsync(ct);   // the order and the event commit together
+```
+
+`IKafkaProducer` is for the outbox relay, retry/DLQ routing and the DLQ replay tool only.
+
+## Outbox and inbox (T09)
+
+Every module DbContext (`CoffeeShopDbContext`) has `outbox_messages` and `processed_messages` in the module schema.
+
+- **Publish** adds an `outbox_messages` row to the owning module's DbContext in the current scope. The owner is the module in `ce_type` (`coffeeshop.<module>.<Event>.v1`), so a module publishes only its own events. Inside a handler the causation and correlation ids come from the message being handled.
+- **Relay** (`OutboxRelay`, one per module DbContext in the host, `Kafka:OutboxRelay`): in one short transaction takes the module's advisory lock (one replica relays a module at a time), reads up to 100 unsent rows in publish order with `FOR UPDATE SKIP LOCKED`, produces them (keys in parallel, each key in order, a key stops at its first failure), marks them sent and commits. Woken in-process when a transaction with outbox rows commits, else polls every second. `created_at` is strictly increasing per process, so one SaveChanges' events keep their order.
+- **Inbox**: the consumer runs each handler in a transaction that first inserts `(message_id, '<group>/<handler>')` into `processed_messages` (`ON CONFLICT DO NOTHING`); a duplicate is skipped. The handler's changes, the events it publishes and the inbox row commit together. This applies when the consumer group is a module with a DbContext (module name = group = schema).
+- Handlers must not call external systems inside that transaction unless the call is idempotent (e.g. the payment provider with the order id as idempotency key).
+- **Cleanup** (hourly, by the relay): sent outbox rows after 7 days, inbox rows after 30 days.
+- **Metrics:** `outbox.pending`, `outbox.oldest_age_seconds` (tag `module`).
+- **Why not LISTEN/NOTIFY:** it does not work through PgBouncer transaction pooling and needs a second connection type; the in-process signal gives the same latency for the replica that wrote the rows, and the 1 s poll covers the others.
+
+Test helpers in `CoffeeShop.Messaging.Testing`: `db.ShouldHavePublishedAsync<TEvent>(key)`, `db.OutboxEventsAsync<TEvent>()`, and `HandlerHarness.DeliverTwiceAsync<TEvent, THandler>(services, module, event, snapshot)`, the idempotency test every handler needs.
 
 ## Configuration (`Kafka` section)
 
@@ -42,6 +64,9 @@ Business code publishes through `IEventPublisher` (scoped). Until the outbox lan
 | `HandlerRetryDelays` | `200ms, 1s, 5s` | In-process waits, so 4 attempts. A configured list replaces the default. |
 | `RetryTopicDelays` | `1m, 5m, 15m` | Retry-topic rounds before the DLQ. |
 | `CreateTopics` | `false` | Development: create every `TopicCatalog` topic at startup. The AppHost sets it. |
+| `OutboxRelay` | `true` | Run the outbox relays in this process. |
+| `OutboxPollInterval`, `OutboxBatchSize` | `1s`, `100` | Fallback poll and rows per relay transaction. |
+| `OutboxRetention`, `InboxRetention` | `7d`, `30d` | Cleanup of sent outbox rows and inbox rows. |
 
 ## Consumer behaviour
 
@@ -49,7 +74,7 @@ Business code publishes through `IEventPublisher` (scoped). Until the outbox lan
 - Per message: unknown `ce_type` → commit and skip. Invalid JSON or `NonRetryableException` → `platform.dlq.v1` at once. Other failures → in-process retries → `platform.retry.v1` (`x-target-group`, `x-attempt`, `x-not-before`, origin headers) → DLQ after the last round, with `x-error-type` and `x-error-message` (1 KB max).
 - A retry message that is not yet due pauses its partition and is read again when due; the consumer keeps handling its other partitions.
 - The offset is committed only after the handler finished or the message was handed to retry/DLQ, so a crash re-delivers.
-- Each handler runs in its own DI scope; `MessageContext` is also available from the scoped `MessageContextAccessor`.
+- Each handler runs in its own DI scope through the inbox; `MessageContext` is also available from the scoped `MessageContextAccessor`, and the scope's current store is the event's store.
 
 ## Telemetry
 
@@ -66,7 +91,10 @@ Counters: `messaging.produced`, `messaging.consumed`, `messaging.failures`, `mes
 |---|---|
 | `MessagingExtensions.cs` | `AddKafkaMessaging()` (host), `AddModuleConsumer(group, c => c.AddEventHandler<TEvent, THandler>())` (modules) |
 | `IEventHandler.cs` | `IEventHandler<TEvent>`, `MessageContext`, `MessageContextAccessor`, `NonRetryableException` |
-| `IEventPublisher.cs` / `KafkaProducer.cs` | scoped `IEventPublisher` for business code; `IKafkaProducer` writes the CloudEvents envelope (outbox relay only) |
+| `IEventPublisher.cs` / `KafkaProducer.cs` | scoped `IEventPublisher.Publish` for business code (writes the outbox); `IKafkaProducer` writes the CloudEvents envelope (relay, retry/DLQ, replay only) |
+| `Outbox/OutboxEventPublisher.cs` | `IEventPublisher`: adds `outbox_messages` rows to the owning module's DbContext |
+| `Outbox/OutboxRelay.cs` | `OutboxRelay` per module DbContext, `OutboxRelays` host service: send, cleanup, gauges |
+| `Outbox/Inbox.cs` | runs a handler in a transaction guarded by `processed_messages` |
 | `ModuleConsumer.cs` | one consumer per group: dispatch by `ce_type`, retries, retry topic, DLQ, partition pause |
 | `RetryHeaders.cs` | `x-target-group`, `x-attempt`, `x-not-before`, `x-error-*` |
 | `KafkaOptions.cs` / `KafkaClientFactory.cs` | config and auth (None, ConnectionString, EntraId) |
@@ -75,4 +103,4 @@ Counters: `messaging.produced`, `messaging.consumed`, `messaging.failures`, `mes
 | `MessagingTelemetry.cs` | ActivitySource and Meter |
 | `DeadLetterReplayer.cs` | list and replay DLQ messages by filter |
 
-Tests: `CoffeeShop.Messaging.Tests` in [[tests/Integration/README|tests/Integration]] (Docker).
+Tests: `CoffeeShop.Messaging.Tests` in [[tests/Integration/README|tests/Integration]] (Docker). Test helpers for modules: [[src/BuildingBlocks/CoffeeShop.Messaging.Testing/README|Messaging.Testing]].

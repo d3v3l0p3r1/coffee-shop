@@ -40,13 +40,12 @@ internal sealed class OrderCompletedHandler(InventoryDbContext db, IEventPublish
         }
 
         db.ProcessedOrders.Add(new ProcessedOrder { OrderId = @event.OrderId });
-        await db.SaveChangesAsync(cancellationToken);
-
         foreach (var item in runningLow)
         {
-            await events.PublishAsync(item.Id.ToString(),
-                new StockLevelLow(item.Id, item.Ingredient, item.Quantity, item.ReorderThreshold, item.Unit) { StoreId = item.StoreId },
-                cancellationToken);
+            events.Publish(item.Id.ToString(),
+                new StockLevelLow(item.Id, item.Ingredient, item.Quantity, item.ReorderThreshold, item.Unit) { StoreId = item.StoreId });
         }
+
+        await db.SaveChangesAsync(cancellationToken);
     }
 }

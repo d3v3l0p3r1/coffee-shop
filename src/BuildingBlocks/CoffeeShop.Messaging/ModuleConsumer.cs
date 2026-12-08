@@ -17,6 +17,9 @@ internal sealed record HandlerRegistration(string ConsumerGroup, Type EventType,
 
     public EventTypeAttribute Descriptor { get; } = EventTypeRegistry.Describe(EventType);
 
+    /// <summary>Inbox consumer name: <c>&lt;consumer group&gt;/&lt;handler&gt;</c>.</summary>
+    public string ConsumerName => $"{ConsumerGroup}/{HandlerType.Name}";
+
     public object Deserialize(string payload)
     {
         try
@@ -32,7 +35,7 @@ internal sealed record HandlerRegistration(string ConsumerGroup, Type EventType,
 
     public async Task InvokeAsync(IServiceProvider services, object @event, MessageContext context, CancellationToken cancellationToken)
     {
-        var handler = services.GetRequiredService(HandlerType);
+        var handler = services.GetService(HandlerType) ?? ActivatorUtilities.CreateInstance(services, HandlerType);
         try
         {
             await (Task)_handle.Invoke(handler, [@event, context, cancellationToken])!;
@@ -50,7 +53,7 @@ internal sealed record HandlerRegistration(string ConsumerGroup, Type EventType,
 /// </summary>
 /// <remarks>
 /// Per message: read <c>ce_type</c>; no handler → commit and skip. Otherwise deserialize (invalid JSON → DLQ), run the
-/// handler in its own DI scope; on failure retry in process after 200 ms, 1 s and 5 s. Still failing → the retry topic with
+/// handler in its own DI scope through the inbox (<see cref="Outbox.Inbox"/>); on failure retry in process after 200 ms, 1 s and 5 s. Still failing → the retry topic with
 /// <c>x-not-before</c> (1, 5, 15 min), then the DLQ. <see cref="NonRetryableException"/> → DLQ at once. The offset is
 /// committed only after the handler (and its DB transaction) succeeded or the message was handed to retry/DLQ.
 /// Retry-topic messages for other groups are skipped; ones not yet due pause the partition until due.
@@ -207,9 +210,11 @@ internal sealed partial class ModuleConsumer(
             var started = Stopwatch.GetTimestamp();
             try
             {
-                await using var scope = scopeFactory.CreateAsyncScope();
-                scope.ServiceProvider.GetRequiredService<MessageContextAccessor>().Current = context;
-                await handler.InvokeAsync(scope.ServiceProvider, @event, context, ct);
+                if (!await Outbox.Inbox.RunAsync(scopeFactory, handler, @event, context, clock, ct))
+                {
+                    LogDuplicate(logger, consumerGroup, context.MessageId);
+                }
+
                 return;
             }
             catch (Exception ex) when (ex is not NonRetryableException && ex is not OperationCanceledException && i < delays.Length)
@@ -300,6 +305,9 @@ internal sealed partial class ModuleConsumer(
         headers.TryGetLastBytes(name, out var bytes) ? Encoding.UTF8.GetString(bytes) : null;
 
     private static KeyValuePair<string, object?> Tag(string key, object? value) => new(key, value);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Consumer group {Group}: message {MessageId} already processed, skipped")]
+    private static partial void LogDuplicate(ILogger logger, string group, Guid messageId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Consumer group {Group} subscribed to {Topics}")]
     private static partial void LogSubscribed(ILogger logger, string group, string topics);

@@ -55,7 +55,7 @@ The module class implements `IModule` from [[src/BuildingBlocks/CoffeeShop.Modul
 5. The module class is the only public type of the implementation project.
 6. A module never consumes its own events.
 
-State changes between modules go through Kafka events; handlers must be idempotent (at-least-once delivery).
+State changes between modules go through Kafka events. Publish with `IEventPublisher.Publish` before `SaveChangesAsync`, so the change and the event commit together (outbox). Handlers run inside the inbox transaction, so a redelivered message has its effect once; each handler needs a `HandlerHarness.DeliverTwiceAsync` test ([[src/BuildingBlocks/CoffeeShop.Messaging.Testing/README|Messaging.Testing]]).
 
 ## Add a module
 

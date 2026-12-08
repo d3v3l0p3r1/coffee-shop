@@ -71,14 +71,13 @@ public sealed class OrderingModule : IModule
         }
 
         db.Orders.Add(order);
-        await db.SaveChangesAsync(ct);
-        // TODO(T09): publish through the outbox so the save and the publish cannot diverge.
         // TODO(T17/T18): sales tax and discounts. Until then the whole subtotal is taxable at 0 %.
-        await events.PublishAsync(order.Id.ToString(), new OrderCreated(
+        events.Publish(order.Id.ToString(), new OrderCreated(
             order.Id, order.Number, OrderChannel.Counter, ConsumptionMode.ToGo, order.CustomerId, order.ToLines(),
             Subtotal: order.Total, DiscountTotal: 0m, TaxableSubtotal: order.Total, ExemptSubtotal: 0m,
             TaxRate: 0m, TaxTotal: 0m, order.Total, order.Currency, CreatedByStaffId: null, LoyaltyRedemptionId: null)
-        { StoreId = order.StoreId }, ct);
+        { StoreId = order.StoreId });
+        await db.SaveChangesAsync(ct); // the order and OrderCreated commit together (outbox)
 
         return TypedResults.Created($"/api/{Name}/orders/{order.Id}", order);
     }
@@ -97,14 +96,14 @@ public sealed class OrderingModule : IModule
         }
 
         order.Status = request.Status;
-        await db.SaveChangesAsync(ct);
-
         if (order.Status == OrderStatus.Completed)
         {
-            await events.PublishAsync(order.Id.ToString(), new OrderCompleted(
+            events.Publish(order.Id.ToString(), new OrderCompleted(
                 order.Id, OrderChannel.Counter, order.CustomerId, order.ToLines(), order.Total, order.Currency, DateTimeOffset.UtcNow)
-            { StoreId = order.StoreId }, ct);
+            { StoreId = order.StoreId });
         }
+
+        await db.SaveChangesAsync(ct);
 
         return TypedResults.NoContent();
     }

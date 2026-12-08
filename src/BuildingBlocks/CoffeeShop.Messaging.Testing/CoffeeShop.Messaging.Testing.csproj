@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Test helpers for module test projects: outbox assertions and the handler idempotency harness (T09). -->
+  <ItemGroup>
+    <ProjectReference Include="..\CoffeeShop.Messaging\CoffeeShop.Messaging.csproj" />
+  </ItemGroup>
+</Project>

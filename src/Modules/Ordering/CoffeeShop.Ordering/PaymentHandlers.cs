@@ -20,11 +20,10 @@ internal sealed class PaymentSucceededHandler(OrderingDbContext db, IEventPublis
         }
 
         order.Status = OrderStatus.Paid;
-        await db.SaveChangesAsync(cancellationToken);
-        // TODO(T09): publish through the outbox in the same transaction.
-        await events.PublishAsync(order.Id.ToString(), new OrderPlaced(
+        events.Publish(order.Id.ToString(), new OrderPlaced(
             order.Id, order.Number, OrderChannel.Counter, ConsumptionMode.ToGo, TicketLabel: null, order.ToLines(),
             PaidAt: @event.OccurredAt, LoyaltyRedemptionId: null, PickupAt: null)
-        { StoreId = order.StoreId }, cancellationToken);
+        { StoreId = order.StoreId });
+        await db.SaveChangesAsync(cancellationToken);
     }
 }

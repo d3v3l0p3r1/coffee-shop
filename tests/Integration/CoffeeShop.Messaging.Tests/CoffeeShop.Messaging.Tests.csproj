@@ -1,8 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <PackageReference Include="Testcontainers.Kafka" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\BuildingBlocks\CoffeeShop.Messaging\CoffeeShop.Messaging.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\CoffeeShop.Messaging.Testing\CoffeeShop.Messaging.Testing.csproj" />
   </ItemGroup>
 </Project>
