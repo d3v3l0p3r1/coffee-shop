@@ -25,12 +25,13 @@ Business modules of the monolith. Each one is a future microservice (plan §3, [
 ```mermaid
 flowchart LR
     Catalog -- ICatalogQueries --> Ordering
-    Ordering -- OrderPlaced --> Payments
-    Payments -- PaymentCompleted / PaymentFailed --> Ordering
+    Ordering -- OrderCreated --> Payments
+    Payments -- PaymentSucceeded --> Ordering
+    Ordering -. OrderPlaced .-> none3[Barista from T19]
     Ordering -- OrderCompleted --> Inventory
     Ordering -- OrderCompleted --> Loyalty
-    Inventory -. StockLow .-> none1[no consumer yet]
-    Catalog -. MenuItemChanged .-> none2[no consumer yet]
+    Inventory -. StockLevelLow .-> none1[no consumer yet]
+    Catalog -. MenuItemAvailabilityChanged .-> none2[no consumer yet]
 ```
 
 ## Layout of every module
@@ -39,7 +40,7 @@ flowchart LR
 <Name>/
   README.md                     this module's note
   CoffeeShop.<Name>/            implementation; only <Name>Module is public
-  CoffeeShop.<Name>.Contracts/  events, query interfaces, DTOs (BCL only)
+  CoffeeShop.<Name>.Contracts/  events, query interfaces, DTOs (BCL + Messaging.Abstractions)
   CoffeeShop.<Name>.Tests/      xUnit v3; sees the implementation's internals
 ```
 
@@ -48,7 +49,7 @@ The module class implements `IModule` from [[src/BuildingBlocks/CoffeeShop.Modul
 ## Rules (enforced by [[tests/Architecture/README|architecture tests]])
 
 1. Reference only BuildingBlocks and other modules' `.Contracts`.
-2. `.Contracts` reference only the BCL and other `.Contracts`.
+2. `.Contracts` reference only the BCL, `CoffeeShop.Messaging.Abstractions` and other `.Contracts`.
 3. The host uses a module only through its module class.
 4. Every entity of a module `DbContext` is in the module's schema; no cross-schema joins or foreign keys.
 5. The module class is the only public type of the implementation project.

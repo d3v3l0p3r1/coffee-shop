@@ -1,0 +1,109 @@
+{
+  "type": "object",
+  "properties": {
+    "menuItemId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "recipes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "sizeCode": {
+            "type": "string"
+          },
+          "ingredients": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ingredientId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "quantity": {
+                  "type": [
+                    "string",
+                    "number"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$"
+                },
+                "unit": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ingredientId",
+                "quantity",
+                "unit"
+              ]
+            }
+          }
+        },
+        "required": [
+          "sizeCode",
+          "ingredients"
+        ]
+      }
+    },
+    "modifierEffects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "optionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ingredientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantityDelta": {
+            "type": [
+              "string",
+              "number"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$"
+          },
+          "replacesIngredientId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "optionId",
+          "ingredientId",
+          "quantityDelta",
+          "replacesIngredientId"
+        ]
+      }
+    },
+    "version": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "storeId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "menuItemId",
+    "recipes",
+    "modifierEffects",
+    "version",
+    "storeId"
+  ]
+}

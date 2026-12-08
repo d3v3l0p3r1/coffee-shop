@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using CoffeeShop.Contracts;
 using CoffeeShop.Messaging;
 using CoffeeShop.Modularity;
+using CoffeeShop.Ordering.Contracts.Events;
 using CoffeeShop.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -28,7 +28,7 @@ public sealed class PaymentsModule : IModule
         builder.Services.Configure<JsonOptions>(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         builder.AddModuleDbContext<PaymentsDbContext>(Name);
         builder.Services.AddSingleton<IPaymentGateway, FakePaymentGateway>();
-        builder.Services.AddEventHandler<OrderPlaced, OrderPlacedHandler>(Name);
+        builder.Services.AddEventHandler<OrderCreated, OrderCreatedHandler>(Name);
     }
 
     /// <inheritdoc />

@@ -19,7 +19,7 @@ Email, SMS and push messages. Phase 2 (T38): **off by default**. Empty until the
 | Project | Role |
 |---|---|
 | `CoffeeShop.Notifications` | implementation; everything `internal` except `NotificationsModule` |
-| `CoffeeShop.Notifications.Contracts` | public surface for other modules (BCL only) |
+| `CoffeeShop.Notifications.Contracts` | public surface for other modules (BCL + Messaging.Abstractions only) |
 | `CoffeeShop.Notifications.Tests` | unit tests: `NotificationsModuleTests` |
 
 ## Key files

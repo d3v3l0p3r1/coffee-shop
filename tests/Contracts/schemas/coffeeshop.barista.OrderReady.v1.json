@@ -1,0 +1,54 @@
+{
+  "type": "object",
+  "properties": {
+    "ticketId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "orderId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "orderNumber": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "channel": {
+      "enum": [
+        "Counter",
+        "Online"
+      ]
+    },
+    "customerId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "readyAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "storeId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "ticketId",
+    "orderId",
+    "orderNumber",
+    "channel",
+    "customerId",
+    "readyAt",
+    "storeId"
+  ]
+}

@@ -1,8 +1,10 @@
 using System.Text.Json.Serialization;
 using CoffeeShop.Catalog.Contracts;
-using CoffeeShop.Contracts;
 using CoffeeShop.Messaging;
 using CoffeeShop.Modularity;
+using CoffeeShop.Ordering.Contracts;
+using CoffeeShop.Ordering.Contracts.Events;
+using CoffeeShop.Payments.Contracts.Events;
 using CoffeeShop.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -30,9 +32,7 @@ public sealed class OrderingModule : IModule
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.Configure<JsonOptions>(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         builder.AddModuleDbContext<OrderingDbContext>(Name);
-        builder.Services
-            .AddEventHandler<PaymentCompleted, PaymentCompletedHandler>(Name)
-            .AddEventHandler<PaymentFailed, PaymentFailedHandler>(Name);
+        builder.Services.AddEventHandler<PaymentSucceeded, PaymentSucceededHandler>(Name);
     }
 
     /// <inheritdoc />
@@ -73,8 +73,12 @@ public sealed class OrderingModule : IModule
         db.Orders.Add(order);
         await db.SaveChangesAsync(ct);
         // TODO(T09): publish through the outbox so the save and the publish cannot diverge.
-        await events.PublishAsync(order.Id.ToString(),
-            new OrderPlaced(order.Id, order.CustomerId, order.StoreId, order.ToLines(), order.Total, order.Currency), ct);
+        // TODO(T17/T18): sales tax and discounts. Until then the whole subtotal is taxable at 0 %.
+        await events.PublishAsync(order.Id.ToString(), new OrderCreated(
+            order.Id, order.Number, OrderChannel.Counter, ConsumptionMode.ToGo, order.CustomerId, order.ToLines(),
+            Subtotal: order.Total, DiscountTotal: 0m, TaxableSubtotal: order.Total, ExemptSubtotal: 0m,
+            TaxRate: 0m, TaxTotal: 0m, order.Total, order.Currency, CreatedByStaffId: null, LoyaltyRedemptionId: null)
+        { StoreId = order.StoreId }, ct);
 
         return TypedResults.Created($"/api/{Name}/orders/{order.Id}", order);
     }
@@ -97,8 +101,9 @@ public sealed class OrderingModule : IModule
 
         if (order.Status == OrderStatus.Completed)
         {
-            await events.PublishAsync(order.Id.ToString(),
-                new OrderCompleted(order.Id, order.CustomerId, order.StoreId, order.ToLines(), order.Total, order.Currency), ct);
+            await events.PublishAsync(order.Id.ToString(), new OrderCompleted(
+                order.Id, OrderChannel.Counter, order.CustomerId, order.ToLines(), order.Total, order.Currency, DateTimeOffset.UtcNow)
+            { StoreId = order.StoreId }, ct);
         }
 
         return TypedResults.NoContent();
@@ -106,5 +111,5 @@ public sealed class OrderingModule : IModule
 }
 
 internal sealed record PlaceOrderLine(Guid MenuItemId, string Size, int Quantity);
-internal sealed record PlaceOrderRequest(string? CustomerId, Guid StoreId, List<PlaceOrderLine> Lines);
+internal sealed record PlaceOrderRequest(Guid? CustomerId, Guid StoreId, List<PlaceOrderLine> Lines);
 internal sealed record UpdateStatusRequest(OrderStatus Status);

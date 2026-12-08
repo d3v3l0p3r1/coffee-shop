@@ -19,7 +19,7 @@ Ticket queue for the barista display (KDS). Empty until T19.
 | Project | Role |
 |---|---|
 | `CoffeeShop.Barista` | implementation; everything `internal` except `BaristaModule` |
-| `CoffeeShop.Barista.Contracts` | public surface for other modules (BCL only) |
+| `CoffeeShop.Barista.Contracts` | public surface for other modules (BCL + Messaging.Abstractions only); `Events/TicketEvents.cs`: `OrderInProgress`, `OrderReady` on `barista.ticket-events.v1` |
 | `CoffeeShop.Barista.Tests` | unit tests: `BaristaModuleTests` |
 
 ## Key files

@@ -1,0 +1,98 @@
+{
+  "type": "object",
+  "properties": {
+    "paymentId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "orderId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "method": {
+      "enum": [
+        "Card",
+        "Cash"
+      ]
+    },
+    "amountDue": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$"
+    },
+    "amountCollected": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$"
+    },
+    "roundingAdjustment": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$"
+    },
+    "tipAmount": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$"
+    },
+    "currency": {
+      "type": "string"
+    },
+    "pspReference": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cardBrand": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cardLast4": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "staffId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "storeId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "paymentId",
+    "orderId",
+    "method",
+    "amountDue",
+    "amountCollected",
+    "roundingAdjustment",
+    "tipAmount",
+    "currency",
+    "pspReference",
+    "cardBrand",
+    "cardLast4",
+    "staffId",
+    "storeId"
+  ]
+}

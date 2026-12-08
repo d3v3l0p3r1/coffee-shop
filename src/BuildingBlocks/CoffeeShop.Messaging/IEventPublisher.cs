@@ -1,4 +1,3 @@
-using CoffeeShop.Contracts;
 
 namespace CoffeeShop.Messaging;
 

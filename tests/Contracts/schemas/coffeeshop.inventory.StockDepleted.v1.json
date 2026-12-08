@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "properties": {
+    "ingredientId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "type": "string"
+    },
+    "unit": {
+      "type": "string"
+    },
+    "storeId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "ingredientId",
+    "name",
+    "unit",
+    "storeId"
+  ]
+}

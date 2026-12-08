@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "properties": {
+    "paymentId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "orderId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "method": {
+      "enum": [
+        "Card",
+        "Cash"
+      ]
+    },
+    "reason": {
+      "enum": [
+        "Declined",
+        "Timeout",
+        "CancelledAtTerminal",
+        "Error"
+      ]
+    },
+    "retryable": {
+      "type": "boolean"
+    },
+    "storeId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "paymentId",
+    "orderId",
+    "method",
+    "reason",
+    "retryable",
+    "storeId"
+  ]
+}

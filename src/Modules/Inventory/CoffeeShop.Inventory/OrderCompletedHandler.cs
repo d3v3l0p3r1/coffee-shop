@@ -1,5 +1,6 @@
-using CoffeeShop.Contracts;
+using CoffeeShop.Inventory.Contracts.Events;
 using CoffeeShop.Messaging;
+using CoffeeShop.Ordering.Contracts.Events;
 using Microsoft.EntityFrameworkCore;
 
 namespace CoffeeShop.Inventory;
@@ -19,7 +20,7 @@ internal sealed class OrderCompletedHandler(InventoryDbContext db, IEventPublish
         foreach (var line in @event.Lines)
         {
             var components = await db.Recipes
-                .Where(r => r.MenuItemId == line.MenuItemId && r.Size == line.Size)
+                .Where(r => r.MenuItemId == line.MenuItemId && r.Size == line.SizeCode)
                 .ToListAsync(cancellationToken);
 
             foreach (var component in components)
@@ -43,8 +44,9 @@ internal sealed class OrderCompletedHandler(InventoryDbContext db, IEventPublish
 
         foreach (var item in runningLow)
         {
-            await events.PublishAsync(item.StoreId.ToString(),
-                new StockLow(item.StoreId, item.Id, item.Ingredient, item.Quantity, item.ReorderThreshold, item.Unit), cancellationToken);
+            await events.PublishAsync(item.Id.ToString(),
+                new StockLevelLow(item.Id, item.Ingredient, item.Quantity, item.ReorderThreshold, item.Unit) { StoreId = item.StoreId },
+                cancellationToken);
         }
     }
 }

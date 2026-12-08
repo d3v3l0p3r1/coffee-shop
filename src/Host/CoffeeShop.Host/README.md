@@ -13,7 +13,7 @@ aliases:
 
 | File | Role |
 |---|---|
-| `Program.cs` | `AddServiceDefaults`, OpenAPI, `AddKafkaMessaging`, Postgres readiness check, `AddModules(typeof(CatalogModule), …)` for all seven modules, then `MapDefaultEndpoints` and `MapModules`. `public partial class Program` for `WebApplicationFactory`. |
+| `Program.cs` | `AddServiceDefaults`, OpenAPI, `AddKafkaMessaging`, Postgres readiness check, `AddModules(typeof(CatalogModule), …)` for all seven modules, then `MapDefaultEndpoints` and `MapModules`. Until T14, an `X-Store-Id` request header sets the store (`ScopeContext.StoreId`). `public partial class Program` for `WebApplicationFactory`. |
 | `MigrateCommand.cs` | `CoffeeShop.Host migrate`: runs module migrations and exits. Placeholder until T06 ([PR 11](https://github.com/d3v3l0p3r1/coffee-shop/pull/11)) adds the real runner. The host never migrates on startup. |
 | `appsettings*.json` | Logging, Kafka, module switches, Development connection strings |
 

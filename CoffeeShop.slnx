@@ -4,7 +4,7 @@
     <Project Path="src/AppHost/CoffeeShop.AppHost/CoffeeShop.AppHost.csproj" />
   </Folder>
   <Folder Name="/src/BuildingBlocks/">
-    <Project Path="src/BuildingBlocks/CoffeeShop.Contracts/CoffeeShop.Contracts.csproj" />
+    <Project Path="src/BuildingBlocks/CoffeeShop.Messaging.Abstractions/CoffeeShop.Messaging.Abstractions.csproj" />
     <Project Path="src/BuildingBlocks/CoffeeShop.Messaging/CoffeeShop.Messaging.csproj" />
     <Project Path="src/BuildingBlocks/CoffeeShop.Modularity/CoffeeShop.Modularity.csproj" />
     <Project Path="src/BuildingBlocks/CoffeeShop.Persistence/CoffeeShop.Persistence.csproj" />
@@ -56,6 +56,9 @@
     <Project Path="tests/Architecture/CoffeeShop.ArchitectureTests/CoffeeShop.ArchitectureTests.csproj" />
     <Project Path="tests/Architecture/CoffeeShop.Bad.Contracts/CoffeeShop.Bad.Contracts.csproj" />
     <Project Path="tests/Architecture/CoffeeShop.Bad/CoffeeShop.Bad.csproj" />
+  </Folder>
+  <Folder Name="/tests/Contracts/">
+    <Project Path="tests/Contracts/CoffeeShop.ContractTests/CoffeeShop.ContractTests.csproj" />
   </Folder>
   <Folder Name="/tests/Integration/">
     <Project Path="tests/Integration/CoffeeShop.AppHost.Tests/CoffeeShop.AppHost.Tests.csproj" />

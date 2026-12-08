@@ -27,6 +27,7 @@ flowchart LR
     Host --> Modules["Module implementations (via IModule only)"]
     Modules --> BuildingBlocks
     Modules --> Contracts["other modules' .Contracts"]
+    Contracts --> Abstractions["Messaging.Abstractions (event envelope)"]
 ```
 
 Shared build settings live at the repo root: `Directory.Build.props` (net10.0, C# 14, nullable, warnings as errors, analyzers, `InternalsVisibleTo` the module's own `.Tests`), `Directory.Packages.props` (central package versions), `global.json` (SDK and test runner), `.editorconfig`.

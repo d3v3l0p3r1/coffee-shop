@@ -1,6 +1,6 @@
-using CoffeeShop.Contracts;
 using CoffeeShop.Messaging;
 using CoffeeShop.Modularity;
+using CoffeeShop.Ordering.Contracts.Events;
 using CoffeeShop.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;

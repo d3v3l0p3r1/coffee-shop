@@ -1,0 +1,126 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "timeZone": {
+      "type": "string"
+    },
+    "currency": {
+      "type": "string"
+    },
+    "taxRates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "rate": {
+            "type": [
+              "string",
+              "number"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "rate",
+          "effectiveFrom"
+        ]
+      }
+    },
+    "taxRules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "taxCategory": {
+            "enum": [
+              "PreparedFoodAndDrink",
+              "PackagedGroceryFood",
+              "NonFood",
+              "NotTaxable"
+            ]
+          },
+          "consumptionMode": {
+            "enum": [
+              "DineIn",
+              "ToGo"
+            ]
+          },
+          "taxable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "taxCategory",
+          "consumptionMode",
+          "taxable"
+        ]
+      }
+    },
+    "cashMaxBill": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$"
+    },
+    "cashRoundingIncrement": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$"
+    },
+    "certificateOfAuthority": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "receiptFooter": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "businessDayStartsAt": {
+      "type": "string",
+      "format": "time"
+    },
+    "version": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "storeId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "name",
+    "timeZone",
+    "currency",
+    "taxRates",
+    "taxRules",
+    "cashMaxBill",
+    "cashRoundingIncrement",
+    "certificateOfAuthority",
+    "receiptFooter",
+    "businessDayStartsAt",
+    "version",
+    "storeId"
+  ]
+}

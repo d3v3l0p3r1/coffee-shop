@@ -26,7 +26,7 @@ Consumes `OrderCompleted` (consumer group `loyalty`). Config: `Modules:Loyalty:P
 | Project | Role |
 |---|---|
 | `CoffeeShop.Loyalty` | implementation; everything `internal` except `LoyaltyModule` |
-| `CoffeeShop.Loyalty.Contracts` | public surface for other modules (BCL only) |
+| `CoffeeShop.Loyalty.Contracts` | public surface for other modules (BCL + Messaging.Abstractions only); `Events/PointsEvents.cs`: `PointsEarned`, `PointsReversed`, `RewardRedeemed` on `loyalty.points-events.v1` |
 | `CoffeeShop.Loyalty.Tests` | unit tests: `SchemaTests` |
 
 ## Key files

@@ -1,9 +1,9 @@
 using System.Net;
+using CoffeeShop.Messaging;
 using CoffeeShop.Modularity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 
 namespace CoffeeShop.Host.Tests;
 
@@ -18,8 +18,9 @@ public sealed class ModuleSwitchTests
         Assert.Contains(Routes(all), r => r.StartsWith("/api/ordering", StringComparison.Ordinal));
         Assert.DoesNotContain(Routes(withoutOrdering), r => r.StartsWith("/api/ordering", StringComparison.Ordinal));
 
-        Assert.Contains(ConsumerNames(all), n => n.Contains("PaymentCompletedHandler", StringComparison.Ordinal));
-        Assert.DoesNotContain(ConsumerNames(withoutOrdering), n => n.Contains("PaymentCompletedHandler", StringComparison.Ordinal));
+        Assert.Contains("ordering", ConsumerGroups(all));
+        Assert.DoesNotContain("ordering", ConsumerGroups(withoutOrdering));
+        Assert.Contains("payments", ConsumerGroups(withoutOrdering));
         Assert.DoesNotContain(withoutOrdering.Services.GetRequiredService<ModuleCatalog>().Enabled, m => m.Name == "ordering");
     }
 
@@ -74,6 +75,6 @@ public sealed class ModuleSwitchTests
     private static List<string> Routes(WebApplicationFactory<Program> host) =>
         [.. host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().Select(e => "/" + e.RoutePattern.RawText!.TrimStart('/'))];
 
-    private static List<string> ConsumerNames(WebApplicationFactory<Program> host) =>
-        [.. host.Services.GetServices<IHostedService>().Select(s => s.GetType().ToString())];
+    private static IEnumerable<string> ConsumerGroups(WebApplicationFactory<Program> host) =>
+        host.Services.GetRequiredService<ConsumerTopology>().Groups.Keys;
 }

@@ -1,4 +1,3 @@
-using CoffeeShop.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -26,6 +25,7 @@ public static class MessagingExtensions
         services.TryAddSingleton<IEventPublisher, KafkaEventPublisher>();
         services.AddHostedService<KafkaTopicInitializer>();
         services.TryAddSingleton<KafkaHealthCheck>();
+        services.TryAddSingleton(sp => new ConsumerTopology(sp.GetServices<HandlerRegistration>()));
         services.AddHealthChecks().AddCheck<KafkaHealthCheck>("kafka", tags: ["ready"]);
         return services;
     }
@@ -40,9 +40,10 @@ public static class MessagingExtensions
         where THandler : class, IEventHandler<TEvent>
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(consumerGroup);
+        _ = EventTypeRegistry.Describe(typeof(TEvent)); // fail at startup when the contract has no [EventType]
         services.AddScoped<THandler>();
-        services.AddSingleton<IHostedService>(sp =>
-            ActivatorUtilities.CreateInstance<KafkaConsumerService<TEvent, THandler>>(sp, consumerGroup));
+        services.AddSingleton(new HandlerRegistration(consumerGroup, typeof(TEvent), typeof(THandler)));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ModuleConsumers>());
         return services;
     }
 }

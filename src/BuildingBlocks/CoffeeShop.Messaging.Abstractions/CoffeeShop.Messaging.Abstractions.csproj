@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Base types for integration events: BCL only, so every .Contracts project can reference it. -->
+</Project>
