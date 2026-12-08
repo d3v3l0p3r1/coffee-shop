@@ -1,0 +1,148 @@
+@page "/orders"
+@implements IDisposable
+@inject CoffeeShopApi Api
+@inject OrdersHubClient Hub
+@inject ISnackbar Snackbar
+
+<PageTitle>Orders · POS</PageTitle>
+
+<MudStack Class="pa-4" Spacing="3">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+        <MudText Typo="Typo.h5" Class="flex-grow-1">Today's orders</MudText>
+        @foreach (var (label, status) in Filters)
+        {
+            <MudButton Variant="@(_status == status ? Variant.Filled : Variant.Outlined)" Color="Color.Primary" Class="pos-touch"
+                       OnClick="() => FilterAsync(status)" data-test="@($"filter-{label}")">@label</MudButton>
+        }
+        <MudIconButton Icon="@Icons.Material.Filled.Refresh" Class="pos-touch" OnClick="LoadAsync" aria-label="Refresh" />
+    </MudStack>
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error">@_error</MudAlert>
+    }
+    <MudSimpleTable Hover="true" Dense="false" data-test="orders-table">
+        <thead>
+            <tr><th>#</th><th>Time</th><th>Name</th><th>Mode</th><th>Status</th><th style="text-align:right">Total</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var order in _orders)
+            {
+                <tr data-test="@($"order-{order.OrderNumber}")">
+                    <td><b>@order.OrderNumber</b></td>
+                    <td>@order.CreatedAt.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)</td>
+                    <td>@order.TicketLabel</td>
+                    <td>@(order.ConsumptionMode == ConsumptionMode.DineIn ? "For here" : "To go")</td>
+                    <td><MudChip T="string" Size="Size.Small" Color="@StatusColor(order.Status)" data-test="order-status">@order.Status</MudChip></td>
+                    <td style="text-align:right">@CartPanel.Money(order.Total)</td>
+                    <td>
+                        @if (order.Status is OrderStatus.Pending or OrderStatus.Paid)
+                        {
+                            <MudButton Variant="Variant.Outlined" Color="Color.Error" Class="pos-touch" OnClick="() => CancelAsync(order)" data-test="order-cancel">Cancel</MudButton>
+                        }
+                        @if (order.Status is OrderStatus.Completed)
+                        {
+                            <MudTooltip Text="Refunds arrive with T25"><MudButton Variant="Variant.Text" Class="pos-touch" Disabled="true">Refund</MudButton></MudTooltip>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </MudSimpleTable>
+    @if (_next is not null)
+    {
+        <MudButton Variant="Variant.Text" Class="pos-touch" OnClick="MoreAsync">More</MudButton>
+    }
+</MudStack>
+
+@code {
+    private static readonly (string Label, OrderStatus? Status)[] Filters =
+        [("All", null), ("Pending", OrderStatus.Pending), ("Paid", OrderStatus.Paid), ("Making", OrderStatus.InProgress), ("Done", OrderStatus.Completed), ("Cancelled", OrderStatus.Cancelled)];
+
+    private List<OrderSummary> _orders = [];
+    private OrderStatus? _status;
+    private Guid? _next;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Hub.StatusChanged += OnStatusChanged;
+        Hub.Reconnected += OnReconnected;
+        await LoadAsync();
+    }
+
+    private async Task FilterAsync(OrderStatus? status)
+    {
+        _status = status;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var page = await Api.ListOrdersAsync(_status);
+            (_orders, _next, _error) = ([.. page.Items], page.NextCursor, null);
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task MoreAsync()
+    {
+        var page = await Api.ListOrdersAsync(_status, cursor: _next);
+        _orders.AddRange(page.Items);
+        _next = page.NextCursor;
+    }
+
+    private async Task CancelAsync(OrderSummary order)
+    {
+        try
+        {
+            await Api.CancelOrderAsync(order.Id);
+            Snackbar.Add($"Order #{order.OrderNumber} cancelled", Severity.Info);
+            await LoadAsync();
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error); // a paid order needs a manager's override (T25)
+        }
+    }
+
+    private void OnStatusChanged(OrderStatusChanged message) => _ = InvokeAsync(async () =>
+    {
+        var index = _orders.FindIndex(o => o.Id == message.OrderId);
+        if (index >= 0)
+        {
+            _orders[index] = _orders[index] with { Status = message.Status };
+        }
+        else
+        {
+            await LoadAsync(); // a new order from another till
+        }
+
+        StateHasChanged();
+    });
+
+    private void OnReconnected() => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private static Color StatusColor(OrderStatus status) => status switch
+    {
+        OrderStatus.Pending => Color.Warning,
+        OrderStatus.Paid => Color.Info,
+        OrderStatus.InProgress => Color.Primary,
+        OrderStatus.Completed => Color.Success,
+        _ => Color.Default,
+    };
+
+    public void Dispose()
+    {
+        Hub.StatusChanged -= OnStatusChanged;
+        Hub.Reconnected -= OnReconnected;
+    }
+}

@@ -1,0 +1,20 @@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@Selection.Item.Name</MudText>
+    </TitleContent>
+    <DialogContent>
+        <ModifierPicker Selection="Selection" OnAdd="Add" OnCancel="Cancel" />
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public ModifierSelection Selection { get; set; } = null!;
+
+    private void Add(CartLine line) => Dialog.Close(DialogResult.Ok(line));
+
+    private void Cancel() => Dialog.Cancel();
+}

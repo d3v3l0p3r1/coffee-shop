@@ -1,0 +1,19 @@
+---
+tags:
+  - type/tool
+  - phase/mvp
+aliases:
+  - DevSeed
+---
+
+# DevSeed
+
+`dotnet run --project tools/DevSeed [-- http://localhost:5000/]`: puts a demo menu and staff into the Manhattan store of a **local** host, so the POS ([[src/Web/CoffeeShop.Pos/README|Pos]]) has something to sell. Uses the public API with a manager token from `POST /dev/token`, so it works only against a host in Development with the development issuer on (the AppHost does that). Fixed ids: running it twice is harmless.
+
+| Data | |
+|---|---|
+| Coffee | Latte (S/M/L; Milk 0–1: whole, oat +0.75; Extras 0–3: extra shot +0.90, vanilla +0.60), Americano (S/M; Extras), Cold brew (M) |
+| Food | Croissant, Bagel with cream cheese (station Food, allergens) |
+| Staff (PIN) | Alex, Cashier (1234) · Sam, Barista (2345) · Morgan, Manager (9876) |
+
+`PosDemo.SeedAsync(HttpClient)` is also used by [[tests/E2E/README|tests/E2E]].

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Modules\Catalog\CoffeeShop.Catalog.Contracts\CoffeeShop.Catalog.Contracts.csproj" />
+    <ProjectReference Include="..\..\Modules\Ordering\CoffeeShop.Ordering.Contracts\CoffeeShop.Ordering.Contracts.csproj" />
+  </ItemGroup>
+</Project>

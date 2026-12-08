@@ -1,33 +1,55 @@
 // Local development: `aspire run` (or `dotnet run --project src/AppHost/CoffeeShop.AppHost`) starts Kafka with
 // Kafka UI, PostgreSQL with pgAdmin, runs the migrations and then starts the host, all in the Aspire dashboard.
+using Microsoft.Extensions.Configuration;
+
 var builder = DistributedApplication.CreateBuilder(args);
 
-var kafka = builder.AddKafka("kafka")
-    .WithKafkaUI()
-    .WithDataVolume();
+// Data survives restarts locally; tests pass CoffeeShop:PersistData=false and start from empty containers, so they
+// neither see nor leave behind your local menu and orders.
+var persistData = builder.Configuration.GetValue("CoffeeShop:PersistData", defaultValue: true);
 
+var kafka = builder.AddKafka("kafka")
+    .WithKafkaUI();
 var postgres = builder.AddPostgres("pg")
-    .WithDataVolume()
     .WithPgAdmin();
+if (persistData)
+{
+    kafka.WithDataVolume();
+    postgres.WithDataVolume();
+}
+
 var database = postgres.AddDatabase("coffeeshop");
 
-var migrate = builder.AddProject<Projects.CoffeeShop_Host>("migrate")
+// No launch profile: migrate needs no HTTP endpoint, and the profile's port 5000 belongs to the host.
+var migrate = builder.AddProject<Projects.CoffeeShop_Host>("migrate", launchProfileName: null)
     .WithArgs("migrate")
+    .WithEnvironment("DOTNET_ENVIRONMENT", "Development")
     .WithReference(database)
     .WaitFor(database);
 
-builder.AddProject<Projects.CoffeeShop_Host>("host")
+// The Manhattan shop, seeded by migrate (T17): local POS and KDS tablets belong to it.
+const string ManhattanStoreId = "019b0000-0000-7000-8000-000000000001";
+
+var host = builder.AddProject<Projects.CoffeeShop_Host>("host")
     .WithReference(database)
     .WithReference(kafka)
     .WithEnvironment("Kafka__CreateTopics", "true")   // local only: Bicep creates the event hubs in Azure
     .WithEnvironment("Security__DevelopmentIssuer__Enabled", "true")   // local only: POST /dev/token stands in for Entra ID
+    .WithEnvironment("Payments__EnableDevStub", "true")   // local only: the POS pays through the payment stub until T23/T24
     .WaitFor(kafka)
     .WaitFor(database)
     .WaitForCompletion(migrate)
     .WithHttpHealthCheck("/health")   // healthy once ready: database, Kafka and Ordering's menu copy (T18)
     .WithExternalHttpEndpoints();
 
-// POS and Admin PWAs join here with T20/T22:
-// builder.AddProject<Projects.CoffeeShop_Web_Pos>("pos").WithReference(host);
+// Counter POS PWA (T20): its static host hands the API URL and the store to the app; the API allows its origin (CORS).
+var pos = builder.AddProject<Projects.CoffeeShop_Pos_Host>("pos")
+    .WithEnvironment("Pos__ApiBaseUrl", host.GetEndpoint("http"))
+    .WithEnvironment("Pos__Auth__Mode", "Development")
+    .WithEnvironment("Pos__Auth__StoreId", ManhattanStoreId)
+    .WithExternalHttpEndpoints();
+host.WithEnvironment("Api__AllowedOrigins__0", pos.GetEndpoint("http"));
+
+// The KDS (T21) and Admin (T22) PWAs join here the same way.
 
 builder.Build().Run();

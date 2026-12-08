@@ -1,0 +1,18 @@
+<MudStack Row="true" Justify="Justify.SpaceBetween">
+    <MudText>@Label</MudText>
+    <MudText data-test="@Test">@(Pending || Value is null ? "…" : CartPanel.Money(Value.Value))</MudText>
+</MudStack>
+
+@code {
+    [Parameter]
+    public string Label { get; set; } = "";
+
+    [Parameter]
+    public decimal? Value { get; set; }
+
+    [Parameter]
+    public bool Pending { get; set; }
+
+    [Parameter]
+    public string Test { get; set; } = "";
+}

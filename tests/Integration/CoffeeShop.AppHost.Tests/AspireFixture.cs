@@ -15,7 +15,7 @@ public sealed class AspireFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.CoffeeShop_AppHost>();
+        var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.CoffeeShop_AppHost>(["CoffeeShop:PersistData=false"]);
         App = await builder.BuildAsync();
         await App.StartAsync();
 

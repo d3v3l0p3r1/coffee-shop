@@ -1,0 +1,19 @@
+---
+tags:
+  - type/tests
+  - layer/web
+aliases:
+  - Web tests
+---
+
+# tests/Web
+
+Unit and component tests of the PWAs, no Docker, run by the `unit` CI job. Part of [[tests/README|tests]].
+
+| Project | What |
+|---|---|
+| `CoffeeShop.Pos.Tests` | bUnit + xUnit v3 for [[src/Web/CoffeeShop.Pos/README\|Pos]]: `ModifierSelectionTests` (min/max, choose-one, sold-out options, allergens), `CartTests` (mode first, one debounced quote, server totals, sold-out removal, failures), `StaffSessionTests` (idle lock, expiry, staff header, 401 locks), `ComponentTests` (modifier picker, mode chooser, cart totals and Card/Cash) |
+
+API calls go to a `StubHandler`; time is a `FakeTimeProvider`.
+
+Test: `dotnet test --project tests/Web/CoffeeShop.Pos.Tests`

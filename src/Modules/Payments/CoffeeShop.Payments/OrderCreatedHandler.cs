@@ -3,6 +3,7 @@ using CoffeeShop.Ordering.Contracts;
 using CoffeeShop.Ordering.Contracts.Events;
 using CoffeeShop.Payments.Contracts.Events;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace CoffeeShop.Payments;
 
@@ -10,7 +11,7 @@ namespace CoffeeShop.Payments;
 /// Scaffold flow: charges a new order with the fake gateway. T23 replaces this with Stripe Terminal, where the POS
 /// starts the card payment and the order only tells Payments the amount due.
 /// </summary>
-internal sealed class OrderCreatedHandler(PaymentsDbContext db, IPaymentGateway gateway, IEventPublisher events) : IEventHandler<OrderCreated>
+internal sealed class OrderCreatedHandler(PaymentsDbContext db, IPaymentGateway gateway, IEventPublisher events, IOptions<PaymentsOptions> options) : IEventHandler<OrderCreated>
 {
     public async Task HandleAsync(OrderCreated @event, MessageContext context, CancellationToken cancellationToken)
     {
@@ -20,6 +21,11 @@ internal sealed class OrderCreatedHandler(PaymentsDbContext db, IPaymentGateway 
             payment = new Payment { OrderId = @event.OrderId, StoreId = @event.StoreId, Amount = @event.Total, Currency = @event.Currency };
             db.Payments.Add(payment);
             await db.SaveChangesAsync(cancellationToken);
+        }
+
+        if (options.Value.EnableDevStub)
+        {
+            return; // Development: the POS pays through the dev stub (DevPaymentStub)
         }
 
         if (payment.Status == PaymentStatus.Pending)
