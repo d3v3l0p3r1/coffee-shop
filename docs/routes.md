@@ -13,7 +13,7 @@ Every public path of `CoffeeShop.Host` and who owns it (task [[docs/plan/tasks/T
 
 | Prefix | Owner | Access | Notes |
 |---|---|---|---|
-| `/api/catalog/**` | [[src/Modules/Catalog/README\|Catalog]] | signed in; roles per endpoint | `/api/catalog/.well-known/staff-jwks.json` anonymous; `/api/catalog/staff/pin-sessions` 10 per minute per device |
+| `/api/catalog/**` | [[src/Modules/Catalog/README\|Catalog]] | signed in; roles per endpoint | `/api/catalog/.well-known/staff-jwks.json` and `/api/catalog/images/**` (menu images, cached a year) anonymous; `POST /api/catalog/admin/items/{id}/image` 5 MB body; `/api/catalog/staff/pin-sessions` 10 per minute per device |
 | `/api/ordering/**` | [[src/Modules/Ordering/README\|Ordering]] | signed in | |
 | `/hubs/orders` | Ordering | signed in | SignalR (T18). Tokens may come as `access_token` / `staff_token` query parameters on `/hubs/*` only |
 | `/api/payments/**` | [[src/Modules/Payments/README\|Payments]] | signed in | T23 adds a 100 s timeout on `/api/payments/terminal-payments*` |

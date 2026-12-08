@@ -23,7 +23,8 @@ public sealed class CatalogAppCollection : ICollectionFixture<CatalogApp>
 
 /// <summary>
 /// The host with only the Catalog module, as the conventions ask: real authentication with a fake Entra issuer,
-/// Postgres in a container with the module's migrations applied, every log line captured. Kafka is not needed.
+/// Postgres in a container with the module's migrations applied, every log line captured. Events go to the real outbox
+/// (assert them with <c>OutboxAssertions</c>); the relay is off, so Kafka is not needed. Images go to a temp folder.
 /// </summary>
 public sealed class CatalogApp : IAsyncLifetime
 {
@@ -35,6 +36,8 @@ public sealed class CatalogApp : IAsyncLifetime
 
     public LogSink Logs { get; } = new();
 
+    public string ImageFolder { get; } = Path.Combine(Path.GetTempPath(), $"catalog-tests-{Guid.NewGuid():N}");
+
     public IStaffTokenService Tokens => App.Services.GetRequiredService<IStaffTokenService>();
 
     public async ValueTask InitializeAsync()
@@ -42,9 +45,14 @@ public sealed class CatalogApp : IAsyncLifetime
         await _postgres.StartAsync();
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
         builder.WebHost.UseTestServer();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:coffeeshop"] = _postgres.GetConnectionString() });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:coffeeshop"] = _postgres.GetConnectionString(),
+            ["Kafka:OutboxRelay"] = "false",
+            ["Storage:LocalPath"] = ImageFolder,
+        });
         builder.Logging.ClearProviders().SetMinimumLevel(LogLevel.Trace).AddProvider(Logs);
-        builder.Services.AddScoped<IEventPublisher, NoEvents>();
+        builder.AddKafkaMessaging();
         builder.AddCoffeeShopAuthentication();
         builder.Services.UseFakeEntra();
         builder.AddModules(typeof(CatalogModule));
@@ -67,13 +75,9 @@ public sealed class CatalogApp : IAsyncLifetime
         Client.Dispose();
         await App.DisposeAsync();
         await _postgres.DisposeAsync();
-    }
-
-    private sealed class NoEvents : IEventPublisher
-    {
-        public void Publish<TEvent>(string key, TEvent @event)
-            where TEvent : IntegrationEvent
+        if (Directory.Exists(ImageFolder))
         {
+            Directory.Delete(ImageFolder, recursive: true);
         }
     }
 }

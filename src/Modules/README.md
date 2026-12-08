@@ -12,7 +12,7 @@ Business modules of the monolith. Each one is a future microservice (plan §3, [
 
 | Module | Note | Phase | Default | Status | Rebuilt in |
 |---|---|---|---|---|---|
-| Catalog | [[src/Modules/Catalog/README\|Catalog]] | MVP | on | scaffold | T16, T17 |
+| Catalog | [[src/Modules/Catalog/README\|Catalog]] | MVP | on | menu and staff done; stores in T17 | T17 |
 | Ordering | [[src/Modules/Ordering/README\|Ordering]] | MVP | on | scaffold | T18 |
 | Payments | [[src/Modules/Payments/README\|Payments]] | MVP | on | scaffold, fake gateway | T23–T25 |
 | Barista | [[src/Modules/Barista/README\|Barista]] | MVP | on | empty | T19 |

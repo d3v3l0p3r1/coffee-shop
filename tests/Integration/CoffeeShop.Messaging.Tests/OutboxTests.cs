@@ -230,6 +230,32 @@ public sealed class OutboxTests(KafkaFixture kafka, PostgresFixture postgres)
         }
     }
 
+    [Fact]
+    public async Task A_snapshot_and_a_tombstone_reach_the_compacted_topic_with_the_tombstone_as_a_null_value()
+    {
+        const string snapshotTopic = "catalog.menu-snapshot.v1";
+        var run = NewRun();
+        using var host = Host();
+        await host.StartAsync(Ct);
+
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var events = scope.ServiceProvider.GetRequiredService<IEventPublisher>();
+            var store = Guid.CreateVersion7();
+            events.PublishSnapshot(snapshotTopic, $"note:{run}", new NoteAdded(run, 1) { StoreId = store });
+            events.PublishTombstone<NoteAdded>(snapshotTopic, $"note:{run}", store);
+            Assert.Throws<ArgumentException>(() => events.PublishSnapshot(Topic, $"note:{run}", new NoteAdded(run, 2) { StoreId = store }));
+            await scope.ServiceProvider.GetRequiredService<ProbeDbContext>().SaveChangesAsync(Ct);
+        }
+
+        List<(string? Value, string Type)> messages = [];
+        await Until(() => (messages = ReadRaw(snapshotTopic, $"note:{run}")).Count == 2);
+        Assert.Equal(1, System.Text.Json.JsonSerializer.Deserialize<NoteAdded>(messages[0].Value!, EventSerialization.Options)!.Number);
+        Assert.Null(messages[1].Value);
+        Assert.All(messages, m => Assert.Equal("coffeeshop.probe.NoteAdded.v1", m.Type));
+        await host.StopAsync(Ct);
+    }
+
     private static string NewRun() => Guid.CreateVersion7().ToString("N");
 
     private IHost Host(bool relay = true, bool consume = false) => kafka.BuildHost(
@@ -318,6 +344,45 @@ public sealed class OutboxTests(KafkaFixture kafka, PostgresFixture postgres)
 
             var note = System.Text.Json.JsonSerializer.Deserialize<NoteAdded>(message.Message.Value, EventSerialization.Options)!;
             result.Add(new Received(key, note.Number, message.Message.Timestamp.UtcDateTime, headers));
+        }
+
+        return result;
+    }
+
+    private List<(string? Value, string Type)> ReadRaw(string topic, string key)
+    {
+        using var consumer = new ConsumerBuilder<string, string>(new ConsumerConfig
+        {
+            BootstrapServers = kafka.BootstrapServers,
+            GroupId = $"reader-{Guid.NewGuid():N}",
+            EnableAutoCommit = false,
+            EnablePartitionEof = true,
+        }).Build();
+        using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = kafka.BootstrapServers }).Build();
+        var partitions = admin.GetMetadata(topic, TimeSpan.FromSeconds(5)).Topics.Single().Partitions
+            .Select(p => new TopicPartitionOffset(topic, p.PartitionId, Offset.Beginning)).ToList();
+        consumer.Assign(partitions);
+        var result = new List<(string? Value, string Type)>();
+        var eof = new HashSet<int>();
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (eof.Count < partitions.Count && DateTime.UtcNow < deadline)
+        {
+            var message = consumer.Consume(TimeSpan.FromMilliseconds(500));
+            if (message is null)
+            {
+                continue;
+            }
+
+            if (message.IsPartitionEOF)
+            {
+                eof.Add(message.Partition.Value);
+                continue;
+            }
+
+            if (message.Message.Key == key)
+            {
+                result.Add((message.Message.Value, Encoding.UTF8.GetString(message.Message.Headers.GetLastBytes(EventHeaders.Type))));
+            }
         }
 
         return result;

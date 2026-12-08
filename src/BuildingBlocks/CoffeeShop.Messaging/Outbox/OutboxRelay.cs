@@ -99,7 +99,7 @@ internal sealed partial class OutboxRelay(
                 try
                 {
                     var headers = JsonSerializer.Deserialize<Dictionary<string, string>>(row.Headers) ?? [];
-                    await producer.ProduceAsync(new OutgoingMessage(row.Topic, row.MessageKey, row.Payload, headers), ct);
+                    await producer.ProduceAsync(new OutgoingMessage(row.Topic, row.MessageKey, row.Payload == OutboxEventPublisher.TombstonePayload ? null : row.Payload, headers), ct);
                     sent.Add(row.Id);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)

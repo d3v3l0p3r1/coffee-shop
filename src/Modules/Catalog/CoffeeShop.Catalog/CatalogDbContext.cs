@@ -1,3 +1,4 @@
+using CoffeeShop.Catalog.Features.Menu;
 using CoffeeShop.Catalog.Features.Staff;
 using CoffeeShop.Persistence;
 using CoffeeShop.Security;
@@ -5,49 +6,28 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CoffeeShop.Catalog;
 
-internal sealed class MenuItem
-{
-    public Guid Id { get; set; } = Guid.CreateVersion7();
-    public required string Name { get; set; }
-    public string? Description { get; set; }
-    public required string Category { get; set; }
-    public bool IsAvailable { get; set; } = true;
-
-    /// <summary>Increases by 1 per change; consumers ignore events with an older version.</summary>
-    public long Version { get; set; }
-
-    public List<MenuItemSize> Sizes { get; set; } = [];
-}
-
-internal sealed class MenuItemSize
-{
-    public required string Size { get; set; }
-    public decimal Price { get; set; }
-}
-
 internal sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : CoffeeShopDbContext(options)
 {
     public override string Schema => CatalogModule.Name;
 
-    /// <summary>Admin changes (staff now; menu and prices with T16) are written to <c>catalog.audit_log</c>.</summary>
+    /// <summary>Admin changes (staff, menu, prices, recipes) are written to <c>catalog.audit_log</c>.</summary>
     public override bool HasAuditLog => true;
 
+    public DbSet<Category> Categories => Set<Category>();
+
     public DbSet<MenuItem> MenuItems => Set<MenuItem>();
+
+    public DbSet<ModifierGroup> ModifierGroups => Set<ModifierGroup>();
+
+    public DbSet<ModifierOption> ModifierOptions => Set<ModifierOption>();
+
+    public DbSet<DepletedIngredient> DepletedIngredients => Set<DepletedIngredient>();
 
     public DbSet<StaffMember> Staff => Set<StaffMember>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<MenuItem>(item =>
-        {
-            item.Property(x => x.Name).HasMaxLength(100);
-            item.Property(x => x.Category).HasMaxLength(50);
-            item.OwnsMany(x => x.Sizes, size =>
-            {
-                size.Property(s => s.Size).HasMaxLength(20);
-                size.Property(s => s.Price).HasPrecision(12, 2);
-            });
-        });
+        ConfigureMenu(modelBuilder);
 
         modelBuilder.Entity<StaffMember>(staff =>
         {
@@ -61,6 +41,102 @@ internal sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> option
             staff.Property(s => s.IsActive).HasDefaultValue(true);
             staff.HasIndex(s => new { s.StoreId, s.IsActive });
             staff.HasIndex(s => s.EntraObjectId).HasFilter("entra_object_id IS NOT NULL");
+        });
+    }
+
+    private static void ConfigureMenu(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Category>(category =>
+        {
+            category.ToTable("categories");
+            category.Property(c => c.Id).ValueGeneratedNever();
+            category.Property(c => c.Name).HasMaxLength(MenuValidator.MaxNameLength);
+            category.Property(c => c.UpdatedBy).HasMaxLength(64);
+            category.HasIndex(c => new { c.StoreId, c.SortOrder });
+        });
+
+        modelBuilder.Entity<MenuItem>(item =>
+        {
+            item.ToTable("menu_items");
+            item.Property(i => i.Id).ValueGeneratedNever();
+            item.Property(i => i.Name).HasMaxLength(MenuValidator.MaxNameLength);
+            item.Property(i => i.Description).HasMaxLength(MenuValidator.MaxDescriptionLength);
+            item.Property(i => i.TaxCategory).HasConversion<string>().HasMaxLength(32);
+            item.Property(i => i.Station).HasConversion<string>().HasMaxLength(16);
+            item.Property(i => i.AvailabilityReason).HasConversion<string>().HasMaxLength(32);
+            item.Property(i => i.AvailabilityNote).HasMaxLength(MenuValidator.MaxReasonLength);
+            item.Property(i => i.ImagePath).HasMaxLength(200);
+            item.Property(i => i.UpdatedBy).HasMaxLength(64);
+            item.HasOne<Category>().WithMany().HasForeignKey(i => i.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            item.HasIndex(i => new { i.StoreId, i.CategoryId });
+            item.HasMany(i => i.Sizes).WithOne().HasForeignKey(s => s.MenuItemId).OnDelete(DeleteBehavior.Cascade);
+            item.HasMany(i => i.ModifierGroups).WithOne().HasForeignKey(g => g.MenuItemId).OnDelete(DeleteBehavior.Cascade);
+            item.HasMany(i => i.ComboComponents).WithOne().HasForeignKey(c => c.ComboItemId).OnDelete(DeleteBehavior.Cascade);
+            item.HasMany(i => i.RecipeLines).WithOne().HasForeignKey(r => r.MenuItemId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MenuItemSize>(size =>
+        {
+            size.ToTable("menu_item_sizes");
+            size.HasKey(s => new { s.MenuItemId, s.SizeCode });
+            size.Property(s => s.SizeCode).HasMaxLength(MenuValidator.MaxSizeCodeLength);
+            size.Property(s => s.Name).HasMaxLength(MenuValidator.MaxNameLength);
+        });
+
+        modelBuilder.Entity<ModifierGroup>(group =>
+        {
+            group.ToTable("modifier_groups", t => t.HasCheckConstraint("ck_modifier_groups_select", "min_select >= 0 AND min_select <= max_select"));
+            group.Property(g => g.Id).ValueGeneratedNever();
+            group.Property(g => g.Name).HasMaxLength(MenuValidator.MaxNameLength);
+            group.Property(g => g.UpdatedBy).HasMaxLength(64);
+            group.HasMany(g => g.Options).WithOne().HasForeignKey(o => o.GroupId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ModifierOption>(option =>
+        {
+            option.ToTable("modifier_options");
+            option.Property(o => o.Id).ValueGeneratedNever();
+            option.Property(o => o.Name).HasMaxLength(MenuValidator.MaxNameLength);
+            option.HasMany(o => o.Effects).WithOne().HasForeignKey(e => e.OptionId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MenuItemModifierGroup>(link =>
+        {
+            link.ToTable("menu_item_modifier_groups");
+            link.HasKey(l => new { l.MenuItemId, l.GroupId });
+            link.HasOne<ModifierGroup>().WithMany().HasForeignKey(l => l.GroupId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ComboComponent>(component =>
+        {
+            component.ToTable("combo_components", t => t.HasCheckConstraint("ck_combo_components_quantity", "quantity > 0"));
+            component.HasKey(c => new { c.ComboItemId, c.ComponentItemId });
+            component.Property(c => c.SizeCode).HasMaxLength(MenuValidator.MaxSizeCodeLength);
+            component.HasOne<MenuItem>().WithMany().HasForeignKey(c => c.ComponentItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<RecipeLine>(line =>
+        {
+            line.ToTable("recipe_lines", t => t.HasCheckConstraint("ck_recipe_lines_unit", "unit in ('g','ml','pcs')"));
+            line.HasKey(l => new { l.MenuItemId, l.SizeCode, l.IngredientId });
+            line.Property(l => l.SizeCode).HasMaxLength(MenuValidator.MaxSizeCodeLength);
+            line.Property(l => l.Quantity).HasPrecision(12, 3);
+            line.Property(l => l.Unit).HasMaxLength(3);
+            line.HasIndex(l => l.IngredientId);
+        });
+
+        modelBuilder.Entity<ModifierEffect>(effect =>
+        {
+            effect.ToTable("modifier_effects");
+            effect.HasKey(e => new { e.OptionId, e.IngredientId });
+            effect.Property(e => e.QuantityDelta).HasPrecision(12, 3);
+            effect.HasIndex(e => e.IngredientId);
+        });
+
+        modelBuilder.Entity<DepletedIngredient>(depleted =>
+        {
+            depleted.ToTable("depleted_ingredients");
+            depleted.HasKey(d => new { d.StoreId, d.IngredientId });
         });
     }
 }

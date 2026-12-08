@@ -1,19 +1,25 @@
 using CoffeeShop.Catalog.Contracts;
+using CoffeeShop.Catalog.Features.Menu;
 using CoffeeShop.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace CoffeeShop.Catalog;
 
-internal sealed class CatalogQueries(CatalogDbContext db, ICurrentStore store) : ICatalogQueries
+internal sealed class CatalogQueries(CatalogDbContext db, ICurrentStore store, MenuCache cache) : ICatalogQueries
 {
     public async Task<MenuItemDto?> GetMenuItemAsync(Guid menuItemId, CancellationToken cancellationToken)
     {
-        var item = await db.MenuItems.AsNoTracking().SingleOrDefaultAsync(x => x.Id == menuItemId, cancellationToken);
-        return item is null ? null : ToDto(item);
+        var item = await db.MenuItems.AsNoTracking().Include(i => i.Sizes)
+            .SingleOrDefaultAsync(i => i.Id == menuItemId && !i.IsDeleted, cancellationToken);
+        return item is null
+            ? null
+            : new MenuItemDto(item.Id, item.Name, item.IsAvailable, [.. item.Sizes.OrderBy(s => s.SortOrder).Select(s => new MenuItemSizeDto(s.SizeCode, s.Price))]);
     }
 
-    public async Task<IReadOnlyList<MenuItemDto>> GetMenuAsync(CancellationToken cancellationToken) =>
-        [.. (await db.MenuItems.AsNoTracking().OrderBy(x => x.Category).ThenBy(x => x.Name).ThenBy(x => x.Id).ToListAsync(cancellationToken)).Select(ToDto)];
+    public Task<MenuDto> GetMenuAsync(CancellationToken cancellationToken) =>
+        store.StoreId is { } storeId
+            ? cache.GetAsync(storeId, ct => MenuReader.BuildAsync(db, ct), cancellationToken)
+            : Task.FromResult(new MenuDto("\"empty\"", [], []));
 
     // Stores and their settings arrive with T17; until then the POS gets no store block.
     public Task<StoreDto?> GetCurrentStoreAsync(CancellationToken cancellationToken) => Task.FromResult<StoreDto?>(null);
@@ -26,7 +32,4 @@ internal sealed class CatalogQueries(CatalogDbContext db, ICurrentStore store) :
                 .OrderBy(s => s.DisplayName).ThenBy(s => s.Id)
                 .Select(s => new StaffRosterEntryDto(s.Id, s.DisplayName, s.Role))
                 .ToListAsync(cancellationToken);
-
-    private static MenuItemDto ToDto(MenuItem item) =>
-        new(item.Id, item.Name, item.IsAvailable, [.. item.Sizes.Select(s => new MenuItemSizeDto(s.Size, s.Price))]);
 }
