@@ -1,0 +1,11 @@
+@inherits LayoutComponentBase
+
+@* The barista display: dark, high contrast, no POS navigation; the page draws its own bar. *@
+<MudThemeProvider Theme="@KdsTheme.Theme" IsDarkMode="true" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<div class="kds-root">
+    @Body
+</div>

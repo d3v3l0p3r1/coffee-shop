@@ -159,6 +159,7 @@ public sealed class BaristaApp : IAsyncLifetime
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.ReceivedAt, t => t.ReceivedAt - by)
                 .SetProperty(t => t.LastActionAt, t => t.LastActionAt - by)
+                .SetProperty(t => t.ReadyAt, t => t.ReadyAt - by)
                 .SetProperty(t => t.CancelledAt, t => t.CancelledAt - by), Ct);
     }
 

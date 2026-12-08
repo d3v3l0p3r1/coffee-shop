@@ -16,6 +16,9 @@ internal static class TicketEndpoints
 {
     public const string Path = $"/api/{BaristaModule.Name}/tickets";
 
+    private const string Active = "active";
+    private const string Recent = "recent";
+
     public static void MapTickets(this IEndpointRouteBuilder app)
     {
         var tickets = app.MapGroup(Path).WithTags(BaristaModule.Name).RequireAuthorization(CoffeeShopPolicies.Kitchen);
@@ -27,15 +30,17 @@ internal static class TicketEndpoints
     }
 
     /// <summary>
-    /// The display's list: New and InProgress, Ready from the last <see cref="BaristaOptions.ReadyToDone"/>, and
+    /// <c>status=active</c> (default), the display's list: New and InProgress, Ready from the last <see cref="BaristaOptions.ReadyToDone"/>, and
     /// Cancelled from the last <see cref="BaristaOptions.CancelledVisible"/> (struck through), oldest first.
+    /// <c>status=recent</c>, the recall list: Ready and Done tickets made ready within <see cref="BaristaOptions.RecallWindow"/>,
+    /// newest first (at most 50).
     /// </summary>
     private static async Task<IResult> List(
         string? status, string? station, BaristaDbContext db, IOptions<BaristaOptions> options, TimeProvider clock, CancellationToken ct)
     {
-        if (status is not (null or "active"))
+        if (status is not (null or Active or Recent))
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["status"] = ["Only status=active is supported."] });
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["status"] = ["status must be active or recent."] });
         }
 
         string? stationName = null;
@@ -50,6 +55,21 @@ internal static class TicketEndpoints
         }
 
         var now = clock.GetUtcNow();
+        if (status == Recent)
+        {
+            // The recall dialog: what was made recently, newest first, so a barista can bring a ticket back.
+            var recallSince = now - options.Value.RecallWindow;
+            var recentQuery = db.Tickets.AsNoTracking().Where(t => t.Placed
+                && (t.Status == TicketStatus.Ready || t.Status == TicketStatus.Done) && t.ReadyAt > recallSince);
+            if (stationName is not null)
+            {
+                recentQuery = recentQuery.Where(t => t.Stations.Contains(stationName));
+            }
+
+            var recent = await recentQuery.OrderByDescending(t => t.ReadyAt).ThenByDescending(t => t.Id).Take(50).ToListAsync(ct);
+            return TypedResults.Ok(recent.Select(TicketDto.From).ToList());
+        }
+
         var readySince = now - options.Value.ReadyToDone;
         var cancelledSince = now - options.Value.CancelledVisible;
         var query = db.Tickets.AsNoTracking().Where(t => t.Placed && (

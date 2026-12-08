@@ -1,7 +1,9 @@
 using System.Net.Http.Json;
 using CoffeeShop.Pos;
+using CoffeeShop.Pos.Kds;
 using CoffeeShop.Pos.Orders;
 using CoffeeShop.Web.Shared;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using MudBlazor.Services;
@@ -27,8 +29,9 @@ services.AddSingleton<StaffSession>();
 if (options.Auth.Mode == DeviceAuthModes.Development)
 {
     // Locally the host's POST /dev/token stands in for the device's Entra account.
+    // The device is a counter POS or a barista display: the path it was opened on decides (one kind per device).
     services.AddSingleton<IDeviceTokenProvider>(sp => new DevelopmentDeviceTokenProvider(
-        new HttpClient(), options, sp.GetRequiredService<TimeProvider>(), PosRoles.Device));
+        new HttpClient(), options, sp.GetRequiredService<TimeProvider>(), PosRoles.For(sp.GetRequiredService<NavigationManager>())));
 }
 else
 {
@@ -56,5 +59,9 @@ services.AddSingleton<OrdersHubClient>();
 services.AddSingleton<PosState>();
 services.AddSingleton<Cart>();
 services.AddSingleton<Checkout>();
+services.AddSingleton<KdsHubClient>();
+services.AddSingleton<IKdsFeed>(sp => sp.GetRequiredService<KdsHubClient>());
+services.AddSingleton<TicketBoard>();
+services.AddSingleton<IKdsDevice, BrowserKdsDevice>();
 
 await builder.Build().RunAsync();

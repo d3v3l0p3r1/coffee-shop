@@ -14,6 +14,9 @@ internal sealed class BaristaOptions
     /// <summary>A cancelled ticket stays in the active list (struck through) for this long. Default 30 s.</summary>
     public TimeSpan CancelledVisible { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>The recall list (<c>status=recent</c>) shows tickets made ready in this window. Default 30 min.</summary>
+    public TimeSpan RecallWindow { get; set; } = TimeSpan.FromMinutes(30);
+
     /// <summary>Tickets are deleted after this. Default 7 days.</summary>
     public TimeSpan Retention { get; set; } = TimeSpan.FromDays(7);
 

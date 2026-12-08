@@ -16,7 +16,7 @@ All production code. One deployable ([[src/Host/CoffeeShop.Host/README|CoffeeSho
 | `Host/CoffeeShop.Host` | [[src/Host/CoffeeShop.Host/README\|Host]] | composition root, no business logic |
 | `BuildingBlocks/` | [[src/BuildingBlocks/README\|BuildingBlocks]] | shared infrastructure code for modules |
 | `Modules/<Name>/` | [[src/Modules/README\|Modules]] | business modules, three projects each |
-| `Web/` | [[src/Web/README\|Web]] | shop PWAs (Blazor WebAssembly): the counter POS (T20); KDS (T21) and back office (T22) follow |
+| `Web/` | [[src/Web/README\|Web]] | shop PWAs (Blazor WebAssembly): the counter POS (T20) and the barista display `/kds` (T21); back office (T22) follows |
 
 ## Dependency direction
 

@@ -20,6 +20,9 @@ internal sealed class KdsHub : Hub
     public const string TicketCancelled = nameof(TicketCancelled);
     public const string TicketRemoved = nameof(TicketRemoved);
 
+    /// <summary>Ping interval for displays (default SignalR: 15 s); clients time out after 3 missed pings.</summary>
+    public static readonly TimeSpan KeepAliveInterval = TimeSpan.FromSeconds(5);
+
     public static string StoreGroup(Guid storeId) => $"store:{storeId}";
 
     public override async Task OnConnectedAsync()
