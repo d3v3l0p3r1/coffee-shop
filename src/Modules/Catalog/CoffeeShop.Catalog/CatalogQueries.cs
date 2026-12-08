@@ -7,15 +7,6 @@ namespace CoffeeShop.Catalog;
 
 internal sealed class CatalogQueries(CatalogDbContext db, ICurrentStore store, MenuCache cache) : ICatalogQueries
 {
-    public async Task<MenuItemDto?> GetMenuItemAsync(Guid menuItemId, CancellationToken cancellationToken)
-    {
-        var item = await db.MenuItems.AsNoTracking().Include(i => i.Sizes)
-            .SingleOrDefaultAsync(i => i.Id == menuItemId && !i.IsDeleted, cancellationToken);
-        return item is null
-            ? null
-            : new MenuItemDto(item.Id, item.Name, item.IsAvailable, [.. item.Sizes.OrderBy(s => s.SortOrder).Select(s => new MenuItemSizeDto(s.SizeCode, s.Price))]);
-    }
-
     public Task<MenuDto> GetMenuAsync(CancellationToken cancellationToken) =>
         store.StoreId is { } storeId
             ? cache.GetAsync(storeId, ct => MenuReader.BuildAsync(db, ct), cancellationToken)

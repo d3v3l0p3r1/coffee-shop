@@ -45,7 +45,7 @@ Ingredient ids are plain UUIDs until the ingredient master data of T29. Every en
 
 | Change | Published (key = item id) |
 |---|---|
-| item create/update/delete, a category rename, a modifier group change (every item using it) | `MenuItemChanged` with the full state and `Version + 1` |
+| item create/update/delete, a category rename, a modifier group change (every item using it) | `MenuItemChanged` with the full state (options carry `isAvailable` since T18, so Ordering refuses a sold-out option) and `Version + 1` |
 | a size price changed | `PriceChanged` with the same version |
 | availability | `MenuItemAvailabilityChanged` (reason `Manual`) with the same version |
 | recipe or modifier effects (also for other items sharing the group) | `RecipeChanged` with `Version + 1` |

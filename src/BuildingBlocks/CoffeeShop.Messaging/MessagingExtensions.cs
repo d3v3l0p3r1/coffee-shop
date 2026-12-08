@@ -44,6 +44,7 @@ public static class MessagingExtensions
         services.TryAddScoped<MessageContextAccessor>();
         services.TryAddSingleton<OutboxSignal>();
         services.TryAddScoped<IEventPublisher, OutboxEventPublisher>();
+        services.TryAddSingleton<ISnapshotReader, KafkaSnapshotReader>();
         services.AddHostedService<OutboxRelays>();
         services.TryAddSingleton(sp => new DeadLetterReplayer(
             sp.GetRequiredService<KafkaClientFactory>(), sp.GetRequiredService<IKafkaProducer>(), sp.GetRequiredService<ILogger<DeadLetterReplayer>>()));

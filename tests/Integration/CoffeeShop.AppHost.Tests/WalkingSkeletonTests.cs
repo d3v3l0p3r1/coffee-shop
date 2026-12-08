@@ -11,7 +11,8 @@ using Npgsql;
 namespace CoffeeShop.AppHost.Tests;
 
 /// <summary>
-/// T13 locally (the first end-to-end test): an HTTP request creates an order in Ordering, OrderCreated goes through
+/// T13 locally (the first end-to-end test): a menu item created in Catalog reaches Ordering's menu copy over Kafka
+/// (T18), an HTTP request creates an order priced from that copy with NY sales tax, OrderCreated goes through
 /// Ordering's outbox to Kafka, Payments consumes it through its own group and inbox and charges, PaymentSucceeded
 /// comes back the same way and Ordering marks the order paid. A redelivered OrderCreated has no second effect.
 /// </summary>
@@ -20,6 +21,7 @@ public sealed class WalkingSkeletonTests(AspireFixture aspire)
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
     private static readonly string[] ManagerRole = ["Manager"];
+    private static readonly Guid ManhattanStoreId = Guid.Parse("019b0000-0000-7000-8000-000000000001");
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -27,7 +29,7 @@ public sealed class WalkingSkeletonTests(AspireFixture aspire)
     public async Task An_order_is_paid_through_kafka_and_a_redelivered_event_has_one_effect()
     {
         using var client = aspire.App.CreateHttpClient("host");
-        var storeId = Guid.CreateVersion7();
+        var storeId = ManhattanStoreId; // seeded by migrate with the NYC rate 8.875 % (T17)
 
         // Every API needs a token (T15); locally the development issuer stands in for Entra ID.
         using var token = await client.PostAsJsonAsync("/dev/token", new { roles = ManagerRole, storeId }, Ct);
@@ -48,15 +50,25 @@ public sealed class WalkingSkeletonTests(AspireFixture aspire)
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var menuItemId = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
 
-        var started = Stopwatch.StartNew();
-        using var placed = await client.PostAsJsonAsync("/api/ordering/orders", new
+        var orderId = Guid.CreateVersion7();
+        var body = new
         {
-            customerId = (Guid?)null,
-            storeId,
-            lines = new[] { new { menuItemId, size = "M", quantity = 2 } },
-        }, Ct);
+            orderId,
+            consumptionMode = "ToGo",
+            lines = new[] { new { lineId = Guid.CreateVersion7(), menuItemId, sizeCode = "M", quantity = 2 } },
+        };
+
+        // The item and the store settings reach Ordering's copy through Kafka; until then the quote is 409.
+        var quote = await UntilAsync(async () =>
+        {
+            using var response = await client.PostAsJsonAsync("/api/ordering/orders/quote", body, Ct);
+            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<JsonElement>(Ct) : (JsonElement?)null;
+        });
+        Assert.Equal((0.80m, 9.80m), (quote.GetProperty("taxTotal").GetDecimal(), quote.GetProperty("total").GetDecimal())); // 9.00 × 8.875 % = 0.79875
+
+        var started = Stopwatch.StartNew();
+        using var placed = await client.PostAsJsonAsync("/api/ordering/orders", body, Ct);
         Assert.Equal(HttpStatusCode.Created, placed.StatusCode);
-        var orderId = (await placed.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
 
         var payment = await UntilAsync(async () =>
         {
@@ -65,7 +77,7 @@ public sealed class WalkingSkeletonTests(AspireFixture aspire)
         });
         var paymentLatency = started.Elapsed;
         Assert.Equal("Succeeded", payment.GetProperty("status").GetString());
-        Assert.Equal(9.00m, payment.GetProperty("amount").GetDecimal());
+        Assert.Equal(9.80m, payment.GetProperty("amount").GetDecimal());
 
         await UntilAsync(async () =>
         {

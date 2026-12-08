@@ -56,6 +56,9 @@ public sealed class KafkaOptions
     /// <summary>Run the outbox relays in this process (one per module with a DbContext). Default on.</summary>
     public bool OutboxRelay { get; set; } = true;
 
+    /// <summary>Run the modules' event consumers in this process. Default on; module tests without Kafka turn it off.</summary>
+    public bool Consumers { get; set; } = true;
+
     /// <summary>Fallback poll of the outbox when no in-process commit signals new rows (other replicas). Default 1 s.</summary>
     public TimeSpan OutboxPollInterval { get; set; } = TimeSpan.FromSeconds(1);
 

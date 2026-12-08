@@ -16,8 +16,8 @@ public static class CatalogTopics
 /// <summary>A size of a menu item with its price.</summary>
 public sealed record MenuItemSize(string SizeCode, string Name, decimal Price);
 
-/// <summary>An option inside a modifier group, e.g. oat milk.</summary>
-public sealed record ModifierOption(Guid OptionId, string Name, decimal PriceDelta, IReadOnlyList<string> Allergens);
+/// <summary>An option inside a modifier group, e.g. oat milk. <c>IsAvailable</c> (T18): false while sold out.</summary>
+public sealed record ModifierOption(Guid OptionId, string Name, decimal PriceDelta, IReadOnlyList<string> Allergens, bool IsAvailable = true);
 
 /// <summary>A group of options, e.g. "Milk" (choose 0..1).</summary>
 public sealed record ModifierGroup(Guid GroupId, string Name, int MinSelect, int MaxSelect, IReadOnlyList<ModifierOption> Options);
