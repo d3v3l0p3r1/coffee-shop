@@ -30,6 +30,8 @@ param deployBudget bool = true
 param entraApiAudience string = 'api://coffeeshop-api'
 param entraApiClientId string = ''
 param entraStoreIdClaim string = 'store_id'
+@description('PWA origins allowed by CORS (T15), e.g. https://pos.myshop.com. Empty until the PWAs exist (T20, T22, T37).')
+param pwaOrigins array = []
 
 var tags = { env: 'prod', app: 'coffeeshop', owner: ownerEmail }
 var suffix = take(uniqueString(resourceGroup().id), 6)
@@ -119,7 +121,12 @@ var entraEnv = concat([
 ], empty(entraApiClientId) ? [] : [
   { name: 'Security__Entra__Audiences__1', value: entraApiClientId }
 ])
-var hostEnv = concat(entraEnv, [
+// API surface (T15): trust X-Forwarded-* only from the Container Apps environment's subnet; CORS for the PWAs.
+var corsEnv = [for (origin, i) in pwaOrigins: { name: 'Api__AllowedOrigins__${i}', value: origin }]
+var apiEnv = concat([
+  { name: 'Api__KnownNetworks__0', value: network.outputs.acaSubnetPrefix }
+], corsEnv)
+var hostEnv = concat(entraEnv, apiEnv, [
   { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
   { name: 'ConnectionStrings__coffeeshop', value: 'Host=${postgres.outputs.fqdn};Database=coffeeshop;Username=${identity.outputs.name};Ssl Mode=Require' }
   { name: 'Postgres__EntraAuth', value: 'true' }

@@ -1,6 +1,8 @@
 using System.Net;
 using CoffeeShop.Messaging;
 using CoffeeShop.Modularity;
+using CoffeeShop.Security;
+using CoffeeShop.Security.Testing;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,14 +27,14 @@ public sealed class ModuleSwitchTests
     }
 
     [Fact]
-    public async Task Enabled_modules_answer_the_deployment_ping_and_disabled_ones_do_not()
+    public async Task Enabled_modules_answer_the_deployment_ping_anonymously_and_disabled_ones_do_not()
     {
-        using var host = Start();
+        using var host = TestHosts.Create();
         using var client = host.CreateClient();
         var ct = TestContext.Current.CancellationToken;
 
-        using var ordering = await client.GetAsync(new Uri("/api/ordering/_ping", UriKind.Relative), ct);
-        using var loyalty = await client.GetAsync(new Uri("/api/loyalty/_ping", UriKind.Relative), ct);
+        using var ordering = await client.GetAsync("/api/ordering/_ping", caller: null);
+        using var loyalty = await client.GetAsync("/api/loyalty/_ping", TestCaller.User(CoffeeShopRoles.Admin, storeId: null));
 
         Assert.Equal(HttpStatusCode.OK, ordering.StatusCode);
         Assert.Contains("\"ordering\"", await ordering.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);

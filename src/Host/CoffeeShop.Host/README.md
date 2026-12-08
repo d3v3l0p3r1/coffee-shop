@@ -13,13 +13,15 @@ aliases:
 
 | File | Role |
 |---|---|
-| `Program.cs` | `AddServiceDefaults`, OpenAPI, `AddKafkaMessaging`, Postgres readiness check, `AddCoffeeShopAuthentication` (T14), `AddModules(typeof(CatalogModule), …)` for all seven modules, then `UseCoffeeShopAuthentication` (Entra + staff token → effective user; store and actor → `ScopeContext`), `MapDefaultEndpoints` and `MapModules`. The default-deny policy, rate limits and CORS come with T15. `public partial class Program` for `WebApplicationFactory`. |
+| `Program.cs` | `AddServiceDefaults`, OpenAPI, `AddKafkaMessaging`, Postgres readiness check, `AddCoffeeShopAuthentication` (T14), `AddModules(typeof(CatalogModule), …)` for all seven modules, `AddApiSurface`; pipeline: `UseModuleTags`, exception handler, status code pages, `UseApiSurface`, OpenAPI (Development), `MapDevelopmentIssuer`, `MapDefaultEndpoints`, `MapModules`, `MapPosBootstrap`. `public partial class Program` for `WebApplicationFactory`. |
+| `ApiSurface.cs` | T15, section `Api`: forwarded headers only from `KnownNetworks` (the Container Apps subnet in Azure); strips incoming `X-Internal-*`; `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, no `Server` header; CORS default policy for `AllowedOrigins` (PWA headers incl. `X-Staff-Token`, exposes `ETag`, `Location`, `Retry-After`); body limit `MaxRequestBodyBytes` (256 KB) unless the endpoint has `[RequestSizeLimit]` → 413; then `UseCoffeeShopAuthentication` (default deny) and rate limits: `RateLimits:PerUserPerMinute` 600 per account, `PinSessionsPerDevicePerMinute` 10 on `POST /api/catalog/staff/pin-sessions`, `AnonymousPerIpPerMinute` 120; 429 with `Retry-After`; `/health` and `/alive` are exempt. One OpenAPI document per enabled module (`/openapi/<module>.json`) plus `host` (`/bff`). |
+| `PosBootstrap.cs` | `GET /bff/pos/bootstrap` (policy Device): `{ menu, store, roster, serverTime }` from `ICatalogQueries` (`GetMenuAsync`, `GetCurrentStoreAsync`, `GetStaffRosterAsync`); `ETag` = hash of the content, `If-None-Match` → 304. Mapped only when Catalog is enabled. `store` is null until T17. |
 | `MigrateCommand.cs` | `CoffeeShop.Host migrate [--module <name>]`: runs module migrations through `MigrationRunner` and exits. The host never migrates on startup. |
 | `BootstrapDatabaseCommand.cs` | `CoffeeShop.Host bootstrap-db --principal <identity>`: run once per environment by the `job-coffeeshop-pg-bootstrap` job as the Postgres Entra admin; creates the host identity's role and grants `CONNECT, CREATE, TEMPORARY` on `coffeeshop`. Idempotent. See [[infra/README\|infra]]. |
 | `CoffeeShop.Host.csproj` | Also the container image: `dotnet publish -t:PublishContainer` builds `coffeeshop/host` on `noble-chiseled-extra` (ICU and tzdata, non-root, port 8080). No Dockerfile. Built and deployed by `.github/workflows/deploy.yml` (T12, see [[infra/README\|infra]]). |
 | `appsettings*.json` | Logging, `Security` (Entra and staff token settings, see [[src/BuildingBlocks/CoffeeShop.Security/README\|Security]]), Kafka, module switches, Development connection strings. In Azure: `ConnectionStrings:coffeeshop` without a password and `Postgres:EntraAuth=true` |
 
-Depends on [[src/ServiceDefaults/CoffeeShop.ServiceDefaults/README|ServiceDefaults]], [[src/BuildingBlocks/CoffeeShop.Modularity/README|Modularity]], [[src/BuildingBlocks/CoffeeShop.Security/README|Security]], [[src/BuildingBlocks/CoffeeShop.Messaging/README|Messaging]] and every module implementation project in [[src/Modules/README|Modules]]. Architecture rule 3: the host may use a module only through its `<Name>Module` class.
+Depends on `CoffeeShop.Catalog.Contracts` (POS bootstrap queries), [[src/ServiceDefaults/CoffeeShop.ServiceDefaults/README|ServiceDefaults]], [[src/BuildingBlocks/CoffeeShop.Modularity/README|Modularity]], [[src/BuildingBlocks/CoffeeShop.Security/README|Security]], [[src/BuildingBlocks/CoffeeShop.Messaging/README|Messaging]] and every module implementation project in [[src/Modules/README|Modules]]. Architecture rule 3: the host may use a module only through its `<Name>Module` class.
 
 ## Add a module to the host
 
@@ -28,6 +30,8 @@ Depends on [[src/ServiceDefaults/CoffeeShop.ServiceDefaults/README|ServiceDefaul
 
 ## Endpoints
 
-`/alive`, `/health`, `/openapi/v1.json` (Development), and each enabled module under `/api/<module>`, including `/api/<module>/_ping` for the deployment smoke test. Authentication arrives in T14 (`AddCoffeeShopAuthentication`, commented out in `Program.cs`).
+All paths, owners and access rules: [[docs/routes|route table]]. In short: every endpoint needs a signed-in caller unless it says `AllowAnonymous` (probes, `_ping`, staff JWKS, PSP webhooks, OpenAPI and `/dev/token` in Development); unknown paths answer 401 without a token and 404 with one.
+
+Local runs have no Entra tenant: the AppHost sets `Security__DevelopmentIssuer__Enabled=true`, then `POST /dev/token` with `{ "roles": ["Manager"], "storeId": "<guid>" }` returns a bearer token (see [[src/BuildingBlocks/CoffeeShop.Security/README|Security]]).
 
 Tests: `CoffeeShop.Host.Tests` in [[tests/Integration/README|tests/Integration]].

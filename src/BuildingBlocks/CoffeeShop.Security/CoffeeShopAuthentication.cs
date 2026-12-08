@@ -3,6 +3,7 @@ using Azure.Security.KeyVault.Keys;
 using CoffeeShop.Persistence;
 using CoffeeShop.Security.StaffTokens;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -22,6 +23,18 @@ public static class CoffeeShopAuthentication
 
     /// <summary>JWT bearer scheme that validates Entra ID access tokens for <c>coffeeshop-api</c>.</summary>
     public const string EntraScheme = "Entra";
+
+    /// <summary>
+    /// SignalR hubs (<c>/hubs/*</c>): browsers cannot set headers on a WebSocket, so the tokens may come as query
+    /// parameters <c>access_token</c>, <c>staff_token</c> and <c>override_token</c> there, and only there.
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, string> HubQueryNames = new Dictionary<string, string>
+    {
+        [CoffeeShopHeaders.StaffToken] = "staff_token",
+        [CoffeeShopHeaders.OverrideToken] = "override_token",
+    };
+
+    internal static bool IsHubRequest(HttpRequest request) => request.Path.StartsWithSegments("/hubs");
 
     /// <summary>
     /// Entra JWT bearer, the CoffeeShop scheme (default), the role policies of <see cref="CoffeeShopPolicies"/>,
@@ -49,10 +62,23 @@ public static class CoffeeShopAuthentication
                 options.TokenValidationParameters.ValidAudiences = entra.Audiences;
                 options.TokenValidationParameters.NameClaimType = CoffeeShopClaims.ObjectId;
                 options.TokenValidationParameters.RoleClaimType = CoffeeShopClaims.Role;
+                options.Events = new JwtBearerEvents
+                {
+                    OnMessageReceived = context =>
+                    {
+                        if (IsHubRequest(context.Request) && context.Request.Query["access_token"].ToString() is { Length: > 0 } token)
+                        {
+                            context.Token = token;
+                        }
+
+                        return Task.CompletedTask;
+                    },
+                };
             })
             .AddScheme<AuthenticationSchemeOptions, CoffeeShopAuthenticationHandler>(Scheme, configureOptions: null);
 
         builder.Services.AddAuthorization(CoffeeShopPolicies.Configure);
+        builder.AddDevelopmentIssuer();
         return builder;
     }
 

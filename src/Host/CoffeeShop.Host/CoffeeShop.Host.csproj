@@ -20,6 +20,8 @@
     <ProjectReference Include="..\..\BuildingBlocks\CoffeeShop.Persistence\CoffeeShop.Persistence.csproj" />
     <ProjectReference Include="..\..\BuildingBlocks\CoffeeShop.Security\CoffeeShop.Security.csproj" />
     <ProjectReference Include="..\..\Modules\Catalog\CoffeeShop.Catalog\CoffeeShop.Catalog.csproj" />
+    <!-- POS bootstrap composes Catalog's read-only queries (allowed: a .Contracts project). -->
+    <ProjectReference Include="..\..\Modules\Catalog\CoffeeShop.Catalog.Contracts\CoffeeShop.Catalog.Contracts.csproj" />
     <ProjectReference Include="..\..\Modules\Ordering\CoffeeShop.Ordering\CoffeeShop.Ordering.csproj" />
     <ProjectReference Include="..\..\Modules\Payments\CoffeeShop.Payments\CoffeeShop.Payments.csproj" />
     <ProjectReference Include="..\..\Modules\Barista\CoffeeShop.Barista\CoffeeShop.Barista.csproj" />

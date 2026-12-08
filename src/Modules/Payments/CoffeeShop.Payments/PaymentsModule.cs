@@ -21,6 +21,12 @@ public sealed class PaymentsModule : IModule
 
     string IModule.Name => Name;
 
+    /// <summary>PSP webhooks: anonymous, no CORS, body up to 1 MB; the signature is checked here (T23).</summary>
+    public const string WebhookPrefix = "/webhooks/psp";
+
+    /// <inheritdoc />
+    public IReadOnlyCollection<string> ExtraRoutePrefixes => [WebhookPrefix];
+
     /// <inheritdoc />
     public void Register(IHostApplicationBuilder builder)
     {
@@ -38,6 +44,14 @@ public sealed class PaymentsModule : IModule
         var payments = app.MapGroup($"/api/{Name}").WithTags(Name);
         payments.MapGet("/by-order/{orderId:guid}", GetByOrder);
         payments.MapPost("/{id:guid}/refund", Refund);
+
+        // Route reserved and reachable without a token (T15); Stripe events and signature checks arrive with T23.
+        app.MapPost($"{WebhookPrefix}/{{provider}}", (string provider) => TypedResults.Problem(
+                $"Webhooks from '{provider}' are not handled yet (T23).", statusCode: StatusCodes.Status501NotImplemented))
+            .AllowAnonymous()
+            .WithMetadata(new Microsoft.AspNetCore.Cors.DisableCorsAttribute())
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(1024 * 1024))
+            .ExcludeFromDescription();
     }
 
     private static async Task<IResult> GetByOrder(Guid orderId, PaymentsDbContext db, CancellationToken ct) =>

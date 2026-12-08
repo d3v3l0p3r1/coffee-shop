@@ -24,3 +24,6 @@ param budgetAmount = 100
 // Staff sign-in (T14): values printed by infra/entra/setup-entra.sh.
 param entraApiClientId = readEnvironmentVariable('COFFEESHOP_ENTRA_API_CLIENT_ID', '')
 param entraStoreIdClaim = readEnvironmentVariable('COFFEESHOP_ENTRA_STORE_CLAIM', 'store_id')
+
+// CORS origins of the PWAs (T15), comma-separated, e.g. https://pos.myshop.com,https://admin.myshop.com
+param pwaOrigins = empty(readEnvironmentVariable('COFFEESHOP_PWA_ORIGINS', '')) ? [] : split(readEnvironmentVariable('COFFEESHOP_PWA_ORIGINS', ''), ',')

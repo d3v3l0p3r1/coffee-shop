@@ -19,6 +19,7 @@ namespace CoffeeShop.AppHost.Tests;
 public sealed class WalkingSkeletonTests(AspireFixture aspire)
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
+    private static readonly string[] ManagerRole = ["Manager"];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -27,6 +28,12 @@ public sealed class WalkingSkeletonTests(AspireFixture aspire)
     {
         using var client = aspire.App.CreateHttpClient("host");
         var storeId = Guid.CreateVersion7();
+
+        // Every API needs a token (T15); locally the development issuer stands in for Entra ID.
+        using var token = await client.PostAsJsonAsync("/dev/token", new { roles = ManagerRole, storeId }, Ct);
+        token.EnsureSuccessStatusCode();
+        var accessToken = (await token.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("accessToken").GetString();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
 
         using var created = await client.PostAsJsonAsync("/api/catalog/menu", new
         {

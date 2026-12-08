@@ -25,6 +25,12 @@ public interface IModule
     /// <summary>Query interfaces of other modules that this module needs.</summary>
     IReadOnlyCollection<Type> RequiredQueries => [];
 
+    /// <summary>
+    /// Route prefixes besides <c>/api/&lt;name&gt;</c> that the module maps (T15): its SignalR hub (<c>/hubs/kds</c>) or
+    /// an anonymous webhook (<c>/webhooks/psp</c>). Any other route fails at startup.
+    /// </summary>
+    IReadOnlyCollection<string> ExtraRoutePrefixes => [];
+
     /// <summary>Registers DbContext, handlers, query implementations and options. Not called when disabled.</summary>
     void Register(IHostApplicationBuilder builder);
 

@@ -14,7 +14,6 @@ using CoffeeShop.Security;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
-builder.Services.AddOpenApi();
 builder.AddKafkaMessaging();
 if (builder.Configuration.GetConnectionString("coffeeshop") is { Length: > 0 } database)
 {
@@ -32,6 +31,7 @@ builder.AddModules(
     typeof(InventoryModule),
     typeof(LoyaltyModule),
     typeof(NotificationsModule));
+builder.AddApiSurface();   // forwarded headers, CORS, body and rate limits, per-module OpenAPI (T15)
 
 var app = builder.Build();
 
@@ -45,18 +45,22 @@ if (args is ["bootstrap-db", ..])
     return await app.BootstrapDatabaseAsync(args);
 }
 
+app.UseModuleTags();   // module=<name> on request activities, also for rejected requests
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+// Ingress headers, CORS, body limit, Entra + staff token → effective user and ScopeContext (T14), rate limits.
+// Every endpoint needs a signed-in caller unless it says AllowAnonymous (default deny).
+app.UseApiSurface();
+
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();   // /openapi/<module>.json and /openapi/host.json
 }
 
-app.UseExceptionHandler();
-
-app.UseStatusCodePages();
-// Entra token + staff token → effective user; store and actor → ScopeContext (T14). Default policy and rate limits: T15.
-app.UseCoffeeShopAuthentication();
+app.MapDevelopmentIssuer();   // POST /dev/token, only with Security:DevelopmentIssuer:Enabled in Development
 app.MapDefaultEndpoints();
 app.MapModules();
+app.MapPosBootstrap();
 
 await app.RunAsync();
 return 0;

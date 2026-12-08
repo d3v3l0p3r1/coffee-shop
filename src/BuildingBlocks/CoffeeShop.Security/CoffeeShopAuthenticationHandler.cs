@@ -96,6 +96,12 @@ internal sealed class CoffeeShopAuthenticationHandler(
     private async Task<StaffTokenClaims?> StaffFromHeaderAsync(string header, Guid storeId, Guid deviceId)
     {
         var value = Request.Headers[header].ToString();
+        if (value.Length == 0 && CoffeeShopAuthentication.IsHubRequest(Request)
+            && CoffeeShopAuthentication.HubQueryNames.TryGetValue(header, out var queryName))
+        {
+            value = Request.Query[queryName].ToString();
+        }
+
         if (value.Length == 0)
         {
             return null;
