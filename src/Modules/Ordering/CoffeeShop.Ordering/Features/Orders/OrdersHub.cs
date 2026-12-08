@@ -1,7 +1,6 @@
 using System.Data.Common;
 using CoffeeShop.Security;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
 
