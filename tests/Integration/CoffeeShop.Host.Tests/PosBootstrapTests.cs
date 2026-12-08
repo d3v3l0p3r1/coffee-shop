@@ -41,6 +41,17 @@ public sealed class PosBootstrapTests : IAsyncLifetime
     {
         var manager = TestCaller.User(CoffeeShopRoles.Manager, _store);
         var device = TestCaller.Device(_store);
+        await SendAsync(TestCaller.User(CoffeeShopRoles.Owner, _store), HttpMethod.Post, "/api/catalog/stores", new
+        {
+            id = _store,
+            name = "Manhattan",
+            timeZone = "America/New_York",
+            currency = "USD",
+            taxJurisdiction = "NY-NYC",
+            cashMaxBill = 100m,
+            cashRoundingIncrement = 0.05m,
+            businessDayStartsAt = "04:00",
+        });
         var categoryId = Guid.CreateVersion7();
         await SendAsync(manager, HttpMethod.Post, "/api/catalog/admin/categories", new { id = categoryId, name = "Coffee" });
         await SendAsync(manager, HttpMethod.Post, "/api/catalog/admin/items", new
@@ -59,7 +70,7 @@ public sealed class PosBootstrapTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal("Latte", body.GetProperty("menu").GetProperty("categories")[0].GetProperty("items")[0].GetProperty("name").GetString());
         Assert.Equal("Ana K.", body.GetProperty("roster").EnumerateArray().Single().GetProperty("displayName").GetString());
-        Assert.Equal(JsonValueKind.Null, body.GetProperty("store").ValueKind);   // stores arrive with T17
+        Assert.Equal(("Manhattan", "America/New_York", "USD"), (body.GetProperty("store").GetProperty("name").GetString(), body.GetProperty("store").GetProperty("timeZone").GetString(), body.GetProperty("store").GetProperty("currency").GetString()));
         Assert.True(body.GetProperty("serverTime").GetDateTimeOffset() > DateTimeOffset.UtcNow.AddMinutes(-1));
 
         using var unchanged = new HttpRequestMessage(HttpMethod.Get, "/bff/pos/bootstrap");

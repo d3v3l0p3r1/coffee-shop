@@ -21,8 +21,13 @@ internal sealed class CatalogQueries(CatalogDbContext db, ICurrentStore store, M
             ? cache.GetAsync(storeId, ct => MenuReader.BuildAsync(db, ct), cancellationToken)
             : Task.FromResult(new MenuDto("\"empty\"", [], []));
 
-    // Stores and their settings arrive with T17; until then the POS gets no store block.
-    public Task<StoreDto?> GetCurrentStoreAsync(CancellationToken cancellationToken) => Task.FromResult<StoreDto?>(null);
+    public async Task<StoreDto?> GetCurrentStoreAsync(CancellationToken cancellationToken) =>
+        store.StoreId is not { } storeId
+            ? null
+            : await db.Stores.AsNoTracking()
+                .Where(s => s.Id == storeId)
+                .Select(s => new StoreDto(s.Id, s.Name, s.TimeZone, s.Currency))
+                .SingleOrDefaultAsync(cancellationToken);
 
     public async Task<IReadOnlyList<StaffRosterEntryDto>> GetStaffRosterAsync(CancellationToken cancellationToken) =>
         store.StoreId is null

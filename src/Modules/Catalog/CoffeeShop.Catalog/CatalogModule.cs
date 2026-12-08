@@ -3,6 +3,7 @@ using CoffeeShop.Catalog.Contracts;
 using CoffeeShop.Catalog.Features.Images;
 using CoffeeShop.Catalog.Features.Menu;
 using CoffeeShop.Catalog.Features.Staff;
+using CoffeeShop.Catalog.Features.Stores;
 using CoffeeShop.Modularity;
 using CoffeeShop.Persistence;
 using CoffeeShop.Security;
@@ -14,7 +15,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace CoffeeShop.Catalog;
 
-/// <summary>Catalog module: menu (categories, items, sizes, modifiers, combos, recipes, images), staff profiles and PIN sign-in. Owns the <c>catalog</c> schema.</summary>
+/// <summary>Catalog module: menu (categories, items, sizes, modifiers, combos, recipes, images), stores and sales tax settings, staff profiles and PIN sign-in. Owns the <c>catalog</c> schema.</summary>
 public sealed class CatalogModule : IModule
 {
     /// <summary>Module name: route prefix, schema and consumer group.</summary>
@@ -35,6 +36,8 @@ public sealed class CatalogModule : IModule
         builder.Services.AddScoped<MenuPublisher>();
         builder.Services.Configure<JsonOptions>(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         builder.Services.AddSingleton(MenuImageStore(builder));
+        builder.Services.Configure<SeedStoreOptions>(builder.Configuration.GetSection(SeedStoreOptions.SectionName));
+        builder.Services.AddSingleton<IModuleDataSeed, StoreSeed>();
         builder.AddStaffTokens();
     }
 
@@ -45,6 +48,7 @@ public sealed class CatalogModule : IModule
         app.MapMenu();
         app.MapMenuSetup();
         app.MapMenuImages();
+        app.MapStores();
         app.MapStaff();
     }
 
