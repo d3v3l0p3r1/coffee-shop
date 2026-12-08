@@ -60,7 +60,8 @@ internal sealed class KafkaProducer : IKafkaProducer, IDisposable
             headers.Add(EventHeaders.TraceState, Encoding.UTF8.GetBytes(traceState));
         }
 
-        await _producer.ProduceAsync(message.Topic, new Message<string, string> { Key = message.Key, Value = message.Payload, Headers = headers }, cancellationToken);
+        // A null payload is a tombstone: the default string serializer sends it as a null value.
+        await _producer.ProduceAsync(message.Topic, new Message<string, string> { Key = message.Key, Value = message.Payload!, Headers = headers }, cancellationToken);
         MessagingTelemetry.Produced.Add(1, new KeyValuePair<string, object?>("messaging.destination.name", message.Topic));
     }
 
@@ -70,22 +71,39 @@ internal sealed class KafkaProducer : IKafkaProducer, IDisposable
         _producer.Dispose();
     }
 
-    /// <summary>Builds the message for an event with the CloudEvents envelope.</summary>
-    internal static OutgoingMessage Build<TEvent>(string key, TEvent @event, MessageContext? cause, Guid? messageId = null)
+    /// <summary>Builds the message for an event with the CloudEvents envelope, for the event's own topic or <paramref name="topic"/>.</summary>
+    internal static OutgoingMessage Build<TEvent>(string key, TEvent @event, MessageContext? cause, Guid? messageId = null, string? topic = null)
         where TEvent : IntegrationEvent
     {
         var descriptor = EventTypeRegistry.Describe(typeof(TEvent));
-        var module = descriptor.Type.Split('.') is [_, var name, ..] ? name : "unknown";
+        var headers = Headers(descriptor.Type, key, @event.StoreId, @event.OccurredAt, cause, messageId);
+        return new OutgoingMessage(topic ?? descriptor.Topic, key, JsonSerializer.Serialize(@event, EventSerialization.Options), headers);
+    }
+
+    /// <summary>
+    /// Builds a tombstone (null value) for <paramref name="key"/> on a compacted <paramref name="topic"/>: compaction then
+    /// drops the key. The headers name the event type the key carried, so a reader knows what was deleted.
+    /// </summary>
+    internal static OutgoingMessage BuildTombstone<TEvent>(string topic, string key, Guid storeId, DateTimeOffset occurredAt, MessageContext? cause)
+        where TEvent : IntegrationEvent
+    {
+        var descriptor = EventTypeRegistry.Describe(typeof(TEvent));
+        return new OutgoingMessage(topic, key, Payload: null, Headers(descriptor.Type, key, storeId, occurredAt, cause, messageId: null));
+    }
+
+    private static Dictionary<string, string> Headers(string type, string key, Guid storeId, DateTimeOffset occurredAt, MessageContext? cause, Guid? messageId)
+    {
+        var module = type.Split('.') is [_, var name, ..] ? name : "unknown";
         var headers = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [EventHeaders.SpecVersion] = EventHeaders.SpecVersionValue,
             [EventHeaders.Id] = (messageId ?? Guid.CreateVersion7()).ToString(),
-            [EventHeaders.Type] = descriptor.Type,
+            [EventHeaders.Type] = type,
             [EventHeaders.Source] = $"/coffeeshop/{module}",
-            [EventHeaders.Time] = @event.OccurredAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
+            [EventHeaders.Time] = occurredAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
             [EventHeaders.Subject] = key,
             [EventHeaders.ContentType] = EventHeaders.JsonContentType,
-            [EventHeaders.StoreId] = @event.StoreId.ToString(),
+            [EventHeaders.StoreId] = storeId.ToString(),
             [EventHeaders.CorrelationId] = cause?.CorrelationId ?? key,
         };
         if (cause is not null)
@@ -102,6 +120,6 @@ internal sealed class KafkaProducer : IKafkaProducer, IDisposable
             }
         }
 
-        return new OutgoingMessage(descriptor.Topic, key, JsonSerializer.Serialize(@event, EventSerialization.Options), headers);
+        return headers;
     }
 }

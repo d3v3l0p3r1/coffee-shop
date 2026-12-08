@@ -25,6 +25,9 @@ public static class CoffeeShopPolicies
     /// <summary>PosDevice, KdsDevice.</summary>
     public const string Device = nameof(Device);
 
+    /// <summary>PosDevice, KdsDevice, Manager, Owner, Admin: read models both the shop devices and managers need (the menu).</summary>
+    public const string DeviceOrManager = nameof(DeviceOrManager);
+
     /// <summary>
     /// A Manager (or higher) is signed in, or the request carries a valid manager override token
     /// (<see cref="CoffeeShopHeaders.OverrideToken"/>). Use <see cref="RequireManagerOverride{TBuilder}"/>.
@@ -39,6 +42,7 @@ public static class CoffeeShopPolicies
         [Manager] = [CoffeeShopRoles.Manager, CoffeeShopRoles.Owner, CoffeeShopRoles.Admin],
         [Owner] = [CoffeeShopRoles.Owner, CoffeeShopRoles.Admin],
         [Device] = [CoffeeShopRoles.PosDevice, CoffeeShopRoles.KdsDevice],
+        [DeviceOrManager] = [CoffeeShopRoles.PosDevice, CoffeeShopRoles.KdsDevice, CoffeeShopRoles.Manager, CoffeeShopRoles.Owner, CoffeeShopRoles.Admin],
     };
 
     /// <summary>

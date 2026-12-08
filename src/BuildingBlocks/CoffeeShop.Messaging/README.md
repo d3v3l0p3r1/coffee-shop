@@ -37,6 +37,8 @@ events.Publish(order.Id.ToString(), new OrderCreated(...) { StoreId = order.Stor
 await db.SaveChangesAsync(ct);   // the order and the event commit together
 ```
 
+**Snapshots (compacted topics, T16):** `events.PublishSnapshot(topic, key, state)` writes the latest full state of an entity for a compacted topic of `TopicCatalog` (e.g. `catalog.menu-snapshot.v1`, key `menu:{id}`); `events.PublishTombstone<TEvent>(topic, key, storeId)` writes a null value, so compaction drops the key. Both go through the outbox like `Publish` (a tombstone row holds jsonb `null`; the relay sends it as a null Kafka value). Other topics are refused. Consumers skip tombstones.
+
 `IKafkaProducer` is for the outbox relay, retry/DLQ routing and the DLQ replay tool only.
 
 ## Outbox and inbox (T09)

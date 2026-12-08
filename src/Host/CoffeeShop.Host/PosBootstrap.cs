@@ -15,7 +15,7 @@ internal static class PosBootstrap
 {
     public const string Path = "/bff/pos/bootstrap";
 
-    public sealed record Response(IReadOnlyList<MenuItemDto> Menu, StoreDto? Store, IReadOnlyList<StaffRosterEntryDto> Roster, DateTimeOffset ServerTime);
+    public sealed record Response(MenuDto Menu, StoreDto? Store, IReadOnlyList<StaffRosterEntryDto> Roster, DateTimeOffset ServerTime);
 
     public static WebApplication MapPosBootstrap(this WebApplication app)
     {

@@ -35,11 +35,15 @@ public sealed class WalkingSkeletonTests(AspireFixture aspire)
         var accessToken = (await token.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("accessToken").GetString();
         client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
 
-        using var created = await client.PostAsJsonAsync("/api/catalog/menu", new
+        var categoryId = Guid.CreateVersion7();
+        using var category = await client.PostAsJsonAsync("/api/catalog/admin/categories", new { id = categoryId, name = "Coffee" }, Ct);
+        Assert.Equal(HttpStatusCode.Created, category.StatusCode);
+        using var created = await client.PostAsJsonAsync("/api/catalog/admin/items", new
         {
+            categoryId,
             name = "Latte",
-            category = "coffee",
-            sizes = new[] { new { size = "M", price = 4.50m } },
+            taxCategory = "PreparedFoodAndDrink",
+            sizes = new[] { new { sizeCode = "M", name = "Medium", price = 4.50m } },
         }, Ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var menuItemId = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();

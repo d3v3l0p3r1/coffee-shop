@@ -1,3 +1,5 @@
+using CoffeeShop.Ordering.Contracts;
+
 namespace CoffeeShop.Catalog.Contracts;
 
 /// <summary>
@@ -15,8 +17,11 @@ public interface ICatalogQueries
     /// <summary>Returns the menu item with its current sizes and prices, or <see langword="null"/>.</summary>
     Task<MenuItemDto?> GetMenuItemAsync(Guid menuItemId, CancellationToken cancellationToken);
 
-    /// <summary>The whole menu, available and sold-out items, ordered by category and name.</summary>
-    Task<IReadOnlyList<MenuItemDto>> GetMenuAsync(CancellationToken cancellationToken);
+    /// <summary>
+    /// The menu of the current store as the POS shows it: active categories with their non-deleted items (available and
+    /// sold out), and the modifier groups those items use. The same document as <c>GET /api/catalog/menu</c>, cached.
+    /// </summary>
+    Task<MenuDto> GetMenuAsync(CancellationToken cancellationToken);
 
     /// <summary>Settings of the current store, or <see langword="null"/> while stores are not configured (T17).</summary>
     Task<StoreDto?> GetCurrentStoreAsync(CancellationToken cancellationToken);
@@ -30,6 +35,45 @@ public sealed record StoreDto(Guid Id, string Name, string TimeZone, string Curr
 
 /// <summary>One entry of the staff roster.</summary>
 public sealed record StaffRosterEntryDto(Guid Id, string DisplayName, string Role);
+
+/// <summary>The menu of one store (T16). <see cref="ETag"/> changes whenever the content changes.</summary>
+public sealed record MenuDto(string ETag, IReadOnlyList<MenuCategoryDto> Categories, IReadOnlyList<MenuModifierGroupDto> ModifierGroups);
+
+/// <summary>An active category with its items, in menu order.</summary>
+public sealed record MenuCategoryDto(Guid Id, string Name, int SortOrder, IReadOnlyList<MenuEntryDto> Items);
+
+/// <summary>An item on the menu. <see cref="ModifierGroupIds"/> point into <see cref="MenuDto.ModifierGroups"/>.</summary>
+public sealed record MenuEntryDto(
+    Guid Id,
+    string Name,
+    string? Description,
+    TaxCategory TaxCategory,
+    Station Station,
+    bool IsCombo,
+    IReadOnlyList<MenuComboComponentDto> ComboComponents,
+    IReadOnlyList<MenuSizeDto> Sizes,
+    IReadOnlyList<Guid> ModifierGroupIds,
+    IReadOnlyList<string> Allergens,
+    int? Calories,
+    MenuImageDto? Image,
+    bool IsAvailable,
+    string? AvailabilityReason,
+    long Version);
+
+/// <summary>A size with its price in the store currency.</summary>
+public sealed record MenuSizeDto(string SizeCode, string Name, decimal Price);
+
+/// <summary>A part of a combo.</summary>
+public sealed record MenuComboComponentDto(Guid MenuItemId, string? SizeCode, int Quantity);
+
+/// <summary>URLs of the item image: 800 px and 200 px WebP.</summary>
+public sealed record MenuImageDto(string Url, string ThumbnailUrl);
+
+/// <summary>A modifier group, e.g. "Milk" (choose 0..1).</summary>
+public sealed record MenuModifierGroupDto(Guid Id, string Name, int MinSelect, int MaxSelect, IReadOnlyList<MenuModifierOptionDto> Options);
+
+/// <summary>An option of a modifier group.</summary>
+public sealed record MenuModifierOptionDto(Guid Id, string Name, decimal PriceDelta, IReadOnlyList<string> Allergens, bool IsAvailable);
 
 /// <summary>A menu item as seen by other modules.</summary>
 public sealed record MenuItemDto(Guid Id, string Name, bool IsAvailable, IReadOnlyList<MenuItemSizeDto> Sizes);

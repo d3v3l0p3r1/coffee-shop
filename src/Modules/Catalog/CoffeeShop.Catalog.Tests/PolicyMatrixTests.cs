@@ -1,8 +1,10 @@
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using CoffeeShop.Security;
 using CoffeeShop.Security.Testing;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -15,7 +17,7 @@ namespace CoffeeShop.Catalog.Tests;
 /// </summary>
 [Trait("Category", "Integration")]
 [Collection(CatalogAppCollection.Name)]
-public sealed class PolicyMatrixTests(CatalogApp catalog)
+public sealed partial class PolicyMatrixTests(CatalogApp catalog)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -40,6 +42,8 @@ public sealed class PolicyMatrixTests(CatalogApp catalog)
 
         var endpoints = Endpoints();
         Assert.Contains(endpoints, e => e.Pattern == "/api/catalog/staff/pin-sessions");
+        Assert.Contains(endpoints, e => e.Pattern == "/api/catalog/admin/items/{id:guid}/availability");
+        Assert.All(endpoints, e => Assert.True(e.Policies.Length > 0 || e.Anonymous, $"{e.Method} {e.Pattern} declares no access"));
 
         var failures = new List<string>();
         foreach (var endpoint in endpoints)
@@ -55,7 +59,7 @@ public sealed class PolicyMatrixTests(CatalogApp catalog)
             }
         }
 
-        Assert.Empty(failures);
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
 
     private static Access Expected(EndpointInfo endpoint, TestCaller? caller)
@@ -75,9 +79,14 @@ public sealed class PolicyMatrixTests(CatalogApp catalog)
 
     private async Task<Access> CallAsync(EndpointInfo endpoint, TestCaller? caller)
     {
-        var path = endpoint.Pattern.Replace("{id:guid}", Guid.CreateVersion7().ToString(), StringComparison.Ordinal);
+        var path = RouteValue().Replace(endpoint.Pattern, m => m.Value.EndsWith(":guid}", StringComparison.Ordinal) ? Guid.CreateVersion7().ToString() : "x");
         using var request = new HttpRequestMessage(new HttpMethod(endpoint.Method), path);
-        if (endpoint.Method is "POST" or "PUT")
+        if (endpoint.Multipart)
+        {
+            // Routing answers 415 to any other content type before authorization runs.
+            request.Content = new MultipartFormDataContent { { new ByteArrayContent([1]), "file", "x.png" } };
+        }
+        else if (endpoint.Method is "POST" or "PUT" or "PATCH")
         {
             request.Content = new StringContent("{}", Encoding.UTF8, "application/json");
         }
@@ -93,7 +102,10 @@ public sealed class PolicyMatrixTests(CatalogApp catalog)
         };
     }
 
-    // Endpoints that declare access. The scaffold menu endpoints get their roles with T16 (default deny: T15).
+    [GeneratedRegex("\\{[^}]+\\}")]
+    private static partial Regex RouteValue();
+
+    // Every Catalog endpoint: each one declares its policies or is anonymous (default deny catches the rest, T15).
     private List<EndpointInfo> Endpoints() =>
         [.. catalog.App.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText!.StartsWith("/api/catalog/", StringComparison.Ordinal))
@@ -101,8 +113,9 @@ public sealed class PolicyMatrixTests(CatalogApp catalog)
                 e.RoutePattern.RawText!,
                 e.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Single(),
                 [.. e.RequiredPolicies()],
-                e.Metadata.GetMetadata<IAllowAnonymous>() is not null))
-            .Where(e => e.Policies.Length > 0 || e.Anonymous)];
+                e.Metadata.GetMetadata<IAllowAnonymous>() is not null,
+                e.Metadata.GetMetadata<IAcceptsMetadata>()?.ContentTypes.Contains("multipart/form-data") == true))
+            ];
 
     private enum Access
     {
@@ -111,5 +124,5 @@ public sealed class PolicyMatrixTests(CatalogApp catalog)
         Forbidden,
     }
 
-    private sealed record EndpointInfo(string Pattern, string Method, string[] Policies, bool Anonymous);
+    private sealed record EndpointInfo(string Pattern, string Method, string[] Policies, bool Anonymous, bool Multipart);
 }

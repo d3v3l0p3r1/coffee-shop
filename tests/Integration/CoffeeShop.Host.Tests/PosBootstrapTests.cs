@@ -41,7 +41,15 @@ public sealed class PosBootstrapTests : IAsyncLifetime
     {
         var manager = TestCaller.User(CoffeeShopRoles.Manager, _store);
         var device = TestCaller.Device(_store);
-        await SendAsync(manager, HttpMethod.Post, "/api/catalog/menu", new { name = "Latte", category = "coffee", sizes = new[] { new { size = "M", price = 4.50m } } });
+        var categoryId = Guid.CreateVersion7();
+        await SendAsync(manager, HttpMethod.Post, "/api/catalog/admin/categories", new { id = categoryId, name = "Coffee" });
+        await SendAsync(manager, HttpMethod.Post, "/api/catalog/admin/items", new
+        {
+            categoryId,
+            name = "Latte",
+            taxCategory = "PreparedFoodAndDrink",
+            sizes = new[] { new { sizeCode = "M", name = "Medium", price = 4.50m } },
+        });
         await SendAsync(manager, HttpMethod.Post, "/api/catalog/staff", new { displayName = "Ana K.", role = CoffeeShopRoles.Cashier, pin = "4821" });
 
         using var first = await _client.GetAsync("/bff/pos/bootstrap", device);
@@ -49,7 +57,7 @@ public sealed class PosBootstrapTests : IAsyncLifetime
         var etag = first.Headers.ETag!;
 
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-        Assert.Contains(body.GetProperty("menu").EnumerateArray(), m => m.GetProperty("name").GetString() == "Latte");
+        Assert.Equal("Latte", body.GetProperty("menu").GetProperty("categories")[0].GetProperty("items")[0].GetProperty("name").GetString());
         Assert.Equal("Ana K.", body.GetProperty("roster").EnumerateArray().Single().GetProperty("displayName").GetString());
         Assert.Equal(JsonValueKind.Null, body.GetProperty("store").ValueKind);   // stores arrive with T17
         Assert.True(body.GetProperty("serverTime").GetDateTimeOffset() > DateTimeOffset.UtcNow.AddMinutes(-1));

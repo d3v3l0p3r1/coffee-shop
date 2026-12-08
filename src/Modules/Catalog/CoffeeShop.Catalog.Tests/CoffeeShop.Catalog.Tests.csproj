@@ -7,5 +7,6 @@
   <ItemGroup>
     <ProjectReference Include="..\CoffeeShop.Catalog\CoffeeShop.Catalog.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Security.Testing\CoffeeShop.Security.Testing.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\CoffeeShop.Messaging.Testing\CoffeeShop.Messaging.Testing.csproj" />
   </ItemGroup>
 </Project>

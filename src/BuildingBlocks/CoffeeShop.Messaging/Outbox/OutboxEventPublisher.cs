@@ -17,7 +17,35 @@ internal sealed class OutboxEventPublisher(IServiceProvider services, MessageCon
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(@event);
-        var message = KafkaProducer.Build(key, @event, messageContext.Current);
+        Add(KafkaProducer.Build(key, @event, messageContext.Current), @event.StoreId);
+    }
+
+    public void PublishSnapshot<TEvent>(string topic, string key, TEvent state)
+        where TEvent : IntegrationEvent
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(state);
+        Add(KafkaProducer.Build(key, state, messageContext.Current, topic: Compacted(topic)), state.StoreId);
+    }
+
+    public void PublishTombstone<TEvent>(string topic, string key, Guid storeId)
+        where TEvent : IntegrationEvent
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        Add(KafkaProducer.BuildTombstone<TEvent>(Compacted(topic), key, storeId, clock.GetUtcNow(), messageContext.Current), storeId);
+    }
+
+    /// <summary>JSON of a tombstone row: jsonb <c>null</c>; the relay sends it as a null Kafka value.</summary>
+    internal const string TombstonePayload = "null";
+
+    private static string Compacted(string topic) =>
+        TopicCatalog.All.Any(t => t.Name == topic && t.Compacted)
+            ? topic
+            : throw new ArgumentException($"'{topic}' is not a compacted topic of TopicCatalog; snapshots and tombstones go to compacted topics only.", nameof(topic));
+
+    private void Add(OutgoingMessage message, Guid storeId)
+    {
+        var key = message.Key;
         var type = message.Headers[EventHeaders.Type];
         var module = ModuleOf(type);
         var registration = services.GetServices<ModuleDbContext>().FirstOrDefault(m => m.Schema == module)
@@ -27,11 +55,11 @@ internal sealed class OutboxEventPublisher(IServiceProvider services, MessageCon
         db.Set<OutboxMessage>().Add(new OutboxMessage
         {
             Id = Guid.Parse(message.Headers[EventHeaders.Id]),
-            StoreId = @event.StoreId,
+            StoreId = storeId,
             Topic = message.Topic,
             MessageKey = key,
             Type = type,
-            Payload = message.Payload,
+            Payload = message.Payload ?? TombstonePayload,
             Headers = JsonSerializer.Serialize(message.Headers),
             CreatedAt = NextCreatedAt(clock.GetUtcNow()),
         });

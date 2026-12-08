@@ -160,6 +160,11 @@ internal sealed partial class ModuleConsumer(
             originTopic = Header(headers, RetryHeaders.OriginTopic) ?? originTopic;
         }
 
+        if (result.Message.Value is null)
+        {
+            return true; // a tombstone on a compacted topic: no event to handle
+        }
+
         if (Header(headers, EventHeaders.Type) is not { } type || !_byType.TryGetValue(type, out var handler))
         {
             return true; // a topic carries several event types; this module does not handle this one
