@@ -6,7 +6,7 @@ namespace CoffeeShop.Web.Shared;
 
 /// <summary>
 /// Connection to <c>/hubs/orders</c> (T18): order status changes of the device's store. Reconnects on its own; after a
-/// reconnect <see cref="Reconnected"/> tells screens to re-read what they show.
+/// reconnect <see cref="Reconnected"/> tells screens to re-read what they show; <see cref="MenuChanged"/> asks for a menu reload.
 /// </summary>
 public sealed class OrdersHubClient(ClientOptions options, IDeviceTokenProvider device) : IAsyncDisposable
 {
@@ -15,6 +15,9 @@ public sealed class OrdersHubClient(ClientOptions options, IDeviceTokenProvider 
     public event Action<OrderStatusChanged>? StatusChanged;
 
     public event Action? Reconnected;
+
+    /// <summary>The store's menu or settings changed (prices, availability, new items): reload the menu.</summary>
+    public event Action? MenuChanged;
 
     public bool IsConnected => _connection?.State == HubConnectionState.Connected;
 
@@ -31,6 +34,7 @@ public sealed class OrdersHubClient(ClientOptions options, IDeviceTokenProvider 
             .WithAutomaticReconnect()
             .Build();
         _connection.On<OrderStatusChanged>("OrderStatusChanged", message => StatusChanged?.Invoke(message));
+        _connection.On<System.Text.Json.JsonElement>("MenuChanged", _ => MenuChanged?.Invoke());
         _connection.Reconnected += _ =>
         {
             Reconnected?.Invoke();

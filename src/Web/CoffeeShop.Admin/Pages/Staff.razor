@@ -1,0 +1,106 @@
+@page "/staff"
+@inject AdminApi Api
+@inject IAdminSession Session
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<PageTitle>Staff · Back office</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudText Typo="Typo.h4" HtmlTag="h1" Class="flex-grow-1">Staff</MudText>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="() => EditAsync(null)" data-test="add-staff">Add staff member</MudButton>
+</MudStack>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+}
+
+<MudTable Items="_staff" Hover="true" Dense="true" Loading="_loading" data-test="staff-table">
+    <HeaderContent>
+        <MudTh>Name</MudTh>
+        <MudTh>Role</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh>PIN set</MudTh>
+        <MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd data-test="@($"staff-{context.DisplayName}")">@context.DisplayName</MudTd>
+        <MudTd>@context.Role</MudTd>
+        <MudTd>
+            @if (!context.IsActive)
+            {
+                <MudChip T="string" Size="Size.Small">deactivated</MudChip>
+            }
+            else if (context.LockedUntil is { } locked)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Warning">locked until @locked.ToLocalTime().ToString("t", CultureInfo.CurrentCulture)</MudChip>
+            }
+            else
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Success">active</MudChip>
+            }
+        </MudTd>
+        <MudTd>@context.PinSetAt.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</MudTd>
+        <MudTd>
+            @if (CanChange(context))
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => EditAsync(context)" aria-label="@($"Edit {context.DisplayName}")">Edit</MudButton>
+                <MudButton Size="Size.Small" OnClick="() => ResetPinAsync(context)" aria-label="@($"Reset the PIN of {context.DisplayName}")" data-test="reset-pin">Reset PIN</MudButton>
+            }
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText>No staff yet. Add the people who use the POS and the barista display.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@code {
+    private List<StaffMember> _staff = [];
+    private bool _loading = true;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    // Only an owner changes an owner's profile (the server enforces the same).
+    private bool CanChange(StaffMember member) => member.Role != AdminRoles.Owner || Session.CanAssignOwner();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _staff = [.. (await Api.GetStaffAsync()).OrderByDescending(s => s.IsActive).ThenBy(s => s.DisplayName, StringComparer.CurrentCulture)];
+            _error = null;
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = ex is ApiException ? ex.Message : "No connection to the server.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task EditAsync(StaffMember? member)
+    {
+        var parameters = new DialogParameters<StaffDialog> { { d => d.Member, member } };
+        var dialog = await Dialogs.ShowAsync<StaffDialog>("Staff member", parameters, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if (await dialog.Result is { Canceled: false, Data: StaffMember saved })
+        {
+            Snackbar.Add($"{saved.DisplayName} saved", Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task ResetPinAsync(StaffMember member)
+    {
+        var parameters = new DialogParameters<PinDialog> { { d => d.Member, member } };
+        var dialog = await Dialogs.ShowAsync<PinDialog>("New PIN", parameters, new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        if (await dialog.Result is { Canceled: false })
+        {
+            Snackbar.Add($"New PIN set for {member.DisplayName}", Severity.Success);
+            await LoadAsync();
+        }
+    }
+}

@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text.Json;
+using CoffeeShop.Catalog.Contracts.Events;
 using CoffeeShop.Ordering.Contracts;
 using CoffeeShop.Ordering.Features.Orders;
+using CoffeeShop.Ordering.Features.Replicas;
 using CoffeeShop.Payments.Contracts.Events;
 using CoffeeShop.Security;
 using CoffeeShop.Security.Testing;
@@ -60,6 +62,36 @@ public sealed class OrderHubTests(OrderingApp ordering)
         }
 
         Assert.Equal(0, otherReceived);
+    }
+
+    [Fact]
+    public async Task A_menu_change_tells_the_stores_pos_once_after_the_copy_is_updated()
+    {
+        var menu = new TestMenu();
+        await ordering.PublishMenuAsync(menu);
+        var received = new List<JsonElement>();
+        var signal = new SemaphoreSlim(0);
+        await using var pos = Connect(TestCaller.Device(menu.StoreId));
+        pos.On<JsonElement>(OrdersHub.MenuChangedMethod, message =>
+        {
+            lock (received)
+            {
+                received.Add(message);
+            }
+
+            signal.Release();
+        });
+        await pos.StartAsync(Ct);
+
+        // The harness delivers every event twice: the repeat changes nothing and pushes nothing.
+        await ordering.DeliverAsync<MenuItemChanged, MenuItemChangedHandler>(menu.Mug with { Version = menu.Mug.Version + 1, Name = "Big mug" });
+
+        Assert.True(await signal.WaitAsync(TimeSpan.FromSeconds(1), Ct), "MenuChanged within 1 s");
+        await Task.Delay(300, Ct);
+        lock (received)
+        {
+            Assert.Equal(menu.StoreId.ToString(), Assert.Single(received).GetProperty("storeId").GetString());
+        }
     }
 
     [Fact]

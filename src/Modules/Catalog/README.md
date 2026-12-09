@@ -12,7 +12,7 @@ aliases:
 
 Schema `catalog` · routes `/api/catalog` · consumer group `catalog` · switch `Modules:Catalog:Enabled`
 
-Menu (categories, items, sizes, modifier groups, combos, allergens, recipes, availability, images; T16, [[src/Modules/Catalog/CoffeeShop.Catalog/Features/Menu/README|Menu]], [[src/Modules/Catalog/CoffeeShop.Catalog/Features/Images/README|Images]]); stores with sales tax and cash settings (T17, [[src/Modules/Catalog/CoffeeShop.Catalog/Features/Stores/README|Stores]]); staff profiles and PIN sign-in (T14, [[src/Modules/Catalog/CoffeeShop.Catalog/Features/Staff/README|Staff]]).
+Menu (categories, items, sizes, modifier groups, combos, allergens, recipes, availability, images; T16, [[src/Modules/Catalog/CoffeeShop.Catalog/Features/Menu/README|Menu]], [[src/Modules/Catalog/CoffeeShop.Catalog/Features/Images/README|Images]]); stores with sales tax and cash settings (T17, [[src/Modules/Catalog/CoffeeShop.Catalog/Features/Stores/README|Stores]]); staff profiles and PIN sign-in (T14, [[src/Modules/Catalog/CoffeeShop.Catalog/Features/Staff/README|Staff]]); the audit log read API for the back office (T22, [[src/Modules/Catalog/CoffeeShop.Catalog/Features/Audit/README|Audit]]).
 
 | Endpoint | Role | Purpose |
 |---|---|---|
@@ -31,6 +31,7 @@ Menu (categories, items, sizes, modifier groups, combos, allergens, recipes, ava
 | `PUT /api/catalog/stores/{id}/tax-rules` | Owner | replace the rule table; must be the complete category × mode matrix |
 | `/api/catalog/staff/**` | see [[src/Modules/Catalog/CoffeeShop.Catalog/Features/Staff/README\|Staff]] | roster, PIN sessions, staff management |
 | `GET /api/catalog/.well-known/staff-jwks.json` | anonymous | public keys that verify staff tokens |
+| `GET /api/catalog/admin/audit` | Owner | the audit log, newest first, filters and cursor paging (see [[src/Modules/Catalog/CoffeeShop.Catalog/Features/Audit/README\|Audit]]) |
 
 Every admin change is audited (`catalog.audit_log`, T14). Invalid input → 400 validation problem with a field error per rule (`sizes[1].price`).
 
@@ -44,7 +45,7 @@ Configuration: `Catalog:SeedStore` (`Enabled` true, `Id` = the Manhattan store i
 |---|---|
 | `CoffeeShop.Catalog` | implementation; everything `internal` except `CatalogModule` |
 | `CoffeeShop.Catalog.Contracts` | public surface for other modules (BCL + Messaging.Abstractions only); `ICatalogQueries` with `MenuDto` and friends; `Events/CatalogEvents.cs`: `MenuItemChanged`, `PriceChanged`, `MenuItemAvailabilityChanged`, `RecipeChanged`, `StoreSettingsChanged`; topics `catalog.menu-events.v1`, `catalog.menu-snapshot.v1` |
-| `CoffeeShop.Catalog.Tests` | unit: `SchemaTests`, `PinTests`, `MenuValidatorTests`; Integration (Docker): `StaffApiTests`, `StoreApiTests` (seed, future and past rates, rule matrix, settings events, audit, roles), `MenuApiTests` (Latte end to end, validation, events and versions, snapshot rebuild, audit, images, store isolation), `PolicyMatrixTests` (every endpoint × every caller) on `CatalogApp` (host with only Catalog, Postgres container, fake Entra, real outbox without relay) |
+| `CoffeeShop.Catalog.Tests` | unit: `SchemaTests`, `PinTests`, `MenuValidatorTests`; Integration (Docker): `StaffApiTests`, `StoreApiTests` (seed, future and past rates, rule matrix, settings events, audit, roles), `MenuApiTests` (Latte end to end, validation, events and versions, snapshot rebuild, audit, images, store isolation), `AuditApiTests` (filters, paging, Owner only), `PolicyMatrixTests` (every endpoint × every caller) on `CatalogApp` (host with only Catalog, Postgres container, fake Entra, real outbox without relay) |
 
 ## Key files
 
@@ -56,6 +57,7 @@ Configuration: `Catalog:SeedStore` (`Enabled` true, `Id` = the Manhattan store i
 | `Features/Stores/` | stores, tax rates and rules, settings events, the Manhattan seed (T17) |
 | `Features/Images/` | image resizing (SkiaSharp) and storage (Blob or folder) (T16) |
 | `Features/Staff/` | staff profiles, PIN hashing and lockout, staff endpoints (T14) |
+| `Features/Audit/` | `GET /api/catalog/admin/audit` for the back office (T22) |
 | `CatalogQueries.cs` | in-process `ICatalogQueries` implementation |
 | `.Contracts/ICatalogQueries.cs` | `ICatalogQueries`, `MenuDto`, `MenuCategoryDto`, `MenuEntryDto`, `MenuModifierGroupDto` |
 

@@ -10,13 +10,21 @@ namespace CoffeeShop.Ordering.Features.Orders;
 internal sealed record OrderStatusChanged(Guid OrderId, int OrderNumber, OrderStatus Status, DateTimeOffset At);
 
 /// <summary>
+/// Pushed to group <c>store:{storeId}</c> (method <see cref="OrdersHub.MenuChangedMethod"/>) once Ordering's menu or store copy
+/// changed, so POS screens reload the menu and quotes already use the new prices (T22: changes reach the POS in &lt; 2 s).
+/// </summary>
+internal sealed record MenuChanged(Guid StoreId, DateTimeOffset At);
+
+/// <summary>
 /// SignalR hub <c>/hubs/orders</c> (T18): POS screens and managers join their store's group on connect and receive
-/// <see cref="OrderStatusChanged"/>. Read-only: clients call nothing. One replica in the MVP, so no backplane (T40).
+/// <see cref="OrderStatusChanged"/> and <see cref="MenuChanged"/>. Read-only: clients call nothing. One replica in the
+/// MVP, so no backplane (T40).
 /// </summary>
 internal sealed class OrdersHub : Hub
 {
     public const string Path = "/hubs/orders";
     public const string StatusChanged = "OrderStatusChanged";
+    public const string MenuChangedMethod = "MenuChanged";
 
     public static string StoreGroup(Guid storeId) => $"store:{storeId}";
 
@@ -37,34 +45,43 @@ internal sealed class OrdersHub : Hub
 /// Status changes of the current DI scope, sent to the hub only after the database commit (so a client that reads the
 /// order on the message sees the new state). Sending is best effort: POS screens also refresh on reconnect.
 /// </summary>
-internal sealed partial class OrderNotifications(IHubContext<OrdersHub> hub, ILogger<OrderNotifications> logger)
+internal sealed partial class OrderNotifications(IHubContext<OrdersHub> hub, TimeProvider clock, ILogger<OrderNotifications> logger)
 {
-    private readonly List<(Guid StoreId, OrderStatusChanged Message)> _pending = [];
+    private readonly List<(Guid StoreId, string Method, object Message)> _pending = [];
 
     public void Add(Order order) =>
-        _pending.Add((order.StoreId, new OrderStatusChanged(order.Id, order.OrderNumber, order.Status, order.StatusChangedAt)));
+        _pending.Add((order.StoreId, OrdersHub.StatusChanged, new OrderStatusChanged(order.Id, order.OrderNumber, order.Status, order.StatusChangedAt)));
+
+    /// <summary>The menu or store copy of <paramref name="storeId"/> changed (once per scope and store).</summary>
+    public void AddMenuChanged(Guid storeId)
+    {
+        if (!_pending.Exists(p => p.StoreId == storeId && p.Method == OrdersHub.MenuChangedMethod))
+        {
+            _pending.Add((storeId, OrdersHub.MenuChangedMethod, new MenuChanged(storeId, clock.GetUtcNow())));
+        }
+    }
 
     public async Task FlushAsync(CancellationToken ct)
     {
         var batch = _pending.ToList();
         _pending.Clear();
-        foreach (var (storeId, message) in batch)
+        foreach (var (storeId, method, message) in batch)
         {
             try
             {
-                await hub.Clients.Group(OrdersHub.StoreGroup(storeId)).SendAsync(OrdersHub.StatusChanged, message, ct);
+                await hub.Clients.Group(OrdersHub.StoreGroup(storeId)).SendAsync(method, message, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                LogSendFailed(logger, ex, message.OrderId);
+                LogSendFailed(logger, ex, method, storeId);
             }
         }
     }
 
     public void Discard() => _pending.Clear();
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not push the status of order {OrderId} to the hub")]
-    private static partial void LogSendFailed(ILogger logger, Exception exception, Guid orderId);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not push {Method} for store {StoreId} to the hub")]
+    private static partial void LogSendFailed(ILogger logger, Exception exception, string method, Guid storeId);
 }
 
 /// <summary>Flushes <see cref="OrderNotifications"/> after a commit: of the explicit transaction, or of a save without one.</summary>

@@ -14,6 +14,8 @@ Unit and component tests of the PWAs, no Docker, run by the `unit` CI job. Part 
 |---|---|
 | `CoffeeShop.Pos.Tests` | bUnit + xUnit v3 for [[src/Web/CoffeeShop.Pos/README\|Pos]]: `ModifierSelectionTests` (min/max, choose-one, sold-out options, allergens), `CartTests` (mode first, one debounced quote, server totals, sold-out removal, failures), `StaffSessionTests` (idle lock, expiry, staff header, 401 locks), `ComponentTests` (modifier picker, mode chooser, cart totals and Card/Cash), `TicketBoardTests` (KDS columns and station filter, timer colours, server clock, chime and cancel tone, cancelled for 30 s, tap actions, reconnect re-read), `KdsComponentTests` (ticket card, timer colours, tap and long press, the `/kds` page: filter restored, chime, mute, connection dot) |
 
-API calls go to a `StubHandler`; time is a `FakeTimeProvider`; the KDS hub and browser services are `FakeFeed` and `FakeDevice` (`KdsFakes.cs`).
+| `CoffeeShop.Admin.Tests` | bUnit + xUnit v3 for [[src/Web/CoffeeShop.Admin/README\|Admin]]: `ItemFormTests` (the same rules as Catalog's validator, request mapping, unsaved-change fingerprint), `PageTests` (item editor validation, save, server field errors; store page read-only for a manager; owner-only audit and Owner role) on `FakeApi` and `FakeSession` (`AdminTestHost.cs`) |
 
-Test: `dotnet test --project tests/Web/CoffeeShop.Pos.Tests`
+POS: API calls go to a `StubHandler`; time is a `FakeTimeProvider`; the KDS hub and browser services are `FakeFeed` and `FakeDevice` (`KdsFakes.cs`).
+
+Test: `dotnet test --project tests/Web/CoffeeShop.Pos.Tests`, `dotnet test --project tests/Web/CoffeeShop.Admin.Tests`

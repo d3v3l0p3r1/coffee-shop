@@ -1,0 +1,265 @@
+@page "/store"
+@inject AdminApi Api
+@inject IAdminSession Session
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<PageTitle>Store and tax · Back office</PageTitle>
+
+<MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-4">Store and tax</MudText>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3" data-test="error">@_error</MudAlert>
+}
+@if (!CanEdit)
+{
+    <MudAlert Severity="Severity.Info" Class="mb-3" data-test="read-only">Read only: the owner changes store settings and sales tax.</MudAlert>
+}
+
+@if (_store is { } store && _form is { } form)
+{
+    <MudPaper Class="pa-4 mb-4">
+        <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2">Store</MudText>
+        <MudGrid Spacing="3">
+            <MudItem xs="12" sm="6"><MudTextField @bind-Value="form.Name" Label="Name" ReadOnly="!CanEdit" Error="_errors.Has(NameKey)" ErrorText="@_errors[NameKey]" data-test="store-name" /></MudItem>
+            <MudItem xs="12" sm="6"><MudTextField @bind-Value="form.AddressLine1" Label="Address" ReadOnly="!CanEdit" /></MudItem>
+            <MudItem xs="12" sm="4"><MudTextField @bind-Value="form.City" Label="City" ReadOnly="!CanEdit" /></MudItem>
+            <MudItem xs="6" sm="2"><MudTextField @bind-Value="form.State" Label="State" ReadOnly="!CanEdit" Error="_errors.Has(StateKey)" ErrorText="@_errors[StateKey]" /></MudItem>
+            <MudItem xs="6" sm="2"><MudTextField @bind-Value="form.PostalCode" Label="ZIP" ReadOnly="!CanEdit" /></MudItem>
+            <MudItem xs="12" sm="4"><MudTextField @bind-Value="form.TimeZone" Label="Time zone" ReadOnly="!CanEdit" Error="_errors.Has(TimeZoneKey)" ErrorText="@_errors[TimeZoneKey]" /></MudItem>
+            <MudItem xs="6" sm="3"><MudTextField @bind-Value="form.TaxJurisdiction" Label="Tax jurisdiction" ReadOnly="!CanEdit" Error="_errors.Has(JurisdictionKey)" ErrorText="@_errors[JurisdictionKey]" /></MudItem>
+            <MudItem xs="6" sm="3"><MudTextField @bind-Value="form.CertificateOfAuthority" Label="Certificate of authority" ReadOnly="!CanEdit" data-test="certificate" /></MudItem>
+            <MudItem xs="6" sm="3"><MudNumericField T="decimal" @bind-Value="form.CashMaxBill" Label="Largest bill taken ($)" ReadOnly="!CanEdit" HideSpinButtons="true" Error="_errors.Has(CashMaxKey)" ErrorText="@_errors[CashMaxKey]" data-test="cash-max-bill" /></MudItem>
+            <MudItem xs="6" sm="3"><MudNumericField T="decimal" @bind-Value="form.CashRoundingIncrement" Label="Cash rounding ($)" ReadOnly="!CanEdit" HideSpinButtons="true" Format="0.00" /></MudItem>
+            <MudItem xs="12">
+                <MudTextField @bind-Value="form.ReceiptFooter" Label="Receipt footer" Lines="2" ReadOnly="!CanEdit" Error="_errors.Has(FooterKey)" ErrorText="@_errors[FooterKey]" data-test="receipt-footer" />
+            </MudItem>
+        </MudGrid>
+
+        <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="mt-4">Opening hours</MudText>
+        <MudSimpleTable Dense="true" Style="max-width:520px">
+            <thead><tr><th>Day</th><th>Open</th><th>Opens</th><th>Closes</th></tr></thead>
+            <tbody>
+                @foreach (var day in form.Hours)
+                {
+                    <tr>
+                        <td>@day.Day</td>
+                        <td><MudCheckBox T="bool" @bind-Value="day.IsOpen" ReadOnly="!CanEdit" aria-label="@($"Open on {day.Day}")" /></td>
+                        <td><MudTimePicker @bind-Time="day.Opens" ReadOnly="!CanEdit" Disabled="!day.IsOpen" aria-label="@($"{day.Day} opens")" /></td>
+                        <td><MudTimePicker @bind-Time="day.Closes" ReadOnly="!CanEdit" Disabled="!day.IsOpen" aria-label="@($"{day.Day} closes")" /></td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+        @if (_errors[HoursKey] is { } hoursError)
+        {
+            <MudText Color="Color.Error" Typo="Typo.body2">@hoursError</MudText>
+        }
+        @if (CanEdit)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4" OnClick="SaveStoreAsync" Disabled="_busy" data-test="save-store">Save store settings</MudButton>
+        }
+    </MudPaper>
+
+    <MudPaper Class="pa-4 mb-4">
+        <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2">Sales tax rates</MudText>
+        <MudText Class="mb-2">Today (@store.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) the rate is <b data-test="current-rate">@Percent(store.CurrentTaxRate?.Rate)</b>. A new rate is added ahead of its start date; started rates cannot change.</MudText>
+        <MudSimpleTable Dense="true" Style="max-width:520px" data-test="tax-rates">
+            <thead><tr><th>From</th><th>Rate</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var rate in store.TaxRates)
+                {
+                    <tr data-test="@($"rate-{rate.EffectiveFrom:yyyy-MM-dd}")">
+                        <td>@rate.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                        <td>@Percent(rate.Rate)</td>
+                        <td>
+                            @if (CanEdit && rate.EffectiveFrom > store.BusinessDate)
+                            {
+                                <MudButton Size="Size.Small" Color="Color.Error" OnClick="() => DeleteRateAsync(rate)" aria-label="@($"Delete the rate from {rate.EffectiveFrom:yyyy-MM-dd}")">Delete</MudButton>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+        @if (CanEdit)
+        {
+            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start" Class="mt-3">
+                <MudNumericField T="decimal?" @bind-Value="_newRatePercent" Label="New rate (%)" Format="0.000" HideSpinButtons="true" Style="max-width:160px"
+                                 Error="_errors.Has(RateKey)" ErrorText="@_errors[RateKey]" data-test="new-rate" />
+                <MudDatePicker @bind-Date="_newRateFrom" Label="From" MinDate="@store.BusinessDate.AddDays(1).ToDateTime(TimeOnly.MinValue)"
+                               Error="_errors.Has(FromKey)" ErrorText="@_errors[FromKey]" Style="max-width:200px" data-test="new-rate-from" />
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3" OnClick="AddRateAsync" Disabled="_busy" data-test="add-rate">Add future rate</MudButton>
+            </MudStack>
+        }
+    </MudPaper>
+
+    <MudPaper Class="pa-4 mb-4">
+        <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2">What is taxed</MudText>
+        <MudText Class="mb-2">Have the accountant check this table before changing it (NY sales tax: food for here vs. to go).</MudText>
+        <MudSimpleTable Dense="true" Class="admin-matrix" Style="max-width:640px" data-test="tax-rules">
+            <thead>
+                <tr>
+                    <th scope="col">Tax category</th>
+                    @foreach (var mode in Enum.GetValues<ConsumptionMode>())
+                    {
+                        <th scope="col">@(mode == ConsumptionMode.DineIn ? "For here" : "To go")</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var category in Enum.GetValues<TaxCategory>())
+                {
+                    <tr>
+                        <th scope="row" style="text-align:left">@category</th>
+                        @foreach (var mode in Enum.GetValues<ConsumptionMode>())
+                        {
+                            <td>
+                                <MudCheckBox T="bool" Value="_rules.Contains((category, mode))" ValueChanged="on => ToggleRule(category, mode, on)" ReadOnly="!CanEdit"
+                                             aria-label="@($"{category} {mode} taxable")" data-test="@($"rule-{category}-{mode}")" />
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+        @if (CanEdit)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-3" OnClick="SaveRulesAsync" Disabled="_busy" data-test="save-rules">Save tax table</MudButton>
+        }
+    </MudPaper>
+}
+else if (_error is null)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+
+@code {
+    private const string NameKey = "name";
+    private const string StateKey = "state";
+    private const string TimeZoneKey = "timeZone";
+    private const string JurisdictionKey = "taxJurisdiction";
+    private const string CashMaxKey = "cashMaxBill";
+    private const string FooterKey = "receiptFooter";
+    private const string HoursKey = "openingHours";
+    private const string RateKey = "rate";
+    private const string FromKey = "effectiveFrom";
+
+    private Store? _store;
+    private StoreForm? _form;
+    private HashSet<(TaxCategory, ConsumptionMode)> _rules = [];
+    private decimal? _newRatePercent;
+    private DateTime? _newRateFrom;
+    private FormErrors _errors = new();
+    private bool _busy;
+    private string? _error;
+
+    private bool CanEdit => Session.CanEditStore();
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            Apply(await Api.GetCurrentStoreAsync());
+            _error = null;
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = ex is ApiException ? ex.Message : "No connection to the server.";
+        }
+    }
+
+    private void Apply(Store store)
+    {
+        _store = store;
+        _form = StoreForm.From(store);
+        _rules = [.. store.TaxRules.Where(r => r.Taxable).Select(r => (r.TaxCategory, r.ConsumptionMode))];
+    }
+
+    private static string Percent(decimal? rate) => rate is { } r ? (r * 100).ToString("0.###", CultureInfo.InvariantCulture) + " %" : "not set";
+
+    private async Task RunAsync(Func<Task> action, string done)
+    {
+        _busy = true;
+        _errors = new FormErrors();
+        try
+        {
+            await action();
+            Snackbar.Add(done, Severity.Success);
+        }
+        catch (ApiException ex)
+        {
+            if (!_errors.From(ex))
+            {
+                Snackbar.Add(ex.Message, Severity.Error);
+            }
+        }
+        catch (HttpRequestException)
+        {
+            Snackbar.Add("No connection to the server.", Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private Task SaveStoreAsync() => RunAsync(async () => Apply(await Api.UpdateStoreAsync(_form!.ToRequest())), "Store settings saved");
+
+    private Task AddRateAsync()
+    {
+        if (_newRatePercent is not { } percent || _newRateFrom is not { } from)
+        {
+            _errors = new FormErrors();
+            if (_newRatePercent is null)
+            {
+                _errors.Add(RateKey, "Required.");
+            }
+
+            if (_newRateFrom is null)
+            {
+                _errors.Add(FromKey, "Required.");
+            }
+
+            return Task.CompletedTask;
+        }
+
+        return RunAsync(async () =>
+        {
+            Apply(await Api.AddTaxRateAsync(_store!.Id, new TaxRate(Math.Round(percent / 100m, 5), DateOnly.FromDateTime(from))));
+            (_newRatePercent, _newRateFrom) = (null, null);
+        }, "Rate added");
+    }
+
+    private async Task DeleteRateAsync(TaxRate rate)
+    {
+        if (await Dialogs.ShowMessageBoxAsync("Delete rate", $"Delete the {Percent(rate.Rate)} rate from {rate.EffectiveFrom:yyyy-MM-dd}?", yesText: "Delete", cancelText: "Keep") != true)
+        {
+            return;
+        }
+
+        await RunAsync(async () =>
+        {
+            await Api.DeleteTaxRateAsync(_store!.Id, rate.EffectiveFrom);
+            Apply(await Api.GetCurrentStoreAsync());
+        }, "Rate deleted");
+    }
+
+    private void ToggleRule(TaxCategory category, ConsumptionMode mode, bool on)
+    {
+        if (on)
+        {
+            _rules.Add((category, mode));
+        }
+        else
+        {
+            _rules.Remove((category, mode));
+        }
+    }
+
+    private Task SaveRulesAsync() => RunAsync(async () => Apply(await Api.SetTaxRulesAsync(_store!.Id,
+        [.. Enum.GetValues<TaxCategory>().SelectMany(c => Enum.GetValues<ConsumptionMode>().Select(m => new TaxRule(c, m, _rules.Contains((c, m)))))])), "Tax table saved");
+}

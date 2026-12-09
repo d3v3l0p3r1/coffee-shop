@@ -36,7 +36,7 @@ public sealed class ApiException : Exception
     public IReadOnlyList<UnavailableItem> UnavailableItems { get; } = [];
 
     /// <summary>A message a cashier can read: the problem's detail, else its title, else the first field error.</summary>
-    internal static async Task<ApiException> FromAsync(HttpResponseMessage response, CancellationToken ct)
+    public static async Task<ApiException> FromAsync(HttpResponseMessage response, CancellationToken ct)
     {
         string? title = null;
         string? detail = null;

@@ -1,0 +1,40 @@
+@page "/"
+@inject IAdminSession Session
+
+<PageTitle>Back office</PageTitle>
+
+<MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-4">Back office</MudText>
+<MudGrid>
+    @foreach (var (href, title, text) in Tiles)
+    {
+        <MudItem xs="12" sm="6" md="4">
+            <MudCard>
+                <MudCardContent>
+                    <MudText Typo="Typo.h6" HtmlTag="h2">@title</MudText>
+                    <MudText>@text</MudText>
+                </MudCardContent>
+                <MudCardActions>
+                    <MudButton Href="@href" Color="Color.Primary">Open @title.ToLowerInvariant()</MudButton>
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
+    }
+</MudGrid>
+
+@code {
+    private IEnumerable<(string Href, string Title, string Text)> Tiles
+    {
+        get
+        {
+            yield return ("/menu", "Menu items", "Items, sizes and prices, modifiers, allergens, images, sold out.");
+            yield return ("/categories", "Categories", "Menu sections and their order on the POS.");
+            yield return ("/modifier-groups", "Modifier groups", "Milk, syrups, extra shots: options and price changes.");
+            yield return ("/store", "Store and tax", Session.CanEditStore() ? "Hours, cash, receipts, sales tax rates and rules." : "Hours, cash, receipts and sales tax (read only).");
+            yield return ("/staff", "Staff", "Profiles, roles and PINs for the POS and the barista display.");
+            if (Session.CanEditStore())
+            {
+                yield return ("/audit", "Audit log", "Who changed what in the menu, the store and the staff.");
+            }
+        }
+    }
+}

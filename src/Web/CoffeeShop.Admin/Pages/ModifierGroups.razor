@@ -1,0 +1,99 @@
+@page "/modifier-groups"
+@inject AdminApi Api
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<PageTitle>Modifier groups · Back office</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudText Typo="Typo.h4" HtmlTag="h1" Class="flex-grow-1">Modifier groups</MudText>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="() => EditAsync(null)" data-test="new-group">New group</MudButton>
+</MudStack>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+}
+
+<MudTable Items="_groups" Hover="true" Dense="true" Loading="_loading" data-test="groups-table">
+    <HeaderContent>
+        <MudTh>Name</MudTh>
+        <MudTh>Choose</MudTh>
+        <MudTh>Options</MudTh>
+        <MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd data-test="@($"group-{context.Name}")">@context.Name</MudTd>
+        <MudTd>@(context.MinSelect == context.MaxSelect ? $"exactly {context.MinSelect}" : $"{context.MinSelect} to {context.MaxSelect}")</MudTd>
+        <MudTd>
+            @foreach (var option in context.Options)
+            {
+                <MudChip T="string" Size="Size.Small" Color="@(option.IsAvailable ? Color.Default : Color.Warning)">
+                    @option.Name @(option.PriceDelta > 0 ? $"+{option.PriceDelta.ToString("0.00", CultureInfo.InvariantCulture)}" : "")
+                </MudChip>
+            }
+        </MudTd>
+        <MudTd>
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => EditAsync(context)" aria-label="@($"Edit {context.Name}")">Edit</MudButton>
+            <MudButton Size="Size.Small" Color="Color.Error" OnClick="() => DeleteAsync(context)" aria-label="@($"Delete {context.Name}")">Delete</MudButton>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText>No modifier groups yet: add one for milk choices, syrups or extra shots.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@code {
+    private List<ModifierGroup> _groups = [];
+    private bool _loading = true;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _groups = [.. (await Api.GetModifierGroupsAsync()).OrderBy(g => g.Name, StringComparer.CurrentCulture)];
+            _error = null;
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = ex is ApiException ? ex.Message : "No connection to the server.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task EditAsync(ModifierGroup? group)
+    {
+        var form = group is null ? new ModifierGroupForm() : ModifierGroupForm.From(group);
+        var parameters = new DialogParameters<ModifierGroupDialog> { { d => d.Form, form } };
+        var dialog = await Dialogs.ShowAsync<ModifierGroupDialog>("Modifier group", parameters, new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true });
+        if (await dialog.Result is { Canceled: false, Data: ModifierGroup saved })
+        {
+            Snackbar.Add($"{saved.Name} saved", Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task DeleteAsync(ModifierGroup group)
+    {
+        if (await Dialogs.ShowMessageBoxAsync("Delete modifier group", $"Delete {group.Name}? It is removed from every item that uses it.", yesText: "Delete", cancelText: "Keep") != true)
+        {
+            return;
+        }
+
+        try
+        {
+            await Api.DeleteModifierGroupAsync(group.Id);
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            Snackbar.Add(ex is ApiException ? ex.Message : "No connection to the server.", Severity.Error);
+        }
+    }
+}

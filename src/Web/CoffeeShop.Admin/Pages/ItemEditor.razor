@@ -1,0 +1,424 @@
+@page "/menu/items/new"
+@page "/menu/items/{Id:guid}"
+@inject AdminApi Api
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<PageTitle>@(_form.IsNew ? "New item" : _form.Name) · Back office</PageTitle>
+
+<NavigationLock OnBeforeInternalNavigation="ConfirmLeaveAsync" ConfirmExternalNavigation="IsDirty" />
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudIconButton Href="/menu" Icon="@Icons.Material.Filled.ArrowBack" aria-label="Back to the menu items" />
+    <MudText Typo="Typo.h4" HtmlTag="h1" Class="flex-grow-1">@(_form.IsNew ? "New item" : $"Edit {_original?.Name}")</MudText>
+    @if (IsDirty)
+    {
+        <MudChip T="string" Color="Color.Warning" Size="Size.Small" data-test="unsaved">Unsaved changes</MudChip>
+    }
+</MudStack>
+
+@if (_loadError is not null)
+{
+    <MudAlert Severity="Severity.Error">@_loadError</MudAlert>
+}
+else if (_loading)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else
+{
+    @if (_saveError is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-3" data-test="save-error">@_saveError</MudAlert>
+    }
+    <MudGrid>
+        <MudItem xs="12" md="8">
+            <MudPaper Class="pa-4 mb-4">
+                <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2">Item</MudText>
+                <MudGrid Spacing="3">
+                    <MudItem xs="12" sm="8">
+                        <MudTextField @bind-Value="_form.Name" Label="Name" Required="true" MaxLength="ItemForm.MaxNameLength" Counter="ItemForm.MaxNameLength"
+                                      Error="_errors.Has(Field.Name)" ErrorText="@_errors[Field.Name]" Immediate="true" data-test="name" />
+                    </MudItem>
+                    <MudItem xs="12" sm="4">
+                        <MudSelect T="Guid?" @bind-Value="_form.CategoryId" Label="Category" Required="true"
+                                   Error="_errors.Has(Field.Category)" ErrorText="@_errors[Field.Category]" data-test="category">
+                            @foreach (var category in _categories)
+                            {
+                                <MudSelectItem T="Guid?" Value="category.Id">@category.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudTextField @bind-Value="_form.Description" Label="Description" Lines="2" MaxLength="ItemForm.MaxDescriptionLength"
+                                      Counter="ItemForm.MaxDescriptionLength" Error="_errors.Has(Field.Description)" ErrorText="@_errors[Field.Description]"
+                                      Immediate="true" data-test="description" />
+                    </MudItem>
+                    <MudItem xs="12" sm="5">
+                        <MudSelect T="TaxCategory" @bind-Value="_form.TaxCategory" Label="Tax category" data-test="tax-category"
+                                   Error="_errors.Has(Field.TaxCategory)" ErrorText="@_errors[Field.TaxCategory]">
+                            @foreach (var category in Enum.GetValues<TaxCategory>())
+                            {
+                                <MudSelectItem T="TaxCategory" Value="category">@TaxLabel(category)</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="4">
+                        <MudSelect T="Station" @bind-Value="_form.Station" Label="Made at" data-test="station">
+                            <MudSelectItem T="Station" Value="Station.Bar">Bar (drinks)</MudSelectItem>
+                            <MudSelectItem T="Station" Value="Station.Food">Food</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="3">
+                        <MudNumericField T="int?" @bind-Value="_form.Calories" Label="Calories" Min="0" HideSpinButtons="true"
+                                         Error="_errors.Has(Field.Calories)" ErrorText="@_errors[Field.Calories]" data-test="calories" />
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+
+            <MudPaper Class="pa-4 mb-4">
+                <MudStack Row="true" AlignItems="AlignItems.Center">
+                    <MudText Typo="Typo.h6" HtmlTag="h2" Class="flex-grow-1">Sizes and prices</MudText>
+                    <MudButton StartIcon="@Icons.Material.Filled.Add" OnClick="AddSize" data-test="add-size">Add size</MudButton>
+                </MudStack>
+                @if (_errors[Field.Sizes] is { } sizesError)
+                {
+                    <MudText Color="Color.Error" Typo="Typo.body2" data-test="sizes-error">@sizesError</MudText>
+                }
+                @for (var i = 0; i < _form.Sizes.Count; i++)
+                {
+                    var index = i;
+                    var size = _form.Sizes[index];
+                    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start" data-test="@($"size-{index}")">
+                        <MudTextField @bind-Value="size.SizeCode" Label="Code" MaxLength="ItemForm.MaxSizeCodeLength" Style="max-width:100px" Immediate="true"
+                                      Error="_errors.Has(Field.Size(index, Field.SizeCode))" ErrorText="@_errors[Field.Size(index, Field.SizeCode)]" data-test="size-code" />
+                        <MudTextField @bind-Value="size.Name" Label="Size name" Immediate="true"
+                                      Error="_errors.Has(Field.Size(index, Field.SizeName))" ErrorText="@_errors[Field.Size(index, Field.SizeName)]" data-test="size-name" />
+                        <MudNumericField T="decimal?" @bind-Value="size.Price" Label="Price" Min="0m" Format="0.00" HideSpinButtons="true" Adornment="Adornment.Start"
+                                         AdornmentText="$" Style="max-width:140px" Immediate="true"
+                                         Error="_errors.Has(Field.Size(index, Field.Price))" ErrorText="@_errors[Field.Size(index, Field.Price)]" data-test="size-price" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" OnClick="() => _form.Sizes.RemoveAt(index)" Disabled="_form.Sizes.Count == 1"
+                                       aria-label="@($"Remove size {size.SizeCode}")" />
+                    </MudStack>
+                }
+            </MudPaper>
+
+            <MudPaper Class="pa-4 mb-4">
+                <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2">Modifier groups</MudText>
+                @if (_groups.Count == 0)
+                {
+                    <MudText>No modifier groups yet. <MudLink Href="/modifier-groups">Create one</MudLink> for milk, syrups or extras.</MudText>
+                }
+                @foreach (var group in _groups)
+                {
+                    <MudCheckBox T="bool" Value="_form.ModifierGroupIds.Contains(group.Id)" ValueChanged="on => ToggleGroup(group.Id, on)"
+                                 Label="@($"{group.Name} ({string.Join(", ", group.Options.Select(o => o.Name))})")" data-test="@($"group-{group.Name}")" />
+                }
+            </MudPaper>
+
+            <MudPaper Class="pa-4 mb-4">
+                <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2">Allergens</MudText>
+                <div role="group" aria-label="Allergens">
+                    @foreach (var allergen in ItemForm.CommonAllergens.Concat(_form.Allergens.Where(a => !ItemForm.CommonAllergens.Contains(a))).ToList())
+                    {
+                        <MudCheckBox T="bool" Value="_form.Allergens.Contains(allergen)" ValueChanged="on => ToggleAllergen(allergen, on)" Label="@allergen"
+                                     data-test="@($"allergen-{allergen}")" />
+                    }
+                </div>
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                    <MudTextField @bind-Value="_otherAllergen" Label="Other allergen" MaxLength="ItemForm.MaxAllergenLength" Style="max-width:240px" data-test="other-allergen" />
+                    <MudButton OnClick="AddOtherAllergen" Disabled="string.IsNullOrWhiteSpace(_otherAllergen)">Add</MudButton>
+                </MudStack>
+                @if (_errors[Field.Allergens] is { } allergenError)
+                {
+                    <MudText Color="Color.Error" Typo="Typo.body2">@allergenError</MudText>
+                }
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4 mb-4">
+                <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2">Picture</MudText>
+                @if (_preview is not null)
+                {
+                    <img src="@_preview" alt="@($"Picture of {_form.Name}")" class="admin-image mb-2" data-test="image-preview" />
+                }
+                else
+                {
+                    <MudText Class="mb-2">No picture yet.</MudText>
+                }
+                <MudFileUpload T="IBrowserFile" Accept=".jpg,.jpeg,.png,.webp" FilesChanged="PickImageAsync" MaximumFileCount="1" data-test="image-upload">
+                    <CustomContent Context="upload">
+                        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Image" OnClick="upload.OpenFilePickerAsync">Choose picture</MudButton>
+                    </CustomContent>
+                </MudFileUpload>
+                <MudText Typo="Typo.caption">JPEG, PNG or WebP, at most 5 MB. Saved with the item.</MudText>
+            </MudPaper>
+
+            @if (!_form.IsNew && _original is not null)
+            {
+                <MudPaper Class="pa-4 mb-4">
+                    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2">On the POS</MudText>
+                    <MudSwitch T="bool" Value="_original.IsAvailable" ValueChanged="SetAvailableAsync" Color="Color.Success"
+                               Label="@(_original.IsAvailable ? "Available" : "Sold out")" Disabled="_original.IsDeleted" data-test="available" />
+                    @if (_original.IsDeleted)
+                    {
+                        <MudAlert Severity="Severity.Info" Class="mt-2">This item is deleted. Saving brings it back.</MudAlert>
+                    }
+                </MudPaper>
+            }
+            @if (_form.IsCombo)
+            {
+                <MudAlert Severity="Severity.Info" Class="mb-4">A combo of @_form.ComboComponents.Count items. Its components are kept as they are.</MudAlert>
+            }
+        </MudItem>
+    </MudGrid>
+
+    <MudStack Row="true" Spacing="2" Class="mt-2">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving" data-test="save">
+            @(_saving ? "Saving…" : "Save")
+        </MudButton>
+        <MudButton Variant="Variant.Text" Href="/menu">Cancel</MudButton>
+        <MudSpacer />
+        @if (!_form.IsNew && _original is { IsDeleted: false })
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteAsync" Disabled="_saving" data-test="delete">Delete item</MudButton>
+        }
+    </MudStack>
+}
+
+@code {
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    private ItemForm _form = new();
+    private Item? _original;
+    private string _savedFingerprint = "";
+    private List<Category> _categories = [];
+    private List<ModifierGroup> _groups = [];
+    private FormErrors _errors = new();
+    private string? _otherAllergen;
+    private (byte[] Bytes, string Name, string ContentType)? _pendingImage;
+    private string? _preview;
+    private bool _loading = true;
+    private bool _saving;
+    private bool _leaving;
+    private string? _loadError;
+    private string? _saveError;
+
+    private bool IsDirty => !_loading && _loadError is null && (_form.Fingerprint() != _savedFingerprint || _pendingImage is not null);
+
+    /// <summary>Server field names, so client and server errors land on the same fields.</summary>
+    private static class Field
+    {
+        public const string Name = "name";
+        public const string Category = "categoryId";
+        public const string Description = "description";
+        public const string TaxCategory = "taxCategory";
+        public const string Calories = "calories";
+        public const string Allergens = "allergens";
+        public const string Sizes = "sizes";
+        public const string SizeCode = "sizeCode";
+        public const string SizeName = "name";
+        public const string Price = "price";
+
+        public static string Size(int index, string field) => $"sizes[{index}].{field}";
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        try
+        {
+            var categories = Api.GetCategoriesAsync();
+            var groups = Api.GetModifierGroupsAsync();
+            _categories = [.. (await categories).Where(c => c.IsActive).OrderBy(c => c.SortOrder)];
+            _groups = [.. (await groups).OrderBy(g => g.Name, StringComparer.CurrentCulture)];
+            if (Id is { } id)
+            {
+                _original = await Api.GetItemAsync(id);
+                _form = ItemForm.From(_original);
+                _preview = _original.Image is { } image ? Api.ImageUrl(image.Url) : null;
+            }
+            else
+            {
+                _form = new ItemForm { CategoryId = _categories.FirstOrDefault()?.Id };
+            }
+
+            _savedFingerprint = _form.Fingerprint();
+            _loadError = null;
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _loadError = ex is ApiException ? ex.Message : "No connection to the server.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private static string TaxLabel(TaxCategory category) => category switch
+    {
+        TaxCategory.PreparedFoodAndDrink => "Prepared food and drink",
+        TaxCategory.PackagedGroceryFood => "Packaged grocery food",
+        TaxCategory.NonFood => "Non-food (merchandise)",
+        _ => "Not taxable",
+    };
+
+    private void AddSize() => _form.Sizes.Add(new SizeRow());
+
+    private void ToggleGroup(Guid id, bool on)
+    {
+        _form.ModifierGroupIds.Remove(id);
+        if (on)
+        {
+            _form.ModifierGroupIds.Add(id);
+        }
+    }
+
+    private void ToggleAllergen(string allergen, bool on)
+    {
+        _form.Allergens.Remove(allergen);
+        if (on)
+        {
+            _form.Allergens.Add(allergen);
+        }
+    }
+
+    private void AddOtherAllergen()
+    {
+        var allergen = _otherAllergen?.Trim().ToLowerInvariant();
+        if (!string.IsNullOrEmpty(allergen) && !_form.Allergens.Contains(allergen))
+        {
+            _form.Allergens.Add(allergen);
+        }
+
+        _otherAllergen = null;
+    }
+
+    private async Task PickImageAsync(IBrowserFile? file)
+    {
+        if (file is null)
+        {
+            return;
+        }
+
+        const long maxBytes = 5 * 1024 * 1024;
+        if (file.Size > maxBytes)
+        {
+            Snackbar.Add("The picture is larger than 5 MB.", Severity.Error);
+            return;
+        }
+
+        using var stream = new MemoryStream();
+        await using (var content = file.OpenReadStream(maxBytes))
+        {
+            await content.CopyToAsync(stream);
+        }
+
+        var bytes = stream.ToArray();
+        _pendingImage = (bytes, file.Name, string.IsNullOrEmpty(file.ContentType) ? "application/octet-stream" : file.ContentType);
+        _preview = $"data:{_pendingImage.Value.ContentType};base64,{Convert.ToBase64String(bytes)}";
+    }
+
+    private async Task SaveAsync()
+    {
+        _saveError = null;
+        _errors = _form.Validate();
+        if (_errors.Any)
+        {
+            _saveError = "Please fix the marked fields.";
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            var request = _form.ToRequest();
+            var saved = _form.IsNew ? await Api.CreateItemAsync(request) : await Api.UpdateItemAsync(_form.Id, request);
+            if (_pendingImage is { } image)
+            {
+                using var content = new MemoryStream(image.Bytes);
+                await Api.UploadImageAsync(saved.Id, content, image.Name, image.ContentType);
+                _pendingImage = null;
+                saved = await Api.GetItemAsync(saved.Id);
+            }
+
+            var created = _form.IsNew;
+            _original = saved;
+            _form = ItemForm.From(saved);
+            _savedFingerprint = _form.Fingerprint();
+            _preview = saved.Image is { } stored ? Api.ImageUrl(stored.Url) : _preview;
+            Snackbar.Add($"{saved.Name} saved", Severity.Success);
+            if (created)
+            {
+                Navigation.NavigateTo($"/menu/items/{saved.Id}", replace: true);
+            }
+        }
+        catch (ApiException ex)
+        {
+            _saveError = _errors.From(ex) ? "The server refused some fields: see the marked fields." : ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _saveError = "No connection to the server. Nothing was saved.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task SetAvailableAsync(bool available)
+    {
+        if (_original is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await Api.SetAvailabilityAsync(_original.Id, available);
+            _original = _original with { IsAvailable = available };
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            Snackbar.Add(ex is ApiException ? ex.Message : "No connection to the server.", Severity.Error);
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (await Dialogs.ShowMessageBoxAsync("Delete item", $"Delete {_original?.Name}? It leaves the POS menu; old orders keep it.", yesText: "Delete", cancelText: "Keep") != true)
+        {
+            return;
+        }
+
+        try
+        {
+            await Api.DeleteItemAsync(_form.Id);
+            _leaving = true;
+            Snackbar.Add($"{_original?.Name} deleted", Severity.Success);
+            Navigation.NavigateTo("/menu");
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _saveError = ex is ApiException ? ex.Message : "No connection to the server.";
+        }
+    }
+
+    private async Task ConfirmLeaveAsync(LocationChangingContext context)
+    {
+        if (_leaving || !IsDirty || context.TargetLocation.Contains("/menu/items/", StringComparison.Ordinal) && !_form.IsNew && context.TargetLocation.EndsWith(_form.Id.ToString(), StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (await Dialogs.ShowMessageBoxAsync("Unsaved changes", "Leave without saving? Your changes to this item are lost.", yesText: "Leave", cancelText: "Stay") != true)
+        {
+            context.PreventNavigation();
+        }
+    }
+}

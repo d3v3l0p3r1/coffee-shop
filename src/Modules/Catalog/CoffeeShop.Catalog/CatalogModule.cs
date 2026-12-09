@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using CoffeeShop.Catalog.Contracts;
+using CoffeeShop.Catalog.Features.Audit;
 using CoffeeShop.Catalog.Features.Images;
 using CoffeeShop.Catalog.Features.Menu;
 using CoffeeShop.Catalog.Features.Staff;
@@ -50,6 +51,7 @@ public sealed class CatalogModule : IModule
         app.MapMenuImages();
         app.MapStores();
         app.MapStaff();
+        app.MapAudit();
     }
 
     // Azure Blob Storage when Storage:BlobEndpoint is set (Bicep sets it); a local folder otherwise, never in Production.

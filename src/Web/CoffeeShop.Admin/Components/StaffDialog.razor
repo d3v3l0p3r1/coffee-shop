@@ -1,0 +1,109 @@
+@* Add a staff member, or change name, role and active state. PINs are set here only when adding; reset is separate. *@
+@inject AdminApi Api
+@inject IAdminSession Session
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(Member is null ? "Add staff member" : $"Edit {Member.DisplayName}")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3" data-test="staff-error">@_error</MudAlert>
+        }
+        <MudStack Spacing="2">
+            <MudTextField @bind-Value="_name" Label="Name shown on the POS" Required="true" MaxLength="60" Error="_errors.Has(NameKey)" ErrorText="@_errors[NameKey]" data-test="staff-name" />
+            <MudSelect T="string" @bind-Value="_role" Label="Role" Error="_errors.Has(RoleKey)" ErrorText="@_errors[RoleKey]" data-test="staff-role">
+                @foreach (var role in Roles)
+                {
+                    <MudSelectItem T="string" Value="role">@role</MudSelectItem>
+                }
+            </MudSelect>
+            @if (Member is null)
+            {
+                <MudTextField @bind-Value="_pin" Label="PIN (4 to 6 digits)" InputType="InputType.Password" MaxLength="6" Error="_errors.Has(PinKey)" ErrorText="@_errors[PinKey]"
+                              HelperText="Tell the person their PIN; it is never shown again." data-test="staff-pin" />
+            }
+            else
+            {
+                <MudSwitch T="bool" @bind-Value="_active" Color="Color.Success" Label="@(_active ? "Active" : "Deactivated (cannot sign in)")" data-test="staff-active" />
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving" data-test="staff-save">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private const string NameKey = "displayName";
+    private const string RoleKey = "role";
+    private const string PinKey = "pin";
+
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter]
+    public StaffMember? Member { get; set; }
+
+    private string _name = "";
+    private string _role = "Cashier";
+    private string? _pin;
+    private bool _active = true;
+    private FormErrors _errors = new();
+    private string? _error;
+    private bool _saving;
+
+    private IEnumerable<string> Roles => Session.CanAssignOwner() ? ["Cashier", "Barista", "Manager", "Owner"] : ["Cashier", "Barista", "Manager"];
+
+    protected override void OnInitialized()
+    {
+        if (Member is { } member)
+        {
+            (_name, _role, _active) = (member.DisplayName, member.Role, member.IsActive);
+        }
+    }
+
+    internal static bool IsValidPin(string? pin) => pin is { Length: >= 4 and <= 6 } && pin.All(char.IsAsciiDigit);
+
+    private async Task SaveAsync()
+    {
+        _errors = new FormErrors();
+        if (string.IsNullOrWhiteSpace(_name))
+        {
+            _errors.Add(NameKey, "Required.");
+        }
+
+        if (Member is null && !IsValidPin(_pin))
+        {
+            _errors.Add(PinKey, "4 to 6 digits.");
+        }
+
+        if (_errors.Any)
+        {
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            var saved = Member is { } member
+                ? await Api.UpdateStaffAsync(member.Id, new UpdateStaffRequest(_name.Trim(), _role, _active, member.EntraObjectId))
+                : await Api.CreateStaffAsync(new CreateStaffRequest(Guid.CreateVersion7(), _name.Trim(), _role, _pin!, null));
+            Dialog.Close(DialogResult.Ok(saved));
+        }
+        catch (ApiException ex)
+        {
+            _error = _errors.From(ex) ? null : ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "No connection to the server.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

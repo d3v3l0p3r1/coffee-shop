@@ -15,7 +15,7 @@ The counter POS: a Blazor WebAssembly PWA for a 10–11" tablet in landscape (ta
 
 ## Flow
 
-1. Start-up: `GET /bff/pos/bootstrap` (menu, store, roster) with the device token.
+1. Start-up: `GET /bff/pos/bootstrap` (menu, store, roster) with the device token. Reloaded (ETag) when `/hubs/orders` sends `MenuChanged` (a back-office change, within 2 s) and after a hub reconnect.
 2. PIN screen: pick a name, enter the PIN → `POST /api/catalog/staff/pin-sessions`; the staff token stays in memory.
 3. **For here / To go** first (no menu before it).
 4. Menu by category; a tap opens the modifier dialog (size, groups with min/max checked on the client, quantity, note, allergens of item + options). Items without choices are added with one tap.

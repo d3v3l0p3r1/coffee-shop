@@ -1,3 +1,4 @@
+@implements IDisposable
 @inject PosState Pos
 
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="px-2 pt-2">
@@ -49,6 +50,13 @@
     /// <summary>A tap in 86 mode.</summary>
     [Parameter]
     public EventCallback<MenuEntryDto> OnToggleSoldOut { get; set; }
+
+    // A reload (menu changed in the back office, reconnect) re-renders the grid: the page around it does not re-render.
+    protected override void OnInitialized() => Pos.Changed += Refresh;
+
+    public void Dispose() => Pos.Changed -= Refresh;
+
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
 
     private IReadOnlyList<MenuCategoryDto> Categories => Pos.Bootstrap?.Menu.Categories ?? [];
 

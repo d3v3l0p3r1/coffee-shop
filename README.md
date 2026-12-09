@@ -21,7 +21,7 @@ src/
     CoffeeShop.Messaging/          outbox publisher + relay, inbox, one Kafka consumer per module, retry/DLQ, topic catalogue
     CoffeeShop.Messaging.Testing/  outbox assertions and the handler idempotency harness
     CoffeeShop.Persistence/        EF Core base DbContext, Money, store filter, migration runner
-  Web/                             Blazor WebAssembly PWAs: CoffeeShop.Pos (counter POS and /kds barista display, + .Host static host), CoffeeShop.Web.Shared
+  Web/                             Blazor WebAssembly PWAs: CoffeeShop.Pos (counter POS and /kds barista display, + .Host static host), CoffeeShop.Admin (back office, + .Host), CoffeeShop.Web.Shared
   Modules/<Name>/
     CoffeeShop.<Name>/             implementation, internal types, one public <Name>Module class
     CoffeeShop.<Name>.Contracts/   public surface: events, query interfaces, DTOs

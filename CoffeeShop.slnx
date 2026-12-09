@@ -55,6 +55,8 @@
     <Project Path="src/ServiceDefaults/CoffeeShop.ServiceDefaults/CoffeeShop.ServiceDefaults.csproj" />
   </Folder>
   <Folder Name="/src/Web/">
+    <Project Path="src/Web/CoffeeShop.Admin.Host/CoffeeShop.Admin.Host.csproj" />
+    <Project Path="src/Web/CoffeeShop.Admin/CoffeeShop.Admin.csproj" />
     <Project Path="src/Web/CoffeeShop.Pos.Host/CoffeeShop.Pos.Host.csproj" />
     <Project Path="src/Web/CoffeeShop.Pos/CoffeeShop.Pos.csproj" />
     <Project Path="src/Web/CoffeeShop.Web.Shared/CoffeeShop.Web.Shared.csproj" />
@@ -64,6 +66,7 @@
     <Project Path="tests/E2E/CoffeeShop.Pos.E2ETests/CoffeeShop.Pos.E2ETests.csproj" />
   </Folder>
   <Folder Name="/tests/Web/">
+    <Project Path="tests/Web/CoffeeShop.Admin.Tests/CoffeeShop.Admin.Tests.csproj" />
     <Project Path="tests/Web/CoffeeShop.Pos.Tests/CoffeeShop.Pos.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Architecture/">

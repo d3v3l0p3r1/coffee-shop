@@ -1,0 +1,85 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject IAdminSession Session
+@inject ClientOptions Options
+@inject NavigationManager Navigation
+
+<MudThemeProvider Theme="@AdminTheme.Theme" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1">
+        <MudText Typo="Typo.h6">Coffee Shop back office</MudText>
+        <MudSpacer />
+        @if (Session.IsSignedIn)
+        {
+            <MudText Class="mr-2" data-test="user-name">@Session.Name</MudText>
+            @foreach (var role in Session.Roles.Where(AdminRoles.All.Contains))
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Secondary" data-test="user-role">@role</MudChip>
+            }
+            <MudButton Variant="Variant.Outlined" Color="Color.Inherit" Class="ml-2" OnClick="SignOutAsync" data-test="sign-out">Sign out</MudButton>
+        }
+    </MudAppBar>
+    @if (Session.IsSignedIn && Session.CanManageMenu())
+    {
+        <MudDrawer Open="true" ClipMode="DrawerClipMode.Always" Elevation="1" Variant="DrawerVariant.Persistent">
+            <MudNavMenu aria-label="Back office">
+                <MudNavLink Href="/menu" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Coffee" data-test="nav-items">Menu items</MudNavLink>
+                <MudNavLink Href="/categories" Icon="@Icons.Material.Filled.Category" data-test="nav-categories">Categories</MudNavLink>
+                <MudNavLink Href="/modifier-groups" Icon="@Icons.Material.Filled.Tune" data-test="nav-modifier-groups">Modifier groups</MudNavLink>
+                <MudNavLink Href="/store" Icon="@Icons.Material.Filled.Store" data-test="nav-store">Store and tax</MudNavLink>
+                <MudNavLink Href="/staff" Icon="@Icons.Material.Filled.People" data-test="nav-staff">Staff</MudNavLink>
+                @if (Session.CanEditStore())
+                {
+                    <MudNavLink Href="/audit" Icon="@Icons.Material.Filled.History" data-test="nav-audit">Audit log</MudNavLink>
+                }
+            </MudNavMenu>
+        </MudDrawer>
+    }
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-6">
+            @if (Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("authentication", StringComparison.Ordinal))
+            {
+                @Body
+            }
+            else if (!_ready)
+            {
+                <MudProgressCircular Indeterminate="true" />
+            }
+            else if (!Session.IsSignedIn)
+            {
+                <SignIn />
+            }
+            else if (!Session.CanManageMenu())
+            {
+                <MudAlert Severity="Severity.Warning" data-test="no-access">
+                    Your account has no back-office role (Manager, Owner or Admin). Ask the owner to assign one.
+                </MudAlert>
+            }
+            else
+            {
+                @Body
+            }
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private bool _ready;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.Changed += Refresh;
+        await Session.InitializeAsync();
+        _ready = true;
+    }
+
+    private async Task SignOutAsync() => await Session.SignOutAsync();
+
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Session.Changed -= Refresh;
+}

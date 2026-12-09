@@ -23,7 +23,7 @@ Coffee shop platform: a **.NET 10 modular monolith** (one deployable, `CoffeeSho
 | ServiceDefaults | [[src/ServiceDefaults/CoffeeShop.ServiceDefaults/README\|CoffeeShop.ServiceDefaults]] | OpenTelemetry, `/health`, `/alive`, resilience |
 | Building blocks | [[src/BuildingBlocks/README\|BuildingBlocks]] | Modularity, Messaging, Messaging.Abstractions (event envelope), Persistence (incl. audit log), Security (staff sign-in, roles, policies) |
 | Modules | [[src/Modules/README\|Modules]] | Catalog, Ordering, Payments, Barista, Inventory, Loyalty, Notifications |
-| Web | [[src/Web/README\|Web]] | Blazor WebAssembly PWAs (MudBlazor): counter POS, shared API client |
+| Web | [[src/Web/README\|Web]] | Blazor WebAssembly PWAs (MudBlazor): counter POS and barista display, back office, shared API client |
 | Tests | [[tests/README\|tests]] | architecture rules, event contract tests, host and Aspire integration tests, PWA bUnit and Playwright tests |
 | Module template | [[templates/README\|templates]] | `dotnet new coffeeshop-module` |
 | Tools | [[tools/DlqReplay/README\|DlqReplay]], [[tools/DevSeed/README\|DevSeed]] | replay dead-lettered messages; demo menu and staff for a local POS |
