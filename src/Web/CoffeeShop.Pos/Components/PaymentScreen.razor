@@ -7,6 +7,9 @@
             <MudProgressCircular Indeterminate="true" Size="Size.Large" />
             <MudText Typo="Typo.h5">Sending the order…</MudText>
             break;
+        case CheckoutStep.CashTender:
+            <CashTender Checkout="Checkout" Cart="Cart" />
+            break;
         case CheckoutStep.AwaitingPayment:
             <MudProgressCircular Indeterminate="true" Size="Size.Large" />
             <MudText Typo="Typo.h5" data-test="awaiting-payment">
@@ -22,7 +25,12 @@
             <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Style="font-size:96px" />
             <MudText Typo="Typo.h4" data-test="paid">Order #@Checkout.Order?.OrderNumber paid</MudText>
             <MudText Typo="Typo.h6" data-test="paid-total">@CartPanel.Money(Checkout.Order?.Total ?? 0)</MudText>
-            @if (Checkout.Payment is { Status: PaymentStatus.Succeeded } card)
+            @if (Checkout.Payment is { Method: PaymentMethod.Cash, Status: PaymentStatus.Succeeded } cash)
+            {
+                <MudText Typo="Typo.h3" data-test="paid-change">Change @CartPanel.Money(cash.ChangeGiven ?? 0)</MudText>
+                <MudText data-test="paid-cash">Cash @CartPanel.Money(cash.CashTendered ?? 0)@(cash.RoundingAdjustment > 0 ? " · rounding −" + CartPanel.Money(cash.RoundingAdjustment) : "")@(cash.TipAmount > 0 ? " · tip " + CartPanel.Money(cash.TipAmount) : "")</MudText>
+            }
+            else if (Checkout.Payment is { Status: PaymentStatus.Succeeded } card)
             {
                 <MudText data-test="paid-card">@(card.CardBrand?.ToUpperInvariant()) @(card.CardLast4 is null ? "" : "•••• " + card.CardLast4)@(card.TipAmount > 0 ? " · tip " + CartPanel.Money(card.TipAmount) : "")</MudText>
             }

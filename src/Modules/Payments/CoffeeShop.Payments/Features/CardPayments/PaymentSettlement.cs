@@ -78,12 +78,19 @@ internal sealed partial class PaymentSettlement(PaymentsDbContext db, IEventPubl
             snapshot.UpdatedAt = payment.CompletedAt.Value;
         }
 
+        PublishSucceeded(payment);
+    }
+
+    /// <summary>Publishes <c>PaymentSucceeded</c> for a payment that just succeeded (card here, cash in <c>CashPaymentEndpoints</c>).</summary>
+    public void PublishSucceeded(Payment payment)
+    {
+        ArgumentNullException.ThrowIfNull(payment);
         events.Publish(payment.OrderId.ToString(), new PaymentSucceeded(
             payment.Id, payment.OrderId, payment.Method, payment.AmountDue, payment.AmountCollected, payment.RoundingAdjustment,
             payment.TipAmount, payment.Currency, payment.PspReference, payment.CardBrand, payment.CardLast4, payment.StaffId)
         {
             StoreId = payment.StoreId,
-            OccurredAt = payment.CompletedAt.Value,
+            OccurredAt = payment.CompletedAt!.Value,
         });
     }
 

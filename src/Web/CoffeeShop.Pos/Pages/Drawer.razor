@@ -1,0 +1,130 @@
+@page "/drawer"
+@inject CoffeeShopApi Api
+@inject StaffSession Staff
+
+@* The cash drawer of this register (T24): open with a float, running expected cash, paid in/out and the count (manager). *@
+<PageTitle>Cash drawer · POS</PageTitle>
+
+<MudStack Spacing="3" Class="pa-6" Style="max-width:760px" data-test="drawer-page">
+    <MudText Typo="Typo.h5">Cash drawer</MudText>
+    @if (_error is { } error)
+    {
+        <MudAlert Severity="Severity.Error" Dense="true" data-test="drawer-error">@error</MudAlert>
+    }
+    @if (_closed is { } closed)
+    {
+        <MudAlert Severity="@(closed.Variance == 0 ? Severity.Success : Severity.Warning)" data-test="drawer-closed-result">
+            Drawer closed. Expected @Money(closed.Expected), counted @Money(closed.CountedAmount ?? 0), variance @Money(closed.Variance ?? 0).
+        </MudAlert>
+    }
+    @if (!_loaded)
+    {
+        <MudProgressCircular Indeterminate="true" />
+    }
+    else if (_drawer is null)
+    {
+        <MudText>No drawer is open on this register. Count the float and open it.</MudText>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudNumericField T="decimal" @bind-Value="_openingFloat" Label="Opening float" Format="0.00" Min="0" Variant="Variant.Outlined" HideSpinButtons="true" data-test="opening-float" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pos-big" OnClick="OpenAsync" data-test="open-drawer">Open drawer</MudButton>
+        </MudStack>
+    }
+    else
+    {
+        <MudPaper Class="pa-4" Elevation="1">
+            <Row Label="Opening float" Value="@_drawer.OpeningFloat" Test="drawer-float" />
+            <Row Label="Cash sales (with cash tips)" Value="@_drawer.CashSales" Test="drawer-sales" />
+            <Row Label="Paid in" Value="@_drawer.PaidIn" Test="drawer-paid-in" />
+            <Row Label="Paid out" Value="@(-_drawer.PaidOut)" Test="drawer-paid-out" />
+            <MudDivider Class="my-2" />
+            <MudStack Row="true" Justify="Justify.SpaceBetween">
+                <MudText Class="pos-total">Expected in the drawer</MudText>
+                <MudText Class="pos-total" data-test="drawer-expected">@Money(_drawer.Expected)</MudText>
+            </MudStack>
+        </MudPaper>
+        @if (IsManager)
+        {
+            <MudText Typo="Typo.h6">Paid in / paid out</MudText>
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                <MudToggleGroup T="CashMovementType" @bind-Value="_movementType" SelectionMode="SelectionMode.SingleSelection" data-test="movement-type">
+                    <MudToggleItem Value="CashMovementType.PaidOut" Text="Paid out" />
+                    <MudToggleItem Value="CashMovementType.PaidIn" Text="Paid in" />
+                </MudToggleGroup>
+                <MudNumericField T="decimal" @bind-Value="_movementAmount" Label="Amount" Format="0.00" Min="0" Variant="Variant.Outlined" HideSpinButtons="true" data-test="movement-amount" />
+                <MudTextField @bind-Value="_movementReason" Label="Reason" MaxLength="200" Variant="Variant.Outlined" data-test="movement-reason" />
+                <MudButton Variant="Variant.Outlined" Class="pos-big" OnClick="AddMovementAsync" Disabled="@(_movementAmount <= 0 || string.IsNullOrWhiteSpace(_movementReason))" data-test="movement-add">Record</MudButton>
+            </MudStack>
+            <MudText Typo="Typo.h6">Count and close</MudText>
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                <MudNumericField T="decimal" @bind-Value="_counted" Label="Counted cash" Format="0.00" Min="0" Variant="Variant.Outlined" HideSpinButtons="true" data-test="counted" />
+                <MudTextField @bind-Value="_notes" Label="Notes" MaxLength="500" Variant="Variant.Outlined" data-test="close-notes" />
+                <MudButton Variant="Variant.Filled" Color="Color.Warning" Class="pos-big" OnClick="CloseAsync" data-test="close-drawer">Close drawer</MudButton>
+            </MudStack>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">A manager records paid in / paid out and counts the drawer: sign in with a manager's PIN.</MudText>
+        }
+    }
+</MudStack>
+
+@code {
+    private DrawerSession? _drawer;
+    private DrawerSession? _closed;
+    private bool _loaded;
+    private string? _error;
+    private decimal _openingFloat = 100m;
+    private CashMovementType _movementType = CashMovementType.PaidOut;
+    private decimal _movementAmount;
+    private string? _movementReason;
+    private decimal _counted;
+    private string? _notes;
+
+    private bool IsManager => Staff.Staff?.Role is "Manager" or "Owner";
+
+    protected override Task OnInitializedAsync() => RunAsync(async () => _drawer = await Api.GetCurrentDrawerAsync());
+
+    private Task OpenAsync() => RunAsync(async () =>
+    {
+        _closed = null;
+        _drawer = await Api.OpenDrawerAsync(new OpenDrawerRequest(Guid.CreateVersion7(), _openingFloat));
+    });
+
+    private Task AddMovementAsync() => RunAsync(async () =>
+    {
+        _drawer = await Api.AddDrawerMovementAsync(_drawer!.Id, new DrawerMovementRequest(Guid.CreateVersion7(), _movementType, _movementAmount, _movementReason!.Trim()));
+        _movementAmount = 0;
+        _movementReason = null;
+    });
+
+    private Task CloseAsync() => RunAsync(async () =>
+    {
+        _closed = await Api.CloseDrawerAsync(_drawer!.Id, new CloseDrawerRequest(_counted, _notes));
+        _drawer = null;
+        _counted = 0;
+        _notes = null;
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        _error = null;
+        try
+        {
+            await action();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "No connection to the server. Try again.";
+        }
+        finally
+        {
+            _loaded = true;
+        }
+    }
+
+    private static string Money(decimal value) => CartPanel.Money(value);
+}

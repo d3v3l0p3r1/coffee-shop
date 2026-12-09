@@ -1,0 +1,92 @@
+@* Cash (T24): the cash due rounded down to the nickel, quick tender, change in large type, the change kept as a tip. *@
+<MudStack Spacing="3" Style="max-width:720px;width:100%" data-test="cash-tender">
+    <MudText Typo="Typo.h5">Order #@Checkout.Order?.OrderNumber · cash@(Cart.IsPaperSlip ? " · paper slip" : "")</MudText>
+    @if (Checkout.Drawer is null)
+    {
+        <MudAlert Severity="Severity.Info" data-test="drawer-closed">Open the cash drawer of this register first: count the float.</MudAlert>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudNumericField T="decimal" @bind-Value="_openingFloat" Label="Opening float" Format="0.00" Min="0" Variant="Variant.Outlined" HideSpinButtons="true" data-test="opening-float" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pos-big" OnClick="OpenDrawerAsync" data-test="open-drawer">Open drawer</MudButton>
+        </MudStack>
+    }
+    else
+    {
+        <MudStack Spacing="0">
+            <Row Label="Total" Value="@Checkout.Order?.Total" Test="cash-total" />
+            @if (Checkout.CashRoundingAdjustment > 0)
+            {
+                <Row Label="Cash rounding" Value="@(-Checkout.CashRoundingAdjustment)" Test="cash-rounding" />
+            }
+            <MudStack Row="true" Justify="Justify.SpaceBetween" Class="mt-1">
+                <MudText Class="pos-total">Cash due</MudText>
+                <MudText Class="pos-total" data-test="cash-due">@CartPanel.Money(Checkout.CashDue)</MudText>
+            </MudStack>
+        </MudStack>
+        <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
+            <MudButton Variant="Variant.Outlined" Class="pos-big" OnClick="() => Tender(Checkout.CashDue)" data-test="tender-exact">Exact</MudButton>
+            @foreach (var bill in Bills.Where(b => b >= Checkout.CashDue))
+            {
+                <MudButton Variant="Variant.Outlined" Class="pos-big" OnClick="() => Tender(bill)" data-test="@($"tender-{bill:0}")">$@bill.ToString("0", CultureInfo.InvariantCulture)</MudButton>
+            }
+        </MudStack>
+        <MudNumericField T="decimal" Value="_tendered" ValueChanged="Tender" Label="Amount received" Format="0.00" Min="0" Variant="Variant.Outlined" HideSpinButtons="true" data-test="tendered" />
+        @if (_tendered > Checkout.CashMaxBill)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" data-test="large-bill">Bills over @CartPanel.Money(Checkout.CashMaxBill) may be refused (store policy).</MudAlert>
+        }
+        @if (_tendered >= Checkout.CashDue && _tendered > 0)
+        {
+            <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                <MudText Typo="Typo.h4">Change</MudText>
+                <MudText Typo="Typo.h3" data-test="change-due">@CartPanel.Money(Change)</MudText>
+            </MudStack>
+            @if (Change > 0)
+            {
+                <MudCheckBox T="bool" @bind-Value="_keepAsTip" Label="@($"Customer keeps no change: {CartPanel.Money(_tendered - Checkout.CashDue)} tip")" data-test="keep-change" />
+            }
+        }
+        @if (Checkout.CashError is { } error)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" data-test="cash-error">@error</MudAlert>
+        }
+        <MudStack Row="true" Spacing="3">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pos-big" Disabled="@(_tendered < Checkout.CashDue || _tendered <= 0 && Checkout.CashDue > 0)"
+                       OnClick="CompleteAsync" data-test="cash-confirm">Cash received</MudButton>
+            <MudButton Variant="Variant.Outlined" Class="pos-big" OnClick="Back" data-test="cash-back">Back to the order</MudButton>
+        </MudStack>
+    }
+    @if (Checkout.Drawer is null && Checkout.CashError is { } openError)
+    {
+        <MudAlert Severity="Severity.Error" Dense="true" data-test="cash-error">@openError</MudAlert>
+    }
+</MudStack>
+
+@code {
+    private static readonly decimal[] Bills = [5m, 10m, 20m, 50m, 100m];
+
+    [Parameter, EditorRequired]
+    public Checkout Checkout { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public Cart Cart { get; set; } = null!;
+
+    private decimal _tendered;
+    private decimal _openingFloat = 100m;
+    private bool _keepAsTip;
+
+    private decimal Change => _keepAsTip ? 0 : Math.Max(0, _tendered - Checkout.CashDue);
+
+    private void Tender(decimal amount)
+    {
+        _tendered = decimal.Round(amount, 2);
+        _keepAsTip = false;
+    }
+
+    private Task OpenDrawerAsync() => Checkout.OpenDrawerAsync(_openingFloat);
+
+    private Task CompleteAsync() =>
+        Checkout.CompleteCashAsync(Cart, _tendered, _keepAsTip ? _tendered - Checkout.CashDue : 0);
+
+    /// <summary>Keeps the cart and its order id; the unpaid order is cancelled by Ordering after its timeout if not paid.</summary>
+    private void Back() => Checkout.Reset();
+}

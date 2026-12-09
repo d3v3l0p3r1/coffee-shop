@@ -27,8 +27,11 @@ public interface ICatalogQueries
     Task<IReadOnlyList<StaffRosterEntryDto>> GetStaffRosterAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>A store as the POS needs it. Full settings: <c>GET /api/catalog/stores/current</c> and <c>StoreSettingsChanged</c>.</summary>
-public sealed record StoreDto(Guid Id, string Name, string TimeZone, string Currency);
+/// <summary>
+/// A store as the POS needs it. Full settings: <c>GET /api/catalog/stores/current</c> and <c>StoreSettingsChanged</c>.
+/// The cash rules (T24) show the rounded cash amount and the large-bill warning before the server confirms them.
+/// </summary>
+public sealed record StoreDto(Guid Id, string Name, string TimeZone, string Currency, decimal CashRoundingIncrement = 0.05m, decimal CashMaxBill = 100.00m);
 
 /// <summary>One entry of the staff roster.</summary>
 public sealed record StaffRosterEntryDto(Guid Id, string DisplayName, string Role);

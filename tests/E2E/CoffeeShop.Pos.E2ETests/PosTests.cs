@@ -9,8 +9,9 @@ namespace CoffeeShop.Pos.E2ETests;
 
 /// <summary>
 /// The counter POS in a browser against the real local system (T20 acceptance 6): PIN, the for here / to go step,
-/// an item with modifiers, the server's quote, creating and paying the order (Development payment stub), the ticket on
-/// the barista display within 2 s, and status updates pushed to the orders list.
+/// an item with modifiers, the server's quote, creating and paying the order (card on the fake reader), the ticket on
+/// the barista display within 2 s, and status updates pushed to the orders list. Cash (T24): rounded down to the
+/// nickel, the drawer opened from the tender screen, the change, and the drawer's expected cash.
 /// </summary>
 [Trait("Category", "E2E")]
 public sealed class PosTests(PosApp pos)
@@ -79,6 +80,35 @@ public sealed class PosTests(PosApp pos)
         await Expect(row.Locator("[data-test=order-status]")).ToHaveTextAsync("InProgress");
         (await kds.PostAsync(new Uri($"/api/barista/tickets/{ticketId}/ready", UriKind.Relative), null, Ct)).EnsureSuccessStatusCode();
         await Expect(row.Locator("[data-test=order-status]")).ToHaveTextAsync("Completed");
+    }
+
+    [Fact]
+    public async Task A_cash_sale_is_rounded_down_shows_the_change_and_lands_in_the_drawer()
+    {
+        var page = await pos.NewTabletAsync();
+        await SignInAsync(page, "Alex", "1234");
+        await page.ClickAsync("[data-test=mode-to-go]");
+        await page.ClickAsync("[data-test='item-Americano']");
+        await page.ClickAsync("[data-test='size-S']");
+        await page.ClickAsync("[data-test=modifier-add]");
+
+        // 3.50 + 0.31 tax = 3.81; cash is rounded down to 3.80.
+        await Expect(page.Locator("[data-test=total]")).ToHaveTextAsync("3.81");
+        await page.ClickAsync("[data-test=pay-cash]");
+        await Expect(page.Locator("[data-test=cash-tender]")).ToBeVisibleAsync();
+        await Expect(page.Locator("[data-test=drawer-closed]")).ToBeVisibleAsync(); // a new register: no drawer yet
+        await page.ClickAsync("[data-test=open-drawer]"); // with the $100 float
+
+        await Expect(page.Locator("[data-test=cash-due]")).ToHaveTextAsync("3.80");
+        await Expect(page.Locator("[data-test=cash-rounding]")).ToHaveTextAsync("-0.01");
+        await page.ClickAsync("[data-test=tender-5]");
+        await Expect(page.Locator("[data-test=change-due]")).ToHaveTextAsync("1.20");
+        await page.ClickAsync("[data-test=cash-confirm]");
+        await Expect(page.Locator("[data-test=paid-change]")).ToHaveTextAsync("Change 1.20");
+
+        await page.ClickAsync("[data-test=receipt-none]");
+        await page.ClickAsync("[data-test=nav-drawer]");
+        await Expect(page.Locator("[data-test=drawer-expected]")).ToHaveTextAsync("103.80");
     }
 
     [Fact]

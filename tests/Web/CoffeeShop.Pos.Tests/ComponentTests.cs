@@ -2,6 +2,7 @@ using Bunit;
 using CoffeeShop.Ordering.Contracts;
 using CoffeeShop.Pos.Components;
 using CoffeeShop.Pos.Orders;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using MudBlazor.Services;
 using static CoffeeShop.Pos.Tests.TestData;
@@ -69,7 +70,9 @@ public sealed class ComponentTests : BunitContext
     [Fact]
     public async Task The_cart_shows_the_servers_totals_and_card_and_cash_only_once_they_are_in()
     {
-        var (api, http, _) = Api(_clock);
+        var (api, http, staff) = Api(_clock);
+        Services.AddSingleton(staff);
+        Services.AddSingleton(new PosState(api));
         using var cart = new Cart(api, _clock);
         var lineId = Guid.CreateVersion7();
         http.Respond = _ => StubHandler.Json(Quote(10.40m, 0.92m, new Web.Shared.OrderLineResponse(
@@ -89,6 +92,7 @@ public sealed class ComponentTests : BunitContext
         Assert.Equal("10.40", panel.Find("[data-test=line-total]").TextContent);
         Assert.False(panel.Find("[data-test=pay-card]").HasAttribute("disabled"));
         Assert.False(panel.Find("[data-test=pay-cash]").HasAttribute("disabled"));
+        Assert.Empty(panel.FindAll("[data-test=paper-slip]")); // paper slips are for managers
         Assert.Equal(panel.Find("[data-test=pay-card]").ClassName, panel.Find("[data-test=pay-cash]").ClassName); // same size and look
         Assert.DoesNotContain("fee", panel.Markup, StringComparison.OrdinalIgnoreCase); // never a surcharge line
     }

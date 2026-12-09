@@ -20,7 +20,8 @@ public sealed record ModifierRequest(Guid OptionId, int? Quantity);
 
 public sealed record OrderLineRequest(Guid LineId, Guid MenuItemId, string? SizeCode, int Quantity, IReadOnlyList<ModifierRequest> Modifiers, string? Notes);
 
-public sealed record CreateOrderRequest(Guid OrderId, ConsumptionMode ConsumptionMode, string? TicketLabel, IReadOnlyList<OrderLineRequest> Lines);
+/// <summary><c>RecordedAt</c> (a manager, T24) enters a paper-slip sale from an outage at its original time.</summary>
+public sealed record CreateOrderRequest(Guid OrderId, ConsumptionMode ConsumptionMode, string? TicketLabel, IReadOnlyList<OrderLineRequest> Lines, DateTimeOffset? RecordedAt = null);
 
 public sealed record CancelOrderRequest(OrderCancelReason Reason);
 
@@ -90,8 +91,44 @@ public sealed record OrderPage(IReadOnlyList<OrderSummary> Items, Guid? NextCurs
 /// <summary>Pushed by <c>/hubs/orders</c> on every status change.</summary>
 public sealed record OrderStatusChanged(Guid OrderId, int OrderNumber, OrderStatus Status, DateTimeOffset At);
 
-/// <summary>Body of the Development-only payment stub (until T23/T24).</summary>
-public sealed record SimulatePaymentRequest(Guid OrderId, PaymentMethod Method);
+/// <summary>
+/// <c>POST /api/payments/cash-payments</c> (T24): the POS generates the payment id. <c>RecordedAt</c> and
+/// <c>DrawerSessionId</c> are for a manager entering paper slips.
+/// </summary>
+public sealed record CashPaymentRequest(
+    Guid PaymentId, Guid OrderId, decimal AmountTendered, decimal TipAmount = 0, DateTimeOffset? RecordedAt = null, Guid? DrawerSessionId = null);
+
+/// <summary>A cash drawer session with its running expected cash (<c>/api/payments/drawer-sessions</c>).</summary>
+public sealed record DrawerSession(
+    Guid Id,
+    Guid DeviceId,
+    DateTimeOffset OpenedAt,
+    Guid? OpenedByStaffId,
+    decimal OpeningFloat,
+    decimal CashSales,
+    decimal PaidIn,
+    decimal PaidOut,
+    decimal Expected,
+    DateTimeOffset? ClosedAt,
+    Guid? ClosedByStaffId,
+    decimal? CountedAmount,
+    decimal? Variance,
+    string? Notes);
+
+public enum CashMovementType
+{
+    Sale,
+    Refund,
+    PaidIn,
+    PaidOut,
+    TipOut,
+}
+
+public sealed record OpenDrawerRequest(Guid Id, decimal OpeningFloat);
+
+public sealed record DrawerMovementRequest(Guid Id, CashMovementType Type, decimal Amount, string Reason);
+
+public sealed record CloseDrawerRequest(decimal CountedAmount, string? Notes);
 
 /// <summary>A card reader of the store (<c>GET /api/payments/terminals</c>).</summary>
 public sealed record CardTerminal(Guid Id, string Label, Guid? PairedDeviceId, bool IsActive, bool IsPairedWithMe);
@@ -130,4 +167,7 @@ public sealed record PaymentInfo(
     string? CardLast4,
     PaymentFailureReason? FailureReason,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? CompletedAt);
+    DateTimeOffset? CompletedAt,
+    decimal RoundingAdjustment = 0,
+    decimal? CashTendered = null,
+    decimal? ChangeGiven = null);

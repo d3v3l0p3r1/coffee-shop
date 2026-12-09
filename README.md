@@ -43,7 +43,7 @@ docs/{adr,runbooks,diagrams,ux,plan,assets}/
 |---|---|---|---|
 | Catalog | `catalog` | done (menu, stores, staff), T16/T17 | yes |
 | Ordering | `ordering` | done (pricing, NY tax, state machine, hub), T18 | yes |
-| Payments | `payments` | card payments through Stripe Terminal or a fake PSP (`Psp:Provider`, T23); cash and DevSeed still use the Development payment stub until T24 | yes |
+| Payments | `payments` | card payments through Stripe Terminal or a fake PSP (`Psp:Provider`, T23); cash rounded down to the nickel, cash drawers and paper-slip entry (T24) | yes |
 | Barista | `barista` | done (KDS tickets, hub), T19; display `/kds`, T21 | yes |
 | Inventory | `inventory` | scaffold code, T29 (phase 2) | yes |
 | Loyalty | `loyalty` | scaffold code, T36 (phase 2) | no |

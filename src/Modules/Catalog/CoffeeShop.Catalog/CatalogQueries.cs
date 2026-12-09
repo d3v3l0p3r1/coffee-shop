@@ -17,7 +17,7 @@ internal sealed class CatalogQueries(CatalogDbContext db, ICurrentStore store, M
             ? null
             : await db.Stores.AsNoTracking()
                 .Where(s => s.Id == storeId)
-                .Select(s => new StoreDto(s.Id, s.Name, s.TimeZone, s.Currency))
+                .Select(s => new StoreDto(s.Id, s.Name, s.TimeZone, s.Currency, s.CashRoundingIncrement, s.CashMaxBill))
                 .SingleOrDefaultAsync(cancellationToken);
 
     public async Task<IReadOnlyList<StaffRosterEntryDto>> GetStaffRosterAsync(CancellationToken cancellationToken) =>

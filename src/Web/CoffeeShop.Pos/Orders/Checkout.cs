@@ -8,6 +8,9 @@ public enum CheckoutStep
 {
     Idle,
     Creating,
+
+    /// <summary>Cash: the cashier enters the amount tendered (and opens the drawer if needed).</summary>
+    CashTender,
     AwaitingPayment,
     Paid,
     Failed,
@@ -17,10 +20,11 @@ public enum CheckoutStep
 /// Pay: creates the order from the cart (POS-generated id, so a retry is safe), starts the payment and waits until
 /// Ordering says <c>Paid</c>: pushed by <c>/hubs/orders</c>, with a poll every 2 s as fallback. Card (T23): a new
 /// payment id per attempt on this register's reader; the customer tips and pays on the reader; a decline, timeout or
-/// cancel keeps the cart and the order, so the cashier can try again or take cash. Cash goes through the Development
-/// payment stub until T24.
+/// cancel keeps the cart and the order, so the cashier can try again or take cash. Cash (T24): the cash due is the total
+/// rounded down to the store's nickel, the cashier enters the amount tendered, the change (or part of it as a tip) is
+/// recorded in this register's drawer; a paper-slip sale is cash at its original time.
 /// </summary>
-public sealed class Checkout(CoffeeShopApi api, OrdersHubClient hub, TimeProvider clock)
+public sealed class Checkout(CoffeeShopApi api, OrdersHubClient hub, TimeProvider clock, PosState pos)
 {
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
 
@@ -31,6 +35,7 @@ public sealed class Checkout(CoffeeShopApi api, OrdersHubClient hub, TimeProvide
     public static readonly TimeSpan OrderNotReadyWait = TimeSpan.FromSeconds(15);
 
     private CardTerminal? _terminal;
+    private bool _paperSlip;
 
     public event Action? Changed;
 
@@ -48,10 +53,39 @@ public sealed class Checkout(CoffeeShopApi api, OrdersHubClient hub, TimeProvide
     /// <summary>The reader the card payment runs on.</summary>
     public CardTerminal? Terminal => _terminal;
 
+    /// <summary>Cash: this register's open drawer (null: it must be opened first).</summary>
+    public DrawerSession? Drawer { get; private set; }
+
+    /// <summary>Cash: an error on the tender screen (too little cash, the drawer closed meanwhile); the cashier fixes it there.</summary>
+    public string? CashError { get; private set; }
+
+    /// <summary>Cash: the order total rounded down to the store's increment (never up).</summary>
+    public decimal CashDue => CashRounding(Order?.Total ?? 0, CashIncrement).Due;
+
+    /// <summary>Cash: total − cash due (0.00–0.04 with a nickel increment).</summary>
+    public decimal CashRoundingAdjustment => CashRounding(Order?.Total ?? 0, CashIncrement).Adjustment;
+
+    /// <summary>Bills above this may be refused (store setting).</summary>
+    public decimal CashMaxBill => pos.Bootstrap?.Store?.CashMaxBill ?? 100.00m;
+
+    private decimal CashIncrement => pos.Bootstrap?.Store?.CashRoundingIncrement ?? 0.05m;
+
+    /// <summary>The same rule as Payments: round down to the increment.</summary>
+    public static (decimal Due, decimal Adjustment) CashRounding(decimal total, decimal increment)
+    {
+        if (increment <= 0)
+        {
+            increment = 0.01m;
+        }
+
+        var due = decimal.Round(Math.Floor(total / increment) * increment, 2);
+        return (due, total - due);
+    }
+
     public async Task PayAsync(Cart cart, PaymentMethod method, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(cart);
-        if (!cart.CanPay || Step is CheckoutStep.Creating or CheckoutStep.AwaitingPayment)
+        if (!cart.CanPay || Step is CheckoutStep.Creating or CheckoutStep.CashTender or CheckoutStep.AwaitingPayment)
         {
             return;
         }
@@ -80,33 +114,14 @@ public sealed class Checkout(CoffeeShopApi api, OrdersHubClient hub, TimeProvide
             }
             else
             {
-                Set(CheckoutStep.AwaitingPayment);
-                await api.SimulatePaymentAsync(Order.Id, method, ct);
+                _paperSlip = cart.IsPaperSlip;
+                CashError = null;
+                Drawer = await api.GetCurrentDrawerAsync(ct);
+                Set(CheckoutStep.CashTender);
+                return; // the cashier enters the cash: CompleteCashAsync
             }
 
-            Order = await WaitForPaidAsync(Order.Id, ct);
-            if (Payment is { Status: PaymentStatus.Failed or PaymentStatus.Cancelled } failed)
-            {
-                Fail(FailureText(failed.FailureReason));
-            }
-            else if (Order.Status is OrderStatus.Paid or OrderStatus.InProgress or OrderStatus.Completed)
-            {
-                if (Payment is { } card)
-                {
-                    Payment = await api.GetPaymentAsync(card.Id, ct); // the tip and card shown on the paid screen
-                }
-
-                Set(CheckoutStep.Paid);
-            }
-            else if (Order.Status == OrderStatus.Cancelled)
-            {
-                cart.RenewOrderId();
-                Fail("The order was cancelled. Pay again to send it as a new order.");
-            }
-            else
-            {
-                Fail("The payment did not complete yet. Try again; the same order is used.");
-            }
+            await FinishAsync(cart, ct);
         }
         catch (ApiException ex)
         {
@@ -123,11 +138,122 @@ public sealed class Checkout(CoffeeShopApi api, OrdersHubClient hub, TimeProvide
         }
     }
 
+    /// <summary>Opens this register's drawer with the counted float.</summary>
+    public async Task OpenDrawerAsync(decimal openingFloat, CancellationToken ct = default)
+    {
+        try
+        {
+            CashError = null;
+            Drawer = await api.OpenDrawerAsync(new OpenDrawerRequest(Guid.CreateVersion7(), openingFloat), ct);
+        }
+        catch (ApiException ex) when (ex.Status == System.Net.HttpStatusCode.Conflict)
+        {
+            Drawer = await api.GetCurrentDrawerAsync(ct); // opened on this register meanwhile
+        }
+        catch (ApiException ex)
+        {
+            CashError = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            CashError = "No connection to the server. Try again.";
+        }
+
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// The customer handed over <paramref name="tendered"/>; <paramref name="tip"/> of the change is kept as a tip. Retried
+    /// while Payments has not seen the order yet; then waits for Paid (Completed for a paper slip).
+    /// </summary>
+    public async Task CompleteCashAsync(Cart cart, decimal tendered, decimal tip, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(cart);
+        if (Step != CheckoutStep.CashTender || Order is null)
+        {
+            return;
+        }
+
+        if (tendered < CashDue || tip < 0 || tip > tendered - CashDue)
+        {
+            CashError = tendered < CashDue ? "Less than the cash due." : "The tip is more than the change.";
+            Changed?.Invoke();
+            return;
+        }
+
+        CashError = null;
+        Set(CheckoutStep.AwaitingPayment);
+        var request = new CashPaymentRequest(Guid.CreateVersion7(), Order.Id, tendered, tip, _paperSlip ? cart.RecordedAt : null);
+        var deadline = clock.GetUtcNow() + OrderNotReadyWait;
+        try
+        {
+            while (true)
+            {
+                try
+                {
+                    Payment = await api.PayCashAsync(request, ct);
+                    break;
+                }
+                catch (ApiException ex) when (ex.ProblemType == CoffeeShopApi.OrderNotReady && clock.GetUtcNow() < deadline)
+                {
+                    await Task.Delay(ex.RetryAfter ?? TimeSpan.FromSeconds(1), clock, ct);
+                }
+            }
+
+            await FinishAsync(cart, ct);
+        }
+        catch (ApiException ex) when (ex.ProblemType == CoffeeShopApi.DrawerClosed || ex.Status == System.Net.HttpStatusCode.BadRequest)
+        {
+            // Back to the tender screen: open the drawer or fix the amount.
+            Drawer = ex.ProblemType == CoffeeShopApi.DrawerClosed ? null : Drawer;
+            CashError = ex.Message;
+            Set(CheckoutStep.CashTender);
+        }
+        catch (ApiException ex)
+        {
+            Fail(ex.Message);
+        }
+        catch (HttpRequestException)
+        {
+            // The payment may have gone through: the same payment id on the next try answers it once.
+            CashError = "No connection to the server. Try again.";
+            Set(CheckoutStep.CashTender);
+        }
+    }
+
+    private async Task FinishAsync(Cart cart, CancellationToken ct)
+    {
+        Order = await WaitForPaidAsync(Order!.Id, ct);
+        if (Payment is { Status: PaymentStatus.Failed or PaymentStatus.Cancelled } failed)
+        {
+            Fail(FailureText(failed.FailureReason));
+        }
+        else if (Order.Status is OrderStatus.Paid or OrderStatus.InProgress or OrderStatus.Completed)
+        {
+            if (Payment is { Method: PaymentMethod.Card } card)
+            {
+                Payment = await api.GetPaymentAsync(card.Id, ct); // the tip and card shown on the paid screen
+            }
+
+            Set(CheckoutStep.Paid);
+        }
+        else if (Order.Status == OrderStatus.Cancelled)
+        {
+            cart.RenewOrderId();
+            Fail("The order was cancelled. Pay again to send it as a new order.");
+        }
+        else
+        {
+            Fail("The payment did not complete yet. Try again; the same order is used.");
+        }
+    }
+
     /// <summary>Back to a new order after the receipt choice, or back to the cart after a failure.</summary>
     public void Reset()
     {
         Order = null;
         Error = null;
+        CashError = null;
         Method = null;
         Payment = null;
         Set(CheckoutStep.Idle);
