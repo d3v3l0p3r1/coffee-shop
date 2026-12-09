@@ -35,15 +35,9 @@
                 <MudText data-test="paid-card">@(card.CardBrand?.ToUpperInvariant()) @(card.CardLast4 is null ? "" : "•••• " + card.CardLast4)@(card.TipAmount > 0 ? " · tip " + CartPanel.Money(card.TipAmount) : "")</MudText>
             }
             <MudText>Receipt?</MudText>
-            <MudStack Row="true" Spacing="3">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pos-big" OnClick="Done" data-test="receipt-none">No receipt</MudButton>
-                <MudTooltip Text="Printed and email receipts arrive with T26">
-                    <MudButton Variant="Variant.Outlined" Class="pos-big" Disabled="true">Print</MudButton>
-                </MudTooltip>
-                <MudTooltip Text="Printed and email receipts arrive with T26">
-                    <MudButton Variant="Variant.Outlined" Class="pos-big" Disabled="true">Email</MudButton>
-                </MudTooltip>
-            </MudStack>
+            <ReceiptActions OrderId="Checkout.Order!.Id" OnDelivered="_ => _receiptGiven = true">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pos-big" OnClick="Done" data-test="receipt-none">@(_receiptGiven ? "Next order" : "No receipt")</MudButton>
+            </ReceiptActions>
             break;
         case CheckoutStep.Failed:
             <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Color="Color.Error" Style="font-size:96px" />
@@ -61,6 +55,7 @@
     public Cart Cart { get; set; } = null!;
 
     private bool _cancelling;
+    private bool _receiptGiven;
 
     protected override void OnInitialized() => Checkout.Changed += Refresh;
 
@@ -79,6 +74,7 @@
 
     private void Done()
     {
+        _receiptGiven = false;
         Checkout.Reset();
         Cart.Clear();
     }

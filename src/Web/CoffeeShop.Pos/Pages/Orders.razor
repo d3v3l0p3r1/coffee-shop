@@ -40,6 +40,10 @@
                         {
                             <MudButton Variant="Variant.Outlined" Color="Color.Error" Class="pos-touch" OnClick="() => CancelAsync(order)" data-test="order-cancel">Cancel</MudButton>
                         }
+                        @if (order.Status is OrderStatus.Paid or OrderStatus.InProgress or OrderStatus.Completed)
+                        {
+                            <MudButton Variant="Variant.Text" Class="pos-touch" Href="@($"orders/{order.Id}/receipt")" data-test="order-receipt">Receipt</MudButton>
+                        }
                         @if (IsManager && order.Status is OrderStatus.Paid or OrderStatus.InProgress or OrderStatus.Completed)
                         {
                             <MudButton Variant="Variant.Text" Class="pos-touch" Href="@($"orders/{order.Id}/refund")" data-test="order-refund">Refund</MudButton>

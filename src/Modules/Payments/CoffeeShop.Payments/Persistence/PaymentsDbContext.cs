@@ -1,6 +1,7 @@
 using CoffeeShop.Payments.Features.CardPayments;
 using CoffeeShop.Payments.Features.Drawers;
 using CoffeeShop.Payments.Features.Orders;
+using CoffeeShop.Payments.Features.Receipts;
 using CoffeeShop.Payments.Features.Refunds;
 using CoffeeShop.Payments.Features.Stores;
 using CoffeeShop.Payments.Features.Terminals;
@@ -32,6 +33,10 @@ internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> opti
 
     public DbSet<Refund> Refunds => Set<Refund>();
 
+    public DbSet<Receipt> Receipts => Set<Receipt>();
+
+    public DbSet<ReceiptCounter> ReceiptCounters => Set<ReceiptCounter>();
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Payment>(payment =>
@@ -45,6 +50,7 @@ internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> opti
             payment.Property(x => x.PspReaderId).HasMaxLength(100);
             payment.Property(x => x.CardBrand).HasMaxLength(20);
             payment.Property(x => x.CardLast4).HasMaxLength(4).IsFixedLength();
+            payment.Property(x => x.StaffName).HasMaxLength(60);
             payment.HasIndex(x => x.OrderId);
             payment.HasIndex(x => x.PspReference).IsUnique();
 
@@ -127,6 +133,25 @@ internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> opti
             refund.HasIndex(x => x.PspRefundId).IsUnique();
             refund.HasIndex(x => new { x.Status, x.CreatedAt });
             refund.HasOne<Payment>().WithMany().HasForeignKey(x => x.PaymentId).OnDelete(DeleteBehavior.Restrict);
+            refund.Property(x => x.StaffName).HasMaxLength(60);
         });
+
+        modelBuilder.Entity<Receipt>(receipt =>
+        {
+            receipt.Property(x => x.Id).ValueGeneratedNever();
+            receipt.Property(x => x.ReceiptNumber).HasMaxLength(30);
+            receipt.Property(x => x.Kind).HasConversion<string>().HasMaxLength(10);
+            receipt.Property(x => x.DeliveredVia).HasConversion<string>().HasMaxLength(10);
+            receipt.Property(x => x.Document).HasColumnType("jsonb");
+            receipt.Property(x => x.PdfBlobPath).HasMaxLength(200);
+            receipt.HasIndex(x => new { x.StoreId, x.ReceiptNumber }).IsUnique();
+            receipt.HasIndex(x => x.OrderId);
+            receipt.HasIndex(x => x.PaymentId, "ix_receipts_payment_id_sale").IsUnique().HasFilter("kind = 'Sale'");
+            receipt.HasIndex(x => x.RefundId).IsUnique();
+            receipt.HasIndex(x => x.CreatedAt, "ix_receipts_created_at_no_pdf").HasFilter("pdf_blob_path IS NULL");
+            receipt.HasOne<Payment>().WithMany().HasForeignKey(x => x.PaymentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ReceiptCounter>(counter => counter.HasKey(x => new { x.StoreId, x.Year }));
     }
 }

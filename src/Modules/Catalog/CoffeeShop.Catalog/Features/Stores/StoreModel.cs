@@ -18,6 +18,12 @@ internal sealed class Store : IAuditable, IAggregateRoot
     public string? State { get; set; }
     public string? PostalCode { get; set; }
 
+    /// <summary>Short store code for receipt numbers (T26), e.g. <c>MAN1</c>: 2–8 capital letters or digits.</summary>
+    public string? Code { get; set; }
+
+    /// <summary>Phone printed on receipts (T26).</summary>
+    public string? Phone { get; set; }
+
     /// <summary>IANA id, e.g. <c>America/New_York</c>.</summary>
     public required string TimeZone { get; set; }
 

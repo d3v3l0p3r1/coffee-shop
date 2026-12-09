@@ -85,7 +85,10 @@ public sealed record TaxRate(decimal Rate, DateOnly EffectiveFrom);
 /// <summary>Whether a tax category is taxable for a consumption mode.</summary>
 public sealed record TaxRule(TaxCategory TaxCategory, ConsumptionMode ConsumptionMode, bool Taxable);
 
-/// <summary>Store settings changed (time zone, tax, cash rules, receipt). Key = storeId.</summary>
+/// <summary>
+/// Store settings changed (time zone, tax, cash rules, receipt). Key = storeId. <c>Code</c>, <c>Address</c> (one line)
+/// and <c>Phone</c> were added for receipts (T26); older events carry none.
+/// </summary>
 [EventType("coffeeshop.catalog.StoreSettingsChanged.v1", Topic = CatalogTopics.MenuEvents)]
 public sealed record StoreSettingsChanged(
     string Name,
@@ -98,4 +101,7 @@ public sealed record StoreSettingsChanged(
     string? CertificateOfAuthority,
     string? ReceiptFooter,
     TimeOnly BusinessDayStartsAt,
-    long Version) : IntegrationEvent;
+    long Version,
+    string? Code = null,
+    string? Address = null,
+    string? Phone = null) : IntegrationEvent;

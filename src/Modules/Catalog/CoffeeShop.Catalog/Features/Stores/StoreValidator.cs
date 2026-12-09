@@ -9,6 +9,8 @@ internal static class StoreValidator
     public const int MaxTextLength = 100;
     public const int MaxFooterLength = 500;
     public const int MaxCodeLength = 32;
+    public const int MaxStoreCodeLength = 8;
+    public const int MaxPhoneLength = 20;
     public const decimal MaxCashRoundingIncrement = 1.00m;
 
     public static Dictionary<string, string[]> Store(StoreRequest body)
@@ -37,6 +39,16 @@ internal static class StoreValidator
         if (body.PostalCode is { Length: > 10 })
         {
             Add("postalCode", "At most 10 characters.");
+        }
+
+        if (body.Code is { } code && !string.IsNullOrWhiteSpace(code) && (code.Trim().Length is < 2 or > MaxStoreCodeLength || !code.Trim().All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c))))
+        {
+            Add("code", $"2 to {MaxStoreCodeLength} capital letters or digits, e.g. MAN1 (receipt numbers).");
+        }
+
+        if (body.Phone is { Length: > MaxPhoneLength })
+        {
+            Add("phone", $"At most {MaxPhoneLength} characters.");
         }
 
         if (body.TimeZone is null || !TimeZoneInfo.TryFindSystemTimeZoneById(body.TimeZone, out var zone) || zone.HasIanaId is false)

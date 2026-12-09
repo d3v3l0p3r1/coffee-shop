@@ -113,6 +113,11 @@ namespace CoffeeShop.Payments.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("staff_id");
 
+                    b.Property<string>("StaffName")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("staff_name");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(12)
@@ -423,6 +428,110 @@ namespace CoffeeShop.Payments.Persistence.Migrations
                     b.ToTable("order_snapshots", "payments");
                 });
 
+            modelBuilder.Entity("CoffeeShop.Payments.Features.Receipts.Receipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("delivered_at");
+
+                    b.Property<string>("DeliveredVia")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("delivered_via");
+
+                    b.Property<string>("Document")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("document");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_id");
+
+                    b.Property<string>("PdfBlobPath")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("pdf_blob_path");
+
+                    b.Property<string>("ReceiptNumber")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("receipt_number");
+
+                    b.Property<Guid?>("RefundId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("refund_id");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("store_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_receipts");
+
+                    b.HasIndex("OrderId")
+                        .HasDatabaseName("ix_receipts_order_id");
+
+                    b.HasIndex("RefundId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_receipts_refund_id");
+
+                    b.HasIndex("StoreId", "ReceiptNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_receipts_store_id_receipt_number");
+
+                    b.HasIndex(new[] { "CreatedAt" }, "ix_receipts_created_at_no_pdf")
+                        .HasDatabaseName("ix_receipts_created_at")
+                        .HasFilter("pdf_blob_path IS NULL");
+
+                    b.HasIndex(new[] { "PaymentId" }, "ix_receipts_payment_id_sale")
+                        .IsUnique()
+                        .HasDatabaseName("ix_receipts_payment_id")
+                        .HasFilter("kind = 'Sale'");
+
+                    b.ToTable("receipts", "payments");
+                });
+
+            modelBuilder.Entity("CoffeeShop.Payments.Features.Receipts.ReceiptCounter", b =>
+                {
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("store_id");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer")
+                        .HasColumnName("year");
+
+                    b.Property<int>("LastNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_number");
+
+                    b.HasKey("StoreId", "Year")
+                        .HasName("pk_receipt_counters");
+
+                    b.ToTable("receipt_counters", "payments");
+                });
+
             modelBuilder.Entity("CoffeeShop.Payments.Features.Refunds.Refund", b =>
                 {
                     b.Property<Guid>("Id")
@@ -503,6 +612,11 @@ namespace CoffeeShop.Payments.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("reason");
+
+                    b.Property<string>("StaffName")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("staff_name");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -801,6 +915,16 @@ namespace CoffeeShop.Payments.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_cash_movements_drawer_sessions_drawer_session_id");
+                });
+
+            modelBuilder.Entity("CoffeeShop.Payments.Features.Receipts.Receipt", b =>
+                {
+                    b.HasOne("CoffeeShop.Payments.Features.CardPayments.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_receipts_payments_payment_id");
                 });
 
             modelBuilder.Entity("CoffeeShop.Payments.Features.Refunds.Refund", b =>

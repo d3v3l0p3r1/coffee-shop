@@ -95,7 +95,7 @@ module storage 'modules/storage.bicep' = {
 
 module comms 'modules/comms.bicep' = {
   name: 'comms'
-  params: { tags: tags }
+  params: { tags: tags, hostPrincipalId: identity.outputs.principalId }
 }
 
 resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' existing = {
@@ -137,6 +137,7 @@ var hostEnv = concat(entraEnv, apiEnv, [
   { name: 'KeyVault__Uri', value: keyVault.outputs.uri }
   { name: 'Storage__BlobEndpoint', value: storage.outputs.blobEndpoint }
   { name: 'Email__Endpoint', value: comms.outputs.endpoint }
+  { name: 'Email__Sender', value: comms.outputs.senderAddress }
 ])
 
 module hostApp 'modules/app.bicep' = {

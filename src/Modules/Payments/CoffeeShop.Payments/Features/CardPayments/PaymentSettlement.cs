@@ -1,6 +1,7 @@
 using CoffeeShop.Messaging;
 using CoffeeShop.Payments.Contracts.Events;
 using CoffeeShop.Payments.Features.Orders;
+using CoffeeShop.Payments.Features.Receipts;
 using CoffeeShop.Payments.Providers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -12,7 +13,8 @@ namespace CoffeeShop.Payments.Features.CardPayments;
 /// The PSP is the source of truth: a success is recorded even after a timeout or a cancel, because the money was taken.
 /// The caller saves.
 /// </summary>
-internal sealed partial class PaymentSettlement(PaymentsDbContext db, IEventPublisher events, TimeProvider clock, ILogger<PaymentSettlement> logger)
+internal sealed partial class PaymentSettlement(
+    PaymentsDbContext db, IEventPublisher events, ReceiptService receipts, TimeProvider clock, ILogger<PaymentSettlement> logger)
 {
     /// <summary>Returns true when the payment changed.</summary>
     public async Task<bool> ApplyAsync(Payment payment, PspPayment state, PaymentFailureReason? hint, CancellationToken ct)
@@ -78,13 +80,17 @@ internal sealed partial class PaymentSettlement(PaymentsDbContext db, IEventPubl
             snapshot.UpdatedAt = payment.CompletedAt.Value;
         }
 
-        PublishSucceeded(payment);
+        await CompleteAsync(payment, ct);
     }
 
-    /// <summary>Publishes <c>PaymentSucceeded</c> for a payment that just succeeded (card here, cash in <c>CashPaymentEndpoints</c>).</summary>
-    public void PublishSucceeded(Payment payment)
+    /// <summary>
+    /// For a payment that just succeeded (card here, cash in <c>CashPaymentEndpoints</c>): publishes <c>PaymentSucceeded</c>
+    /// and issues the sale receipt (T26) in the same transaction.
+    /// </summary>
+    public async Task CompleteAsync(Payment payment, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(payment);
+        await receipts.IssueSaleAsync(payment, ct);
         events.Publish(payment.OrderId.ToString(), new PaymentSucceeded(
             payment.Id, payment.OrderId, payment.Method, payment.AmountDue, payment.AmountCollected, payment.RoundingAdjustment,
             payment.TipAmount, payment.Currency, payment.PspReference, payment.CardBrand, payment.CardLast4, payment.StaffId)

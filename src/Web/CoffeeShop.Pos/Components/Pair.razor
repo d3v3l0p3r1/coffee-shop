@@ -1,0 +1,16 @@
+@* One receipt row: text on the left, amount on the right. *@
+<div class="pos-receipt-row" data-test="@Test" style="@(Bold ? "font-weight:700" : null)"><span>@Left</span><span>@Right</span></div>
+
+@code {
+    [Parameter]
+    public string Left { get; set; } = "";
+
+    [Parameter]
+    public string Right { get; set; } = "";
+
+    [Parameter]
+    public bool Bold { get; set; }
+
+    [Parameter]
+    public string? Test { get; set; }
+}

@@ -48,6 +48,10 @@ internal sealed class Payment : IStoreScoped, IAggregateRoot
     public decimal? ChangeGiven { get; set; }
     public Guid? DrawerSessionId { get; set; }
     public Guid? StaffId { get; set; }
+
+    /// <summary>The cashier's first name, for the receipt (T26).</summary>
+    public string? StaffName { get; set; }
+
     public PaymentFailureReason? FailureReason { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }

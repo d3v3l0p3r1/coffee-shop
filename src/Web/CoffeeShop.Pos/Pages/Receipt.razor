@@ -1,0 +1,58 @@
+@page "/orders/{OrderId:guid}/receipt"
+@inject CoffeeShopApi Api
+
+@* An order's receipts (T26): the sale and any refunds, to reprint or email. *@
+<PageTitle>Receipt · POS</PageTitle>
+
+<MudStack Spacing="3" Class="pa-6" data-test="receipt-page">
+    <MudStack Row="true" AlignItems="AlignItems.Center">
+        <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Class="pos-touch" Href="orders" aria-label="Back to orders" />
+        <MudText Typo="Typo.h5">Receipts</MudText>
+    </MudStack>
+    @if (_error is { } error)
+    {
+        <MudAlert Severity="Severity.Error" Dense="true" data-test="receipt-error">@error</MudAlert>
+    }
+    @if (_receipts is null)
+    {
+        <MudProgressCircular Indeterminate="true" />
+    }
+    else if (_receipts.Count == 0)
+    {
+        <MudText data-test="receipt-none-yet">This order has no receipt yet: it is issued when the payment goes through.</MudText>
+    }
+    else
+    {
+        @foreach (var receipt in _receipts)
+        {
+            <MudStack Row="true" Spacing="4" Wrap="Wrap.Wrap" AlignItems="AlignItems.Start" data-test="@($"receipt-{receipt.Kind}")">
+                <MudPaper Elevation="2"><ReceiptView Document="receipt.Document" /></MudPaper>
+                <ReceiptActions OrderId="OrderId" ReceiptId="@(receipt.Kind == "Refund" ? receipt.Id : null)" />
+            </MudStack>
+        }
+    }
+</MudStack>
+
+@code {
+    [Parameter]
+    public Guid OrderId { get; set; }
+
+    private IReadOnlyList<ReceiptInfo>? _receipts;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            _receipts = await Api.GetReceiptsAsync(OrderId);
+        }
+        catch (ApiException ex)
+        {
+            (_receipts, _error) = ([], ex.Message);
+        }
+        catch (HttpRequestException)
+        {
+            (_receipts, _error) = ([], "No connection to the server. Try again.");
+        }
+    }
+}

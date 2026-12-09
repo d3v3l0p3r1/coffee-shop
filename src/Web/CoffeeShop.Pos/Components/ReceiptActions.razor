@@ -1,0 +1,102 @@
+@inject CoffeeShopApi Api
+@inject IJSRuntime Js
+
+@*
+    Print or email a receipt (T26). Print asks Payments for the receipt and prints it from this tablet with the browser's
+    print dialog on the receipt printer set up on the tablet (the printer vendor's SDK replaces this once the model is
+    chosen, T02 B5); it needs no cloud call once the document is here. Email: Payments sends the PDF; the address is
+    not kept.
+*@
+<MudStack Spacing="2" AlignItems="AlignItems.Center" data-test="receipt-actions">
+    <MudStack Row="true" Spacing="3" Wrap="Wrap.Wrap" Justify="Justify.Center">
+        @ChildContent
+        <MudButton Variant="Variant.Outlined" Class="pos-big" OnClick="PrintAsync" Disabled="_busy" data-test="receipt-print">Print</MudButton>
+        <MudButton Variant="Variant.Outlined" Class="pos-big" OnClick="() => _emailing = !_emailing" Disabled="_busy" data-test="receipt-email">Email</MudButton>
+    </MudStack>
+    @if (_emailing)
+    {
+        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+            <MudTextField @bind-Value="_email" Label="Customer's email" InputType="InputType.Email" Variant="Variant.Outlined" Immediate="true" Style="min-width:320px" data-test="receipt-email-address" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pos-touch" OnClick="EmailAsync" Disabled="@(_busy || string.IsNullOrWhiteSpace(_email))" data-test="receipt-email-send">Send</MudButton>
+        </MudStack>
+    }
+    @if (_message is { } message)
+    {
+        <MudAlert Severity="@(_failed ? Severity.Error : Severity.Success)" Dense="true" data-test="receipt-message">@message</MudAlert>
+    }
+</MudStack>
+@if (_printing is { } printing)
+{
+    <div class="receipt-print"><ReceiptView Document="printing.Document" /></div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid OrderId { get; set; }
+
+    /// <summary>A refund receipt; null for the sale receipt.</summary>
+    [Parameter]
+    public Guid? ReceiptId { get; set; }
+
+    /// <summary>Extra buttons before Print (e.g. "No receipt").</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public EventCallback<ReceiptInfo> OnDelivered { get; set; }
+
+    private ReceiptInfo? _printing;
+    private bool _printPending;
+    private bool _emailing;
+    private bool _busy;
+    private bool _failed;
+    private string? _email;
+    private string? _message;
+
+    private Task PrintAsync() => RunAsync(async () =>
+    {
+        _printing = await Api.DeliverReceiptAsync(OrderId, new DeliverReceiptRequest(ReceiptDelivery.Print, ReceiptId: ReceiptId));
+        _printPending = true;
+        _message = $"Receipt {_printing.ReceiptNumber} sent to the printer.";
+        await OnDelivered.InvokeAsync(_printing);
+    });
+
+    private Task EmailAsync() => RunAsync(async () =>
+    {
+        var sent = await Api.DeliverReceiptAsync(OrderId, new DeliverReceiptRequest(ReceiptDelivery.Email, _email!.Trim(), ReceiptId));
+        (_email, _emailing, _message) = (null, false, $"Receipt {sent.ReceiptNumber} emailed.");
+        await OnDelivered.InvokeAsync(sent);
+    });
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_printPending)
+        {
+            _printPending = false;
+            await Js.InvokeVoidAsync("print");
+        }
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        (_busy, _failed, _message) = (true, false, null);
+        try
+        {
+            await action();
+        }
+        catch (ApiException ex)
+        {
+            _failed = true;
+            _message = ex.Status == System.Net.HttpStatusCode.NotFound ? "The receipt is not ready yet. Try again in a moment." : ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _failed = true;
+            _message = "No connection to the server. Try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

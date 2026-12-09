@@ -1,3 +1,4 @@
+using CoffeeShop.Payments.Features.Receipts;
 using System.Security.Claims;
 using CoffeeShop.Ordering.Contracts;
 using CoffeeShop.Payments.Features.CardPayments;
@@ -39,7 +40,7 @@ internal static partial class RefundEndpoints
     /// back: 502, send the same id again). Cash: paid out of this device's open drawer.
     /// </summary>
     private static async Task<IResult> RefundAsync(
-        RefundRequestBody body, PaymentsDbContext db, RefundService refunds, ICurrentUser user, ClaimsPrincipal principal,
+        RefundRequestBody body, PaymentsDbContext db, RefundService refunds, ICurrentUser user, StaffNames names, ClaimsPrincipal principal,
         IOptions<PaymentsOptions> options, TimeProvider clock, ILoggerFactory loggers, CancellationToken ct)
     {
         var errors = Validate(body);
@@ -90,6 +91,7 @@ internal static partial class RefundEndpoints
 
         var refund = RefundService.Create(body.RefundId, payment, method, amounts, body.Lines is not null, body.Reason!.Trim(), now);
         refund.IssuedByStaffId = user.StaffId;
+        refund.StaffName = await names.FirstNameAsync(user.StaffId, ct);
         refund.ApprovedByStaffId = user.OverrideStaffId ?? user.StaffId;
         db.Refunds.Add(refund);
         if (method == PaymentMethod.Cash)
@@ -144,7 +146,8 @@ internal static partial class RefundEndpoints
     }
 
     /// <summary>Pays a pending cash refund (from a cancelled paid order) out of this device's open drawer. Idempotent.</summary>
-    private static async Task<IResult> CompleteAsync(Guid id, PaymentsDbContext db, RefundService refunds, ICurrentUser user, CancellationToken ct)
+    private static async Task<IResult> CompleteAsync(
+        Guid id, PaymentsDbContext db, RefundService refunds, ICurrentUser user, StaffNames names, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var drawer = user.DeviceId is { } device
@@ -178,6 +181,7 @@ internal static partial class RefundEndpoints
         }
 
         refund.ApprovedByStaffId = user.OverrideStaffId ?? user.StaffId;
+        refund.StaffName ??= await names.FirstNameAsync(user.StaffId, ct);
         await refunds.PayOutAsync(refund, drawer, user.StaffId, ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);

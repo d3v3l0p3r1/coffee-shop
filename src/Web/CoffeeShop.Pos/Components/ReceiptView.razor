@@ -1,0 +1,67 @@
+@* A receipt as printed (T26): every value comes from the document Payments built; T marks taxable items. *@
+<div class="pos-receipt" data-test="receipt-view">
+    <div class="pos-receipt-center"><b>@Document.Store.Name</b></div>
+    @foreach (var text in new[] { Document.Store.Address, Document.Store.Phone, Document.Store.CertificateOfAuthority is { } cert ? $"Certificate of Authority {cert}" : null })
+    {
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            <div class="pos-receipt-center">@text</div>
+        }
+    }
+    <div class="pos-receipt-center pos-receipt-gap"><b>@(Document.Kind == "Refund" ? "REFUND" : Document.Mode)</b></div>
+    <Pair Left="@($"Receipt {Document.ReceiptNumber}")" Right="@Document.LocalTime" />
+    <Pair Left="@($"Order #{Document.OrderNumber}")" Right="@(Document.Cashier is { } cashier ? $"Cashier: {cashier}" : "")" />
+    @if (Document.OriginalReceiptNumber is { } original)
+    {
+        <div>Original receipt @original</div>
+    }
+    <hr />
+    @foreach (var line in Document.Lines)
+    {
+        <Pair Left="@($"{line.Quantity} × {line.Name}{(string.IsNullOrEmpty(line.Size) ? "" : $" ({line.Size})")}")" Right="@($"{Money(line.Amount)} {(line.Taxable ? "T" : " ")}")" Test="receipt-line" />
+        @foreach (var modifier in line.Modifiers)
+        {
+            <Pair Left="@($"  {(modifier.Quantity > 1 ? $"{modifier.Quantity} × " : "")}{modifier.Name}")" Right="@(modifier.Price == 0 ? "" : Money(modifier.Price) + "  ")" />
+        }
+    }
+    <hr />
+    <Pair Left="Subtotal" Right="@Money(Document.Subtotal)" />
+    @if (Document.Discounts != 0)
+    {
+        <Pair Left="Discounts" Right="@Money(-Document.Discounts)" />
+    }
+    <Pair Left="Taxable sales" Right="@Money(Document.TaxableSales)" />
+    <Pair Left="@Document.TaxLabel" Right="@Money(Document.Tax)" Test="receipt-tax" />
+    <Pair Left="@(Document.Refund is null ? "Total" : "Total refunded")" Right="@Money(Document.Total)" Bold="true" Test="receipt-total" />
+    @if (Document.Payment.CashRounding != 0)
+    {
+        <Pair Left="Cash rounding" Right="@Money(Document.Payment.CashRounding)" Test="receipt-rounding" />
+    }
+    @if (Document.Tip != 0)
+    {
+        <Pair Left="@(Document.Refund is null ? "Tip – thank you" : "Tip refunded")" Right="@Money(Document.Tip)" Test="receipt-tip" />
+    }
+    <hr />
+    <Pair Left="@((Document.Refund is null ? "Paid: " : "Refunded to: ") + (Document.Payment.Method == "Card" ? $"{Document.Payment.CardBrand} •••• {Document.Payment.CardLast4}" : "Cash"))" Right="@Money(Document.Payment.AmountPaid)" />
+    @if (Document.Payment.Tendered is { } tendered)
+    {
+        <Pair Left="Tendered" Right="@Money(tendered)" />
+        <Pair Left="Change" Right="@Money(Document.Payment.Change ?? 0)" />
+    }
+    @if (Document.Refund is { } refund)
+    {
+        <div>Reason: @refund.Reason</div>
+    }
+    <div class="pos-receipt-small">T = taxable item</div>
+    @if (!string.IsNullOrWhiteSpace(Document.Footer))
+    {
+        <div class="pos-receipt-center pos-receipt-gap">@Document.Footer</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ReceiptDocument Document { get; set; } = null!;
+
+    internal static string Money(decimal value) => value < 0 ? "-$" + CartPanel.Money(-value) : "$" + CartPanel.Money(value);
+}

@@ -178,6 +178,21 @@ public sealed class CoffeeShopApi(HttpClient http, StaffSession staff)
     public Task<RefundInfo> CompleteRefundAsync(Guid refundId, CancellationToken ct = default) =>
         PostAsync<RefundInfo>($"api/payments/refunds/{refundId}/complete", new { }, ct);
 
+    /// <summary>The receipts of an order (T26): the sale, then any refunds. Empty until the order is paid.</summary>
+    public async Task<IReadOnlyList<ReceiptInfo>> GetReceiptsAsync(Guid orderId, CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"api/payments/receipts/{orderId}");
+        using var response = await SendAsync(request, ct);
+        return await ReadAsync<List<ReceiptInfo>>(response, ct);
+    }
+
+    /// <summary>
+    /// Print: answers the receipt for this tablet to print. Email: Payments sends the PDF (the address is not kept).
+    /// 404 while the order has no receipt yet; 400 for a bad address; 502 when the email could not be sent.
+    /// </summary>
+    public Task<ReceiptInfo> DeliverReceiptAsync(Guid orderId, DeliverReceiptRequest body, CancellationToken ct = default) =>
+        PostAsync<ReceiptInfo>($"api/payments/receipts/{orderId}/deliver", body, ct);
+
     /// <summary>
     /// <c>GET /api/barista/tickets</c>: <paramref name="recent"/> false for the display (New, InProgress, Ready, briefly
     /// Cancelled; oldest first), true for the recall list (Ready and Done of the last 30 min, newest first).

@@ -19,4 +19,10 @@ internal sealed class PaymentsOptions
 
     /// <summary>A refund above this (with the tip) needs an owner (T25, design choice).</summary>
     public decimal RefundOwnerAbove { get; set; } = 100.00m;
+
+    /// <summary>The tax line's words before the rate on receipts (T26; wording to confirm with the accountant).</summary>
+    public string TaxLabel { get; set; } = "NY sales tax";
+
+    /// <summary>How often new receipts get their PDF rendered and stored.</summary>
+    public TimeSpan ReceiptPdfInterval { get; set; } = TimeSpan.FromSeconds(10);
 }
