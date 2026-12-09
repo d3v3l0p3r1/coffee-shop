@@ -50,6 +50,13 @@ var pos = builder.AddProject<Projects.CoffeeShop_Pos_Host>("pos")
     .WithExternalHttpEndpoints();
 host.WithEnvironment("Api__AllowedOrigins__0", pos.GetEndpoint("http"));
 
-// The KDS (T21) and Admin (T22) PWAs join here the same way.
+// Back office (T22): same pattern; locally the sign-in page picks Manager or Owner on the development issuer.
+// The barista display (T21) is the POS app's /kds route.
+var admin = builder.AddProject<Projects.CoffeeShop_Admin_Host>("admin")
+    .WithEnvironment("Admin__ApiBaseUrl", host.GetEndpoint("http"))
+    .WithEnvironment("Admin__Auth__Mode", "Development")
+    .WithEnvironment("Admin__Auth__StoreId", ManhattanStoreId)
+    .WithExternalHttpEndpoints();
+host.WithEnvironment("Api__AllowedOrigins__1", admin.GetEndpoint("http"));
 
 builder.Build().Run();

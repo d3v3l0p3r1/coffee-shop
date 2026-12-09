@@ -1,0 +1,98 @@
+@* Create or edit a modifier group with its options (price change, allergens, sold out). *@
+@inject AdminApi Api
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(Form.Id is null ? "New modifier group" : $"Edit {Form.Name}")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3" data-test="group-error">@_error</MudAlert>
+        }
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="6">
+                <MudTextField @bind-Value="Form.Name" Label="Name" Required="true" MaxLength="60" Error="_errors.Has(NameKey)" ErrorText="@_errors[NameKey]" data-test="group-name" />
+            </MudItem>
+            <MudItem xs="6" sm="3">
+                <MudNumericField T="int" @bind-Value="Form.MinSelect" Label="Choose at least" Min="0" Error="_errors.Has(MinKey)" ErrorText="@_errors[MinKey]" data-test="group-min" />
+            </MudItem>
+            <MudItem xs="6" sm="3">
+                <MudNumericField T="int" @bind-Value="Form.MaxSelect" Label="Choose at most" Min="1" Error="_errors.Has(MaxKey)" ErrorText="@_errors[MaxKey]" data-test="group-max" />
+            </MudItem>
+        </MudGrid>
+        <MudText Typo="Typo.subtitle1" Class="mt-4">Options</MudText>
+        @if (_errors[OptionsKey] is { } optionsError)
+        {
+            <MudText Color="Color.Error" Typo="Typo.body2">@optionsError</MudText>
+        }
+        @for (var i = 0; i < Form.Options.Count; i++)
+        {
+            var index = i;
+            var option = Form.Options[index];
+            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start" data-test="@($"option-{index}")">
+                <MudTextField @bind-Value="option.Name" Label="Option" Error="_errors.Has(OptionKey(index, NameKey))" ErrorText="@_errors[OptionKey(index, NameKey)]" data-test="option-name" />
+                <MudNumericField T="decimal?" @bind-Value="option.PriceDelta" Label="Price change" Min="0m" Format="0.00" HideSpinButtons="true" Adornment="Adornment.Start"
+                                 AdornmentText="+$" Style="max-width:140px" Error="_errors.Has(OptionKey(index, PriceKey))" ErrorText="@_errors[OptionKey(index, PriceKey)]" data-test="option-price" />
+                <MudTextField @bind-Value="option.Allergens" Label="Allergens (comma separated)" data-test="option-allergens" />
+                <MudCheckBox T="bool" @bind-Value="option.IsAvailable" Label="Available" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" OnClick="() => Form.Options.RemoveAt(index)" aria-label="@($"Remove option {option.Name}")" />
+            </MudStack>
+        }
+        <MudButton StartIcon="@Icons.Material.Filled.Add" OnClick="() => Form.Options.Add(new OptionRow())" data-test="add-option">Add option</MudButton>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving" data-test="group-save">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private const string NameKey = "name";
+    private const string MinKey = "minSelect";
+    private const string MaxKey = "maxSelect";
+    private const string OptionsKey = "options";
+    private const string PriceKey = "priceDelta";
+
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public ModifierGroupForm Form { get; set; } = null!;
+
+    private FormErrors _errors = new();
+    private string? _error;
+    private bool _saving;
+
+    private static string OptionKey(int index, string field) => $"options[{index}].{field}";
+
+    private async Task SaveAsync()
+    {
+        _errors = Form.Validate();
+        if (_errors.Any)
+        {
+            _error = "Please fix the marked fields.";
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            var request = Form.ToRequest();
+            var saved = Form.Id is { } id ? await Api.UpdateModifierGroupAsync(id, request with { Id = null }) : await Api.CreateModifierGroupAsync(request);
+            Dialog.Close(DialogResult.Ok(saved));
+        }
+        catch (ApiException ex)
+        {
+            _error = _errors.From(ex) ? "The server refused some fields: see the marked fields." : ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "No connection to the server.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

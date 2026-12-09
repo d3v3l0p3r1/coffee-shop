@@ -54,7 +54,7 @@ Handlers (`OrderStateHandlers`) run in the inbox transaction; a concurrent chang
 
 ## Real-time status
 
-`OrdersHub` (`/hubs/orders`, policy `DeviceOrManager`) puts each connection into `store:{storeId}` from its `store_id` claim. `OrderNotifications` collects status changes in the scope and `OrderNotificationInterceptor` sends them after the commit (best effort; POS screens reload on reconnect). Enums travel as strings. One replica in the MVP, no backplane (T40).
+`OrdersHub` (`/hubs/orders`, policy `DeviceOrManager`) puts each connection into `store:{storeId}` from its `store_id` claim. `OrderNotifications` collects status changes in the scope, and `MenuChanged` once per store when a replica handler really changed the menu or store copy (T22), and `OrderNotificationInterceptor` sends them after the commit (best effort; POS screens reload on reconnect). Enums travel as strings. One replica in the MVP, no backplane (T40).
 
 ## Files
 
@@ -67,6 +67,6 @@ Handlers (`OrderStateHandlers`) run in the inbox transaction; a concurrent chang
 | `OrderEvents.cs` | contract events from an order |
 | `OrderStateHandlers.cs` | `PaymentSucceeded`, `OrderInProgress`, `OrderReady` |
 | `PendingOrderSweeper.cs` | payment timeout and ticket label retention |
-| `OrdersHub.cs` | hub, `OrderStatusChanged`, notifications after commit |
+| `OrdersHub.cs` | hub, `OrderStatusChanged`, `MenuChanged`, notifications after commit |
 
 Open points: a paper slip is priced with today's menu copy (prices as of `recordedAt` would need menu history) and the tax rate of its own business date.

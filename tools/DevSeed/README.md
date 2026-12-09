@@ -18,4 +18,4 @@ aliases:
 
 `--orders N` then places and pays N demo orders like the POS does (device token, Alex's PIN, create, Development payment stub), so the barista display `/kds` has tickets: `PosDemo.PlaceOrderAsync`.
 
-`PosDemo.SeedAsync(HttpClient)` and `PosDemo.PlaceOrderAsync` are also used by [[tests/E2E/README|tests/E2E]].
+`PosDemo.SeedAsync(HttpClient)`, `PosDemo.WaitUntilOrderableAsync` (polls a quote until Ordering's menu copy has the seed) and `PosDemo.PlaceOrderAsync` are also used by [[tests/E2E/README|tests/E2E]].

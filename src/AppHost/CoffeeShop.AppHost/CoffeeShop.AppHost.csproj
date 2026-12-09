@@ -12,5 +12,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Host\CoffeeShop.Host\CoffeeShop.Host.csproj" />
     <ProjectReference Include="..\..\Web\CoffeeShop.Pos.Host\CoffeeShop.Pos.Host.csproj" />
+    <ProjectReference Include="..\..\Web\CoffeeShop.Admin.Host\CoffeeShop.Admin.Host.csproj" />
   </ItemGroup>
 </Project>

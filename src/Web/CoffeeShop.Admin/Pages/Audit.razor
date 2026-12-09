@@ -1,0 +1,110 @@
+@page "/audit"
+@inject AdminApi Api
+@inject IAdminSession Session
+
+<PageTitle>Audit log · Back office</PageTitle>
+
+<MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-4">Audit log</MudText>
+
+@if (!Session.CanEditStore())
+{
+    <MudAlert Severity="Severity.Info" data-test="owner-only">Only the owner can read the audit log.</MudAlert>
+    return;
+}
+
+<MudText Class="mb-3">Every change to the menu, the store and the staff, newest first. Payments and stock changes join when those pages arrive.</MudText>
+
+<MudStack Row="true" Spacing="3" AlignItems="AlignItems.End" Class="mb-3" Wrap="Wrap.Wrap">
+    <MudSelect T="string" @bind-Value="_entity" Label="What" Clearable="true" Style="max-width:200px" data-test="audit-entity">
+        @foreach (var (value, label) in Entities)
+        {
+            <MudSelectItem T="string" Value="value">@label</MudSelectItem>
+        }
+    </MudSelect>
+    <MudTextField @bind-Value="_entityId" Label="Record id" Clearable="true" Style="max-width:320px" />
+    <MudTextField @bind-Value="_actor" Label="Changed by (user id)" Clearable="true" Style="max-width:320px" />
+    <MudDatePicker @bind-Date="_from" Label="From" Clearable="true" Style="max-width:180px" />
+    <MudDatePicker @bind-Date="_to" Label="To" Clearable="true" Style="max-width:180px" />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SearchAsync" data-test="audit-search">Show</MudButton>
+</MudStack>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+}
+
+<MudTable Items="_entries" Dense="true" Hover="true" Loading="_loading" data-test="audit-table">
+    <HeaderContent>
+        <MudTh>When</MudTh>
+        <MudTh>What</MudTh>
+        <MudTh>Action</MudTh>
+        <MudTh>By</MudTh>
+        <MudTh>Before</MudTh>
+        <MudTh>After</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd>@context.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</MudTd>
+        <MudTd data-test="audit-entity-cell">@context.Entity<br /><MudText Typo="Typo.caption">@context.EntityId</MudText></MudTd>
+        <MudTd>@context.Action</MudTd>
+        <MudTd>@context.ActorRole<br /><MudText Typo="Typo.caption">@context.ActorId</MudText>@(context.ApprovedBy is { } approver ? $" (approved by {approver})" : "")</MudTd>
+        <MudTd><div class="admin-json">@context.Before</div></MudTd>
+        <MudTd><div class="admin-json">@context.After</div></MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText>No changes match.</MudText>
+    </NoRecordsContent>
+</MudTable>
+@if (_next is not null)
+{
+    <MudButton Class="mt-3" Variant="Variant.Outlined" OnClick="MoreAsync" Disabled="_loading" data-test="audit-more">Older changes</MudButton>
+}
+
+@code {
+    private static readonly (string Value, string Label)[] Entities =
+        [("MenuItem", "Menu items"), ("Category", "Categories"), ("ModifierGroup", "Modifier groups"), ("Store", "Store"), ("StaffMember", "Staff")];
+
+    private readonly List<AuditEntry> _entries = [];
+    private string? _entity;
+    private string? _entityId;
+    private string? _actor;
+    private DateTime? _from;
+    private DateTime? _to;
+    private Guid? _next;
+    private AuditQuery _query = new();
+    private bool _loading;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => Session.CanEditStore() ? SearchAsync() : Task.CompletedTask;
+
+    private Task SearchAsync()
+    {
+        _query = new AuditQuery(_entity, _entityId, _actor,
+            _from is { } from ? new DateTimeOffset(from.Date, TimeZoneInfo.Local.GetUtcOffset(from.Date)) : null,
+            _to is { } to ? new DateTimeOffset(to.Date.AddDays(1), TimeZoneInfo.Local.GetUtcOffset(to.Date)) : null);
+        _entries.Clear();
+        _next = null;
+        return LoadAsync(null);
+    }
+
+    private Task MoreAsync() => LoadAsync(_next);
+
+    private async Task LoadAsync(Guid? cursor)
+    {
+        _loading = true;
+        try
+        {
+            var page = await Api.GetAuditAsync(_query, cursor);
+            _entries.AddRange(page.Items);
+            _next = page.NextCursor;
+            _error = null;
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = ex is ApiException ? ex.Message : "No connection to the server.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

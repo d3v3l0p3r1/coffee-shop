@@ -20,7 +20,7 @@ Client pieces every shop PWA needs (T20, reused by the KDS in T21). Razor class 
 | `ApiAuthHandler` | adds `Authorization: Bearer <device token>` and `X-Staff-Token` |
 | `CoffeeShopApi` | typed client: bootstrap (with ETag/304), PIN sessions, quote, create, get, list and cancel orders, 86 an item, the Development payment stub, barista tickets (active and recent lists with the server time, start, ready, undo, recall). Errors are `ApiException` with the problem's message, field errors and `UnavailableItems` |
 | `ApiModels.cs` | client copies of request and response bodies (the server types are internal to their modules) |
-| `OrdersHubClient` | `/hubs/orders` with automatic reconnect: `StatusChanged`, `Reconnected` |
+| `OrdersHubClient` | `/hubs/orders` with automatic reconnect: `StatusChanged`, `MenuChanged` (the back office changed the menu or store), `Reconnected` |
 | `KdsModels.cs` | `KdsTicket`, `KdsTicketLine`, `TicketStatus`, `KdsTicketList` |
 | `IKdsFeed`, `KdsHubClient` | `/hubs/kds` for the barista display: `Received(method, ticket)`, `StateChanged` (`Connecting`, `Connected`, `Reconnecting`); retries forever, also after a failed first connect or a close; server timeout 15 s |
 

@@ -67,6 +67,8 @@
     {
         Pos.Changed += Refresh;
         Staff.Changed += OnStaffChanged;
+        Hub.MenuChanged += ReloadMenu;
+        Hub.Reconnected += ReloadMenu;
         await LoadAsync();
         try
         {
@@ -79,6 +81,9 @@
     }
 
     private async Task LoadAsync() => await Pos.LoadAsync();
+
+    // A manager changed the menu or the store (back office): reload it (ETag, so an unchanged menu costs a 304).
+    private void ReloadMenu() => _ = InvokeAsync(LoadAsync);
 
     private void Lock() => Staff.Lock();
 
@@ -100,5 +105,7 @@
     {
         Pos.Changed -= Refresh;
         Staff.Changed -= OnStaffChanged;
+        Hub.MenuChanged -= ReloadMenu;
+        Hub.Reconnected -= ReloadMenu;
     }
 }

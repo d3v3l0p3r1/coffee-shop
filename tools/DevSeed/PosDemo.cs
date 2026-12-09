@@ -113,47 +113,93 @@ public static class PosDemo
     public static async Task<(Guid OrderId, int OrderNumber)> PlaceOrderAsync(
         HttpClient api, string? ticketLabel = null, bool toGo = false, string? note = null, Guid? storeId = null, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(api);
-        using var token = await api.PostAsJsonAsync("dev/token", new { roles = PosDeviceRole, storeId = storeId ?? ManhattanStoreId }, ct);
-        token.EnsureSuccessStatusCode();
-        var deviceToken = (await token.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("accessToken").GetString();
-        var (alexId, _, _, alexPin) = Staff[0];
-        string? staffToken = null;
-
-        async Task<JsonElement> PostAsync(string path, object body)
-        {
-            using var message = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body) };
-            message.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", deviceToken);
-            if (staffToken is not null)
-            {
-                message.Headers.Add("X-Staff-Token", staffToken);
-            }
-
-            using var response = await api.SendAsync(message, ct);
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new InvalidOperationException($"POST {path} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(ct)}");
-            }
-
-            return response.Content.Headers.ContentLength == 0 ? default : await response.Content.ReadFromJsonAsync<JsonElement>(ct);
-        }
-
-        staffToken = (await PostAsync("api/catalog/staff/pin-sessions", new { staffId = alexId, pin = alexPin })).GetProperty("staffToken").GetString();
+        var counter = await CounterSession.SignInAsync(api, storeId ?? ManhattanStoreId, ct);
         var orderId = Guid.CreateVersion7();
-        var order = await PostAsync("api/ordering/orders", new
+        using var created = await counter.PostAsync("api/ordering/orders", new
         {
             orderId,
             consumptionMode = toGo ? "ToGo" : "DineIn",
             ticketLabel,
-            lines = new object[]
-            {
-                new { lineId = Guid.CreateVersion7(), menuItemId = LatteId, sizeCode = "M", quantity = 1, modifiers = new object[] { new { optionId = OatMilkId, quantity = 1 }, new { optionId = ExtraShotId, quantity = 1 } }, notes = (string?)null },
-                new { lineId = Guid.CreateVersion7(), menuItemId = AmericanoId, sizeCode = "S", quantity = 2, modifiers = Array.Empty<object>(), notes = (string?)null },
-                new { lineId = Guid.CreateVersion7(), menuItemId = CroissantId, sizeCode = "R", quantity = 1, modifiers = Array.Empty<object>(), notes = note },
-            },
-        });
-        await PostAsync("api/payments/dev/simulate-success", new { orderId, method = "Card" });
+            lines = DemoLines(note),
+        }, ct);
+        var order = await CounterSession.ReadAsync(created, ct);
+        using var paid = await counter.PostAsync("api/payments/dev/simulate-success", new { orderId, method = "Card" }, ct);
+        await CounterSession.ReadAsync(paid, ct);
         return (orderId, order.GetProperty("orderNumber").GetInt32());
+    }
+
+    /// <summary>
+    /// Waits until Ordering's copy of the menu has caught up with the seed (the copy fills from Kafka a moment after
+    /// <see cref="SeedAsync"/>): the demo order quotes without a 409. Tests call it once after seeding.
+    /// </summary>
+    public static async Task WaitUntilOrderableAsync(HttpClient api, TimeSpan timeout, Guid? storeId = null, CancellationToken ct = default)
+    {
+        var counter = await CounterSession.SignInAsync(api, storeId ?? ManhattanStoreId, ct);
+        var deadline = DateTimeOffset.UtcNow + timeout;
+        while (true)
+        {
+            using var quote = await counter.PostAsync("api/ordering/orders/quote", new { orderId = Guid.CreateVersion7(), consumptionMode = "DineIn", lines = DemoLines(null) }, ct);
+            if (quote.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            if (DateTimeOffset.UtcNow > deadline)
+            {
+                await CounterSession.ReadAsync(quote, ct); // throws with the last answer
+            }
+
+            await Task.Delay(250, ct);
+        }
+    }
+
+    private static object[] DemoLines(string? note) =>
+    [
+        new { lineId = Guid.CreateVersion7(), menuItemId = LatteId, sizeCode = "M", quantity = 1, modifiers = new object[] { new { optionId = OatMilkId, quantity = 1 }, new { optionId = ExtraShotId, quantity = 1 } }, notes = (string?)null },
+        new { lineId = Guid.CreateVersion7(), menuItemId = AmericanoId, sizeCode = "S", quantity = 2, modifiers = Array.Empty<object>(), notes = (string?)null },
+        new { lineId = Guid.CreateVersion7(), menuItemId = CroissantId, sizeCode = "R", quantity = 1, modifiers = Array.Empty<object>(), notes = note },
+    ];
+
+    /// <summary>A POS device token plus Alex's staff token, as the counter POS signs in.</summary>
+    private sealed class CounterSession(HttpClient api, string deviceToken)
+    {
+        private string? _staffToken;
+
+        public static async Task<CounterSession> SignInAsync(HttpClient api, Guid storeId, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(api);
+            using var token = await api.PostAsJsonAsync("dev/token", new { roles = PosDeviceRole, storeId }, ct);
+            token.EnsureSuccessStatusCode();
+            var session = new CounterSession(api, (await token.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("accessToken").GetString()!);
+            var (alexId, _, _, alexPin) = Staff[0];
+            using var pin = await session.PostAsync("api/catalog/staff/pin-sessions", new { staffId = alexId, pin = alexPin }, ct);
+            session._staffToken = (await ReadAsync(pin, ct)).GetProperty("staffToken").GetString();
+            return session;
+        }
+
+        public async Task<HttpResponseMessage> PostAsync(string path, object body, CancellationToken ct)
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body) };
+            message.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", deviceToken);
+            if (_staffToken is not null)
+            {
+                message.Headers.Add("X-Staff-Token", _staffToken);
+            }
+
+            return await api.SendAsync(message, ct);
+        }
+
+        /// <summary>The JSON body of a success; otherwise throws with the status and the problem.</summary>
+        public static async Task<JsonElement> ReadAsync(HttpResponseMessage response, CancellationToken ct)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new InvalidOperationException(
+                    $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(ct)}");
+            }
+
+            return response.Content.Headers.ContentLength == 0 ? default : await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        }
     }
 
     private static object Item(Guid id, Guid categoryId, string name, string station, (string Code, string Name, decimal Price)[] sizes, Guid[] groups, string[] allergens) => new

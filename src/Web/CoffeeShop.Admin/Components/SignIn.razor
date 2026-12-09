@@ -1,0 +1,29 @@
+@* Sign-in: Entra ID in Azure; locally a role picker on the development issuer. *@
+@inject IAdminSession Session
+@inject ClientOptions Options
+@inject NavigationManager Navigation
+
+<MudPaper Class="pa-8 mx-auto" MaxWidth="480px" Elevation="2">
+    <MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-4">Sign in</MudText>
+    @if (Session is DevelopmentAdminSession development)
+    {
+        <MudText Class="mb-4">Development: choose the role to sign in with (token from the local host).</MudText>
+        <MudStack Spacing="2">
+            @foreach (var role in new[] { AdminRoles.Manager, AdminRoles.Owner })
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => development.SignIn(role)" data-test="@($"sign-in-{role}")">
+                    Sign in as @role
+                </MudButton>
+            }
+        </MudStack>
+    }
+    else
+    {
+        <MudText Class="mb-4">Use your work account. Managers, owners and admins can sign in.</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="StartSignIn" data-test="sign-in">Sign in with Microsoft</MudButton>
+    }
+</MudPaper>
+
+@code {
+    private void StartSignIn() => Navigation.NavigateToLogin("authentication/login");
+}

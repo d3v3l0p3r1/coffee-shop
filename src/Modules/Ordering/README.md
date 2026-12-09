@@ -28,7 +28,7 @@ Owns the order (task [[docs/plan/tasks/T18-ordering-module|T18]]): prices orders
 | GET | `/api/ordering/orders/{id}` | `Staff` | one order with lines |
 | GET | `/api/ordering/orders?businessDate=&status=&number=&cursor=&limit=` | `Cashier` | today's business date by default, newest first, `nextCursor` |
 | POST | `/api/ordering/orders/{id}/cancel` | `Cashier` | `{ reason }` (`CancelledByStaff`, `CancelledByCustomer`); a Paid/InProgress order needs a manager or override token; Completed → 409 |
-| hub | `/hubs/orders` | `DeviceOrManager` | group `store:{storeId}`, message `OrderStatusChanged { orderId, orderNumber, status, at }` |
+| hub | `/hubs/orders` | `DeviceOrManager` | group `store:{storeId}`, messages `OrderStatusChanged { orderId, orderNumber, status, at }` and `MenuChanged { storeId, at }` (menu or store copy updated: reload the menu) |
 
 Errors: 400 validation problem (field per problem), 409 `unavailableItems[]` (item, option or combo component sold out or gone), 409 when the store's settings or tax rate have not arrived, 503 while the replicas bootstrap.
 

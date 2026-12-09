@@ -1,0 +1,57 @@
+@* Reset a staff member's PIN (unlocks a locked profile too). *@
+@inject AdminApi Api
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">New PIN for @Member.DisplayName</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+        }
+        <MudTextField @bind-Value="_pin" Label="New PIN (4 to 6 digits)" InputType="InputType.Password" MaxLength="6" Error="_invalid" ErrorText="4 to 6 digits."
+                      data-test="new-pin" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving" data-test="pin-save">Set PIN</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public StaffMember Member { get; set; } = null!;
+
+    private string? _pin;
+    private bool _invalid;
+    private string? _error;
+    private bool _saving;
+
+    private async Task SaveAsync()
+    {
+        _invalid = !StaffDialog.IsValidPin(_pin);
+        if (_invalid)
+        {
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            await Api.SetPinAsync(Member.Id, _pin!);
+            Dialog.Close(DialogResult.Ok(true));
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = ex is ApiException ? ex.Message : "No connection to the server.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

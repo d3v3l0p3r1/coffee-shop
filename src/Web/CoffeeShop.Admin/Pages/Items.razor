@@ -1,0 +1,127 @@
+@page "/menu"
+@inject AdminApi Api
+@inject ISnackbar Snackbar
+
+<PageTitle>Menu items · Back office</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudText Typo="Typo.h4" HtmlTag="h1" Class="flex-grow-1">Menu items</MudText>
+    <MudButton Href="/menu/items/new" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" data-test="new-item">New item</MudButton>
+</MudStack>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+}
+
+<MudStack Row="true" Spacing="3" Class="mb-3" AlignItems="AlignItems.Center">
+    <MudTextField @bind-Value="_search" Label="Search by name" Immediate="true" Adornment="Adornment.Start"
+                  AdornmentIcon="@Icons.Material.Filled.Search" Clearable="true" Style="max-width:320px" data-test="search" />
+    <MudSelect T="Guid?" @bind-Value="_category" Label="Category" Clearable="true" Style="max-width:240px" data-test="category-filter">
+        @foreach (var category in _categories)
+        {
+            <MudSelectItem T="Guid?" Value="category.Id">@category.Name</MudSelectItem>
+        }
+    </MudSelect>
+    <MudSwitch T="bool" Value="_showDeleted" ValueChanged="ShowDeletedAsync" Color="Color.Primary" Label="Show deleted" data-test="show-deleted" />
+</MudStack>
+
+<MudTable Items="Filtered" Hover="true" Loading="_loading" Dense="true" data-test="items-table">
+    <HeaderContent>
+        <MudTh></MudTh>
+        <MudTh>Name</MudTh>
+        <MudTh>Category</MudTh>
+        <MudTh>Sizes and prices</MudTh>
+        <MudTh>Station</MudTh>
+        <MudTh>Available</MudTh>
+        <MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd>
+            @if (context.Image is { } image)
+            {
+                <img src="@Api.ImageUrl(image.ThumbnailUrl)" alt="" class="admin-thumb" />
+            }
+        </MudTd>
+        <MudTd data-test="@($"item-{context.Name}")">
+            <MudLink Href="@($"/menu/items/{context.Id}")">@context.Name</MudLink>
+            @if (context.IsDeleted)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Default">deleted</MudChip>
+            }
+            @if (context.IsCombo)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Info">combo</MudChip>
+            }
+        </MudTd>
+        <MudTd>@CategoryName(context.CategoryId)</MudTd>
+        <MudTd data-test="item-prices">@string.Join(" · ", context.Sizes.Select(s => $"{s.SizeCode} {s.Price.ToString("0.00", CultureInfo.InvariantCulture)}"))</MudTd>
+        <MudTd>@context.Station</MudTd>
+        <MudTd>
+            <MudSwitch T="bool" Value="context.IsAvailable" ValueChanged="v => SetAvailableAsync(context, v)" Color="Color.Success"
+                       Disabled="context.IsDeleted" aria-label="@($"{context.Name} available")" data-test="item-available" />
+        </MudTd>
+        <MudTd><MudButton Href="@($"/menu/items/{context.Id}")" Size="Size.Small" Variant="Variant.Outlined" aria-label="@($"Edit {context.Name}")">Edit</MudButton></MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText>No items yet. Start with <MudLink Href="/categories">categories</MudLink>, then add items.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@code {
+    private List<Item> _items = [];
+    private List<Category> _categories = [];
+    private string? _search;
+    private Guid? _category;
+    private bool _showDeleted;
+    private bool _loading = true;
+    private string? _error;
+
+    private IEnumerable<Item> Filtered => _items
+        .Where(i => string.IsNullOrWhiteSpace(_search) || i.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase))
+        .Where(i => _category is null || i.CategoryId == _category)
+        .OrderBy(i => _categories.FindIndex(c => c.Id == i.CategoryId)).ThenBy(i => i.Name, StringComparer.CurrentCulture);
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _categories = [.. (await Api.GetCategoriesAsync()).OrderBy(c => c.SortOrder)];
+            _items = await Api.GetItemsAsync(_showDeleted);
+            _error = null;
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = ex is ApiException ? ex.Message : "No connection to the server.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task ShowDeletedAsync(bool value)
+    {
+        _showDeleted = value;
+        await LoadAsync();
+    }
+
+    private string CategoryName(Guid id) => _categories.Find(c => c.Id == id)?.Name ?? "";
+
+    private async Task SetAvailableAsync(Item item, bool available)
+    {
+        try
+        {
+            await Api.SetAvailabilityAsync(item.Id, available);
+            _items[_items.IndexOf(item)] = item with { IsAvailable = available };
+            Snackbar.Add($"{item.Name} is {(available ? "available again" : "sold out")}", Severity.Success);
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            Snackbar.Add(ex is ApiException ? ex.Message : "No connection to the server.", Severity.Error);
+        }
+    }
+}
