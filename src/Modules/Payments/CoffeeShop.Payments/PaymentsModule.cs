@@ -1,21 +1,25 @@
 using System.Text.Json.Serialization;
+using CoffeeShop.Catalog.Contracts.Events;
 using CoffeeShop.Messaging;
 using CoffeeShop.Modularity;
 using CoffeeShop.Ordering.Contracts.Events;
+using CoffeeShop.Payments.Features.CardPayments;
+using CoffeeShop.Payments.Features.Orders;
+using CoffeeShop.Payments.Features.Stores;
+using CoffeeShop.Payments.Features.Terminals;
+using CoffeeShop.Payments.Providers;
 using CoffeeShop.Persistence;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Json;
-using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Stripe;
 
 namespace CoffeeShop.Payments;
 
-/// <summary>Payments module: charges and refunds. Owns the <c>payments</c> schema.</summary>
+/// <summary>Payments module: card payments on the store's readers (T23), cash (T24), refunds (T25). Owns the <c>payments</c> schema.</summary>
 public sealed class PaymentsModule : IModule
 {
     /// <summary>Module name: route prefix, schema and consumer group.</summary>
@@ -23,7 +27,7 @@ public sealed class PaymentsModule : IModule
 
     string IModule.Name => Name;
 
-    /// <summary>PSP webhooks: anonymous, no CORS, body up to 1 MB; the signature is checked here (T23).</summary>
+    /// <summary>PSP webhooks: anonymous, no CORS, body up to 1 MB; the signature is checked here.</summary>
     public const string WebhookPrefix = "/webhooks/psp";
 
     /// <inheritdoc />
@@ -41,52 +45,59 @@ public sealed class PaymentsModule : IModule
         }
 
         builder.Services.Configure<PaymentsOptions>(builder.Configuration.GetSection(PaymentsOptions.SectionName));
+        builder.Services.Configure<PspOptions>(builder.Configuration.GetSection(PspOptions.SectionName));
         builder.AddModuleDbContext<PaymentsDbContext>(Name);
-        builder.Services.AddSingleton<IPaymentGateway, FakePaymentGateway>();
-        builder.AddModuleConsumer(Name, c => c.AddEventHandler<OrderCreated, OrderCreatedHandler>());
+        AddProvider(builder);
+        builder.Services.AddScoped<PaymentSettlement>();
+        builder.Services.AddSingleton<CardPaymentMonitor>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<CardPaymentMonitor>());
+        builder.AddModuleConsumer(Name, c => c
+            .AddEventHandler<OrderCreated, OrderEventHandlers>()
+            .AddEventHandler<OrderCancelled, OrderEventHandlers>()
+            .AddEventHandler<StoreSettingsChanged, StoreSettingsChangedHandler>());
     }
 
     /// <inheritdoc />
     public void Map(WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        var payments = app.MapGroup($"/api/{Name}").WithTags(Name);
-        payments.MapGet("/by-order/{orderId:guid}", GetByOrder);
-        payments.MapPost("/{id:guid}/refund", Refund);
+        app.MapCardPayments();
+        app.MapTerminals();
+        app.MapPspWebhook();
         if (app.Services.GetRequiredService<IOptions<PaymentsOptions>>().Value.EnableDevStub)
         {
             app.MapDevPaymentStub();
         }
-
-        // Route reserved and reachable without a token (T15); Stripe events and signature checks arrive with T23.
-        app.MapPost($"{WebhookPrefix}/{{provider}}", (string provider) => TypedResults.Problem(
-                $"Webhooks from '{provider}' are not handled yet (T23).", statusCode: StatusCodes.Status501NotImplemented))
-            .AllowAnonymous()
-            .WithMetadata(new Microsoft.AspNetCore.Cors.DisableCorsAttribute())
-            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(1024 * 1024))
-            .ExcludeFromDescription();
     }
 
-    private static async Task<IResult> GetByOrder(Guid orderId, PaymentsDbContext db, CancellationToken ct) =>
-        await db.Payments.SingleOrDefaultAsync(p => p.OrderId == orderId, ct) is { } payment
-            ? TypedResults.Ok(payment)
-            : TypedResults.NotFound();
-
-    private static async Task<IResult> Refund(Guid id, PaymentsDbContext db, IPaymentGateway gateway, CancellationToken ct)
+    // Psp:Provider = Fake (default: local, tests, Azure before go-live) or Stripe (keys from Key Vault, checked at start).
+    private static void AddProvider(IHostApplicationBuilder builder)
     {
-        if (await db.Payments.FindAsync([id], ct) is not { } payment)
+        var psp = builder.Configuration.GetSection(PspOptions.SectionName).Get<PspOptions>() ?? new PspOptions();
+        if (string.Equals(psp.Provider, "Stripe", StringComparison.OrdinalIgnoreCase))
         {
-            return TypedResults.NotFound();
-        }
+            if (string.IsNullOrEmpty(psp.Stripe.ApiKey) || string.IsNullOrEmpty(psp.Stripe.WebhookSecret))
+            {
+                throw new InvalidOperationException("Psp:Provider=Stripe needs the Key Vault secrets Psp--Stripe--ApiKey and Psp--Stripe--WebhookSecret.");
+            }
 
-        if (payment.Status != PaymentStatus.Succeeded)
+            builder.Services.AddHttpClient(nameof(StripeTerminalProvider));
+            builder.Services.AddSingleton(sp => new StripeClient(new StripeClientOptions
+            {
+                ApiKey = psp.Stripe.ApiKey,
+                HttpClient = new SystemNetHttpClient(sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(StripeTerminalProvider))),
+            }));
+            builder.Services.AddSingleton<IPaymentProvider, StripeTerminalProvider>();
+        }
+        else if (string.Equals(psp.Provider, "Fake", StringComparison.OrdinalIgnoreCase))
         {
-            return TypedResults.Conflict($"Only succeeded payments can be refunded (status: {payment.Status}).");
+            builder.Services.AddHttpClient(FakePaymentProvider.HttpClientName);
+            builder.Services.AddSingleton<FakePaymentProvider>();
+            builder.Services.AddSingleton<IPaymentProvider>(sp => sp.GetRequiredService<FakePaymentProvider>());
         }
-
-        await gateway.RefundAsync(payment.ProviderReference!, payment.Amount, ct);
-        payment.Status = PaymentStatus.Refunded;
-        await db.SaveChangesAsync(ct);
-        return TypedResults.NoContent();
+        else
+        {
+            throw new InvalidOperationException($"Psp:Provider '{psp.Provider}' is not known (Fake or Stripe).");
+        }
     }
 }

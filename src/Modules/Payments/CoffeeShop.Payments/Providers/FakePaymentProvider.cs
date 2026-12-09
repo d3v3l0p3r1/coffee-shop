@@ -1,0 +1,216 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using CoffeeShop.Payments.Contracts.Events;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace CoffeeShop.Payments.Providers;
+
+/// <summary>
+/// A pretend PSP and reader for local runs, tests and the Azure environment before go-live (R7). The "customer" taps
+/// <see cref="PspOptions.FakeOptions.TapDelay"/> after the start, then the fake posts a signed webhook to
+/// <c>/webhooks/psp/fake</c> like Stripe would. Magic totals (the cents): <c>.13</c> is declined, <c>.14</c> never
+/// answers (the 90 s timeout), <c>.18</c> adds an 18 % tip; everything else is paid with no tip by a Visa ending 4242.
+/// </summary>
+internal sealed partial class FakePaymentProvider(
+    IOptions<PspOptions> options, IHttpClientFactory http, IServer server, ILogger<FakePaymentProvider> logger) : IPaymentProvider
+{
+    public const string ProviderName = "fake";
+    public const string HttpClientName = "payments-fake-psp";
+    public const string SignatureHeader = "Fake-Signature";
+
+    private readonly ConcurrentDictionary<string, FakeIntent> _intents = new();
+    private readonly byte[] _secret = options.Value.Fake.WebhookSecret is { Length: > 0 } configured
+        ? Encoding.UTF8.GetBytes(configured)
+        : RandomNumberGenerator.GetBytes(32);
+
+    public string Name => ProviderName;
+
+    public Task<StartResult> StartTerminalPaymentAsync(StartTerminalPayment command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var reference = $"pi_fake_{command.PaymentId:N}";
+        var created = false;
+        var intent = _intents.GetOrAdd(reference, _ =>
+        {
+            created = true;
+            return new FakeIntent(reference, command.ReaderId, command.AmountCents);
+        });
+        if (created)
+        {
+            _ = Task.Run(() => TapAsync(intent), CancellationToken.None);
+        }
+
+        return Task.FromResult(new StartResult(intent.Reference));
+    }
+
+    public Task CancelTerminalActionAsync(string readerId, CancellationToken cancellationToken)
+    {
+        foreach (var intent in _intents.Values.Where(i => i.ReaderId == readerId))
+        {
+            if (intent.TrySettle(PspStatus.Canceled, 0, PaymentFailureReason.CancelledAtTerminal))
+            {
+                _ = Task.Run(() => PostAsync(intent.Reference, "payment_intent.canceled"), CancellationToken.None);
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task<PspPayment> GetPaymentAsync(string pspReference, CancellationToken cancellationToken) =>
+        _intents.TryGetValue(pspReference, out var intent)
+            ? Task.FromResult(intent.ToPayment())
+            : throw new PspException($"Fake PSP: no payment {pspReference}.");
+
+    public PspWebhook ParseAndVerifyWebhook(string body, IHeaderDictionary headers)
+    {
+        ArgumentNullException.ThrowIfNull(headers);
+        var signature = headers[SignatureHeader].ToString();
+        var expected = Sign(body);
+        if (signature.Length != expected.Length
+            || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(signature), Encoding.ASCII.GetBytes(expected)))
+        {
+            throw new PspSignatureException("The fake PSP signature is missing or wrong.");
+        }
+
+        var message = JsonSerializer.Deserialize<FakeWebhook>(body, JsonSerializerOptions.Web)
+            ?? throw new PspSignatureException("Empty webhook.");
+        return new PspWebhook(message.Id, message.Type, message.PspReference, null);
+    }
+
+    /// <summary>A signed body as the fake PSP sends it (tests use it to replay and forge webhooks).</summary>
+    internal (string Body, string Signature) CreateWebhook(string eventId, string type, string pspReference)
+    {
+        var body = JsonSerializer.Serialize(new FakeWebhook(eventId, type, pspReference), JsonSerializerOptions.Web);
+        return (body, Sign(body));
+    }
+
+    /// <summary>Tests: settles a payment without a webhook (a lost webhook).</summary>
+    internal bool TrySettleSilently(string pspReference, PspStatus status) =>
+        _intents.TryGetValue(pspReference, out var intent) && intent.TrySettle(status, 0, status == PspStatus.Failed ? PaymentFailureReason.Declined : null);
+
+    /// <summary>Tests: the readers a payment was started on, newest last.</summary>
+    internal IReadOnlyList<string> StartedOn(string readerId) =>
+        [.. _intents.Values.Where(i => i.ReaderId == readerId).Select(i => i.Reference)];
+
+    private string Sign(string body) => Convert.ToHexStringLower(HMACSHA256.HashData(_secret, Encoding.UTF8.GetBytes(body)));
+
+    private async Task TapAsync(FakeIntent intent)
+    {
+        try
+        {
+            // A person taps: real time, also when the app runs on a test clock.
+            await Task.Delay(options.Value.Fake.TapDelay, TimeProvider.System);
+            var cents = intent.AmountCents % 100;
+            var settled = cents switch
+            {
+                13 => intent.TrySettle(PspStatus.Failed, 0, PaymentFailureReason.Declined),
+                14 => false, // the customer walks away: no answer until the timeout cancels it
+                18 => intent.TrySettle(PspStatus.Succeeded, (long)Math.Round(intent.AmountCents * 0.18m, MidpointRounding.AwayFromZero), null),
+                _ => intent.TrySettle(PspStatus.Succeeded, 0, null),
+            };
+            if (settled)
+            {
+                await PostAsync(intent.Reference, intent.Status == PspStatus.Succeeded ? "payment_intent.succeeded" : "payment_intent.payment_failed");
+            }
+        }
+        catch (Exception ex)
+        {
+            LogTapFailed(logger, ex, intent.Reference);
+        }
+    }
+
+    private async Task PostAsync(string reference, string type)
+    {
+        try
+        {
+            var (body, signature) = CreateWebhook($"evt_fake_{Guid.CreateVersion7():N}", type, reference);
+            using var client = http.CreateClient(HttpClientName);
+            using var request = new HttpRequestMessage(HttpMethod.Post, WebhookUrl()) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+            request.Headers.Add(SignatureHeader, signature);
+            using var response = await client.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+            {
+                LogWebhookRefused(logger, type, reference, (int)response.StatusCode);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            // Lost like a real webhook can be: the reconciliation job settles the payment.
+            LogWebhookLost(logger, ex, type, reference);
+        }
+    }
+
+    private Uri WebhookUrl()
+    {
+        if (options.Value.Fake.WebhookUrl is { } configured)
+        {
+            return configured;
+        }
+
+        // This host's own address; a wildcard binding (http://+:8080, http://[::]:8080) is reached on localhost.
+        var address = server.Features.Get<IServerAddressesFeature>()?.Addresses.FirstOrDefault() ?? "http://localhost";
+        var builder = new UriBuilder(address.Replace("://+", "://localhost", StringComparison.Ordinal).Replace("://*", "://localhost", StringComparison.Ordinal).Replace("://[::]", "://localhost", StringComparison.Ordinal).Replace("://0.0.0.0", "://localhost", StringComparison.Ordinal))
+        {
+            Path = $"{PaymentsModule.WebhookPrefix}/{ProviderName}",
+        };
+        return builder.Uri;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Fake PSP: the tap for {PspReference} failed")]
+    private static partial void LogTapFailed(ILogger logger, Exception exception, string pspReference);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Fake PSP: webhook {Type} for {PspReference} answered {Status}")]
+    private static partial void LogWebhookRefused(ILogger logger, string type, string pspReference, int status);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Fake PSP: webhook {Type} for {PspReference} was not delivered")]
+    private static partial void LogWebhookLost(ILogger logger, Exception exception, string type, string pspReference);
+
+    private sealed record FakeWebhook(string Id, string Type, string PspReference);
+
+    private sealed class FakeIntent(string reference, string readerId, long amountCents)
+    {
+        private readonly Lock _gate = new();
+        private long _tipCents;
+        private PaymentFailureReason? _failure;
+
+        public string Reference => reference;
+
+        public string ReaderId => readerId;
+
+        public long AmountCents => amountCents;
+
+        public PspStatus Status { get; private set; } = PspStatus.Pending;
+
+        public bool TrySettle(PspStatus status, long tipCents, PaymentFailureReason? failure)
+        {
+            lock (_gate)
+            {
+                if (Status != PspStatus.Pending)
+                {
+                    return false;
+                }
+
+                Status = status;
+                _tipCents = tipCents;
+                _failure = failure;
+                return true;
+            }
+        }
+
+        public PspPayment ToPayment()
+        {
+            lock (_gate)
+            {
+                return Status == PspStatus.Succeeded
+                    ? new PspPayment(reference, Status, amountCents + _tipCents, _tipCents, "visa", "4242", null)
+                    : new PspPayment(reference, Status, amountCents, 0, null, null, _failure);
+            }
+        }
+    }
+}

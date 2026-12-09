@@ -55,7 +55,7 @@ public sealed class ApiSurfaceTests
     [Theory]
     [InlineData("/api/catalog/staff")]
     [InlineData("/api/ordering/orders/0198f0c4-0000-7000-8000-000000000000")]
-    [InlineData("/api/payments/by-order/0198f0c4-0000-7000-8000-000000000000")]
+    [InlineData("/api/payments/payments/0198f0c4-0000-7000-8000-000000000000")]
     [InlineData("/bff/pos/bootstrap")]
     public async Task Protected_routes_return_401_without_a_token(string path)
     {
@@ -77,12 +77,12 @@ public sealed class ApiSurfaceTests
         using var alive = await client.GetAsync("/alive", caller: null);
         using var ping = await client.GetAsync("/api/payments/_ping", caller: null);
         using var jwks = await client.GetAsync("/api/catalog/.well-known/staff-jwks.json", caller: null);
-        using var webhook = await client.PostAsync(new Uri("/webhooks/psp/stripe", UriKind.Relative), new StringContent("{}", Encoding.UTF8, "application/json"), Ct);
+        using var webhook = await client.PostAsync(new Uri("/webhooks/psp/fake", UriKind.Relative), new StringContent("{}", Encoding.UTF8, "application/json"), Ct);
 
         Assert.Equal(HttpStatusCode.OK, alive.StatusCode);
         Assert.Equal(HttpStatusCode.OK, ping.StatusCode);
         Assert.Equal(HttpStatusCode.OK, jwks.StatusCode);
-        Assert.Equal(HttpStatusCode.NotImplemented, webhook.StatusCode);   // reachable without a token; handled in T23
+        Assert.Equal(HttpStatusCode.BadRequest, webhook.StatusCode);   // reachable without a token; rejected for the missing signature
     }
 
     [Fact]
@@ -207,11 +207,11 @@ public sealed class ApiSurfaceTests
         using var client = host.CreateClient();
 
         using var tooBig = await client.SendAsync(Post("/api/catalog/staff", 300 * 1024), Manager);
-        using var webhookOk = await client.SendAsync(Post("/webhooks/psp/stripe", 600 * 1024), caller: null);
-        using var webhookTooBig = await client.SendAsync(Post("/webhooks/psp/stripe", 2 * 1024 * 1024), caller: null);
+        using var webhookOk = await client.SendAsync(Post("/webhooks/psp/fake", 600 * 1024), caller: null);
+        using var webhookTooBig = await client.SendAsync(Post("/webhooks/psp/fake", 2 * 1024 * 1024), caller: null);
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, tooBig.StatusCode);
-        Assert.Equal(HttpStatusCode.NotImplemented, webhookOk.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, webhookOk.StatusCode); // read, then rejected for the missing signature
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, webhookTooBig.StatusCode);
 
         static HttpRequestMessage Post(string path, int bytes) =>

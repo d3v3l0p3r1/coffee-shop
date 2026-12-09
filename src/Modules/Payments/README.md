@@ -2,7 +2,7 @@
 tags:
   - type/module
   - module/payments
-  - status/scaffold
+  - status/in-progress
   - phase/mvp
 aliases:
   - Payments module
@@ -10,36 +10,70 @@ aliases:
 
 # Payments module
 
-Schema `payments` · routes `/api/payments` · consumer group `payments` · switch `Modules:Payments:Enabled`
+Schema `payments` · routes `/api/payments` and `/webhooks/psp/{provider}` · consumer group `payments` · switch `Modules:Payments:Enabled`
 
-Charges and refunds. A fake gateway approves every positive amount until Stripe Terminal (T23).
+Card payments on the store's readers through the PSP (Stripe Terminal, server-driven, task [[docs/plan/tasks/T23-payments-core-and-card|T23]]). The cashier starts a payment from the POS, the customer picks a tip and taps on the reader, the PSP confirms with a signed webhook, and Payments publishes `PaymentSucceeded` or `PaymentFailed`. Card data never reaches our systems: only the PSP reference, brand and last 4. Cash is T24, refunds T25, receipts T26, day close T27.
 
-| Endpoint | Purpose |
+## API
+
+| Method and path | Role | Notes |
+|---|---|---|
+| `GET /api/payments/terminals` | Cashier | the store's active readers; `isPairedWithMe` marks the calling device's own (managers also see inactive ones) |
+| `POST /api/payments/terminals`, `PUT …/terminals/{id}` | Manager | register or change a reader `{ pspReaderId, label, pairedDeviceId?, isActive }` (audited; a reader id twice → 409) |
+| `POST /api/payments/terminal-payments` | Cashier | `{ paymentId, orderId, terminalId }` → 202 with the payment (`Processing`). Idempotent on `paymentId` (also the PSP idempotency key). 409 `type=https://coffeeshop/problems/order-not-ready` with `Retry-After: 1` until `OrderCreated` has arrived; 409 when the order is not open, already paid or has a payment on a reader |
+| `POST /api/payments/terminal-payments/{id}/cancel` | Cashier | stops the reader → `Cancelled`, `PaymentFailed{CancelledAtTerminal, Retryable}`; 409 if the customer paid first |
+| `GET /api/payments/payments/{id}`, `GET /api/payments/payments?orderId=` | Cashier | status, amounts, tip, brand and last 4, failure reason |
+| `POST /webhooks/psp/{provider}` | anonymous | no CORS, ≤ 1 MB. Signature checked (400 and a warning when wrong), stored by event id (a replay changes nothing), payment state read from the PSP and applied in the same transaction |
+| `POST /api/payments/dev/simulate-success` | Cashier | **Development only** (`Payments:EnableDevStub`; the host refuses it elsewhere): records a paid payment without a reader. The POS uses it for cash until T24, DevSeed for demo orders |
+
+## Flow
+
+1. `OrderCreated` → `order_snapshots` (Open, amount due, tax breakdown, business date in the store's time zone).
+2. Start: payment `Initiated` → provider creates the payment and hands it to the reader → `Processing`.
+3. Webhook → `PaymentSettlement`: succeeded → `Succeeded`, `amount_collected` = amount − tip, snapshot Paid, `PaymentSucceeded`; failed or cancelled at the reader → `Failed`/`Cancelled`, `PaymentFailed` (the order stays Pending: retry with a new payment id, or cash).
+4. `CardPaymentMonitor` every 30 s: payments open for more than 90 s are read from the PSP (a lost webhook is settled); still waiting → `Failed{Timeout}` is saved, then the reader is cancelled (a success in between is still recorded).
+5. `OrderCancelled` → snapshot Cancelled, a payment on a reader is stopped. A paid order's refund is T25 (logged for now).
+
+The PSP is the source of truth: a success that arrives after a timeout or cancel is still recorded as paid.
+
+## PSP
+
+`Psp:Provider` = `Fake` (default; Aspire, tests, Azure before go-live) or `Stripe`.
+
+| Provider | |
 |---|---|
-| `GET /api/payments/by-order/{orderId}` | payment of an order |
-| `POST /api/payments/{id}/refund` | refund a succeeded payment |
-| `POST /api/payments/dev/simulate-success` | **Development only** (`Payments:EnableDevStub=true`, T20; the host refuses to start with it elsewhere): Cashier; `{ orderId, method }` pays an order of the caller's store with the fake gateway and publishes `PaymentSucceeded` (waits up to 5 s for `OrderCreated`); repeating it answers the same payment. Removed when T23/T24 bring card and cash |
-| `POST /webhooks/psp/{provider}` | anonymous, no CORS, body ≤ 1 MB (`ExtraRoutePrefixes`); answers 501 until Stripe webhooks and signature checks (T23) |
+| `StripeTerminalProvider` | Stripe.net 53, API `2026-11-18.endive`: PaymentIntent with `allowed_payment_method_types=[card_present]` (the old `payment_method_types` is gone since 2026-09-30), idempotency key = payment id, then `process_payment_intent` on the reader with on-reader tipping (tip suggestions live in the location's Terminal configuration). Tip from `amount_details.tip.amount`, card from the expanded `latest_charge`. Webhooks: `payment_intent.succeeded/payment_failed/canceled`, `terminal.reader.action_succeeded/action_failed`, verified with `Psp:Stripe:WebhookSecret` (5 min tolerance) |
+| `FakePaymentProvider` | the customer taps after `Psp:Fake:TapDelay` (2 s), then the fake posts a signed webhook (`Fake-Signature`, HMAC-SHA256) to this host. Magic totals: cents `.13` declined, `.14` never answers (timeout), `.18` adds an 18 % tip; otherwise paid by Visa 4242 |
 
-Consumes `OrderCreated` (consumer group `payments`) and charges it with the fake gateway (with the dev stub on, it only records the payment as Pending and the POS pays through the stub); publishes `PaymentSucceeded` / `PaymentFailed` to `payments.payment-events.v1`.
+Keys: `Psp:Stripe:ApiKey` and `Psp:Stripe:WebhookSecret` come from Key Vault (secrets `Psp--Stripe--ApiKey`, `Psp--Stripe--WebhookSecret`; the host loads only `Psp--` secrets, see [[src/Host/CoffeeShop.Host/README|Host]]). With `Psp:Provider=Stripe` and a key missing the host does not start. Stripe contract tests against test mode (nightly) are not set up yet.
+
+PCI: no PAN, track data or CVV anywhere; webhook rows keep ids and the type only, never the PSP body. Target SAQ to confirm with Stripe (likely SAQ B-IP or P2PE with Stripe's smart readers).
+
+## Data (`payments` schema, kept 7 years)
+
+`order_snapshots` (pk order id), `terminals` (audited), `payments` (UUIDv7 from the POS; at most one Initiated/Processing/Succeeded per order: partial unique index; unique `psp_reference`), `store_replicas` (from `StoreSettingsChanged`, newer version wins), `psp_webhook_events` (pk event id), `audit_log`, `outbox_messages`, `processed_messages`.
 
 ## Projects
 
 | Project | Role |
 |---|---|
 | `CoffeeShop.Payments` | implementation; everything `internal` except `PaymentsModule` |
-| `CoffeeShop.Payments.Contracts` | public surface for other modules (BCL + Messaging.Abstractions only); `Events/PaymentEvents.cs`: `PaymentSucceeded`, `PaymentFailed`, `RefundIssued`, `ReceiptIssued` on `payments.payment-events.v1` |
-| `CoffeeShop.Payments.Tests` | unit tests: `FakePaymentGatewayTests`, `SchemaTests` |
+| `CoffeeShop.Payments.Contracts` | `Events/PaymentEvents.cs`: `PaymentSucceeded`, `PaymentFailed`, `RefundIssued`, `ReceiptIssued` on `payments.payment-events.v1` |
+| `CoffeeShop.Payments.Tests` | unit: `ProviderTests` (cents, Stripe signatures and mapping, business date), `SchemaTests`; Integration (Docker): `CardPaymentTests` on `PaymentsApp` (host with only Payments, Postgres container, fake Entra, fake PSP whose webhooks reach the host in memory, log capture) |
 
 ## Key files
 
-| File | Role |
+| Path | Role |
 |---|---|
-| `PaymentsModule.cs` | module class, endpoints |
-| `Payment.cs` | `Payment` (with `StoreId`), `PaymentStatus`, `PaymentsDbContext` |
-| `PaymentGateway.cs` | `IPaymentGateway`, `FakePaymentGateway` (approves positive amounts) |
-| `OrderCreatedHandler.cs` | charges the order, publishes `PaymentSucceeded` / `PaymentFailed` |
-| `DevPaymentStub.cs` | `PaymentsOptions` (section `Payments`, `EnableDevStub`) and the Development payment endpoint |
+| `PaymentsModule.cs` | registration, provider choice, consumer, endpoints |
+| `PaymentsOptions.cs` | section `Payments`: `EnableDevStub`, `CardTimeout` (90 s), `MonitorInterval` (30 s) |
+| `Persistence/PaymentsDbContext.cs` | tables and indexes; migrations in `Persistence/Migrations` |
+| `Providers/` | [[src/Modules/Payments/CoffeeShop.Payments/Providers/README\|Providers]]: `IPaymentProvider`, Stripe, fake, `PspOptions`, `Cents` |
+| `Features/CardPayments/` | [[src/Modules/Payments/CoffeeShop.Payments/Features/CardPayments/README\|CardPayments]]: payment model, endpoints, webhook, settlement, monitor |
+| `Features/Orders/` | [[src/Modules/Payments/CoffeeShop.Payments/Features/Orders/README\|Orders]]: order snapshots and Ordering's events |
+| `Features/Stores/` | [[src/Modules/Payments/CoffeeShop.Payments/Features/Stores/README\|Stores]]: store replica |
+| `Features/Terminals/` | [[src/Modules/Payments/CoffeeShop.Payments/Features/Terminals/README\|Terminals]]: reader registry |
+| `DevPaymentStub.cs` | the Development payment endpoint |
 
 ## Wiring
 
@@ -47,9 +81,9 @@ Consumes `OrderCreated` (consumer group `payments`) and charges it with the fake
 |---|---|
 | Provides queries | none |
 | Requires queries | none |
-| Consumes | `OrderCreated` |
-| Publishes | `PaymentSucceeded`, `PaymentFailed` (`RefundIssued`, `ReceiptIssued` from T23–T25) |
+| Consumes | `OrderCreated`, `OrderCancelled` (`ordering.order-events.v1`), `StoreSettingsChanged` (`catalog.menu-events.v1`) |
+| Publishes | `PaymentSucceeded`, `PaymentFailed` (`RefundIssued`, `ReceiptIssued` from T25–T26) |
 
-References [[src/BuildingBlocks/CoffeeShop.Modularity/README|Modularity]] and [[src/BuildingBlocks/CoffeeShop.Messaging/README|Messaging]]. Related modules: [[src/Modules/Ordering/README|Ordering]]. Target design: [[docs/plan/tasks/T23-payments-core-and-card|T23]]. Module rules: [[src/Modules/README|Modules]].
+References [[src/BuildingBlocks/CoffeeShop.Modularity/README|Modularity]], [[src/BuildingBlocks/CoffeeShop.Messaging/README|Messaging]], [[src/BuildingBlocks/CoffeeShop.Persistence/README|Persistence]], [[src/BuildingBlocks/CoffeeShop.Security/README|Security]], Ordering and Catalog `.Contracts`. Related: [[src/Modules/Ordering/README|Ordering]], the POS card flow in [[src/Web/CoffeeShop.Pos/README|Pos]]. Module rules: [[src/Modules/README|Modules]].
 
-Test: `dotnet test --project src/Modules/Payments/CoffeeShop.Payments.Tests`
+Test: `dotnet test --project src/Modules/Payments/CoffeeShop.Payments.Tests` (Integration tests need Docker)

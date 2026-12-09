@@ -92,3 +92,42 @@ public sealed record OrderStatusChanged(Guid OrderId, int OrderNumber, OrderStat
 
 /// <summary>Body of the Development-only payment stub (until T23/T24).</summary>
 public sealed record SimulatePaymentRequest(Guid OrderId, PaymentMethod Method);
+
+/// <summary>A card reader of the store (<c>GET /api/payments/terminals</c>).</summary>
+public sealed record CardTerminal(Guid Id, string Label, Guid? PairedDeviceId, bool IsActive, bool IsPairedWithMe);
+
+/// <summary><c>POST /api/payments/terminal-payments</c>: the POS generates the payment id (UUIDv7) for each attempt.</summary>
+public sealed record StartCardPaymentRequest(Guid PaymentId, Guid OrderId, Guid TerminalId);
+
+public enum PaymentStatus
+{
+    Initiated,
+    Processing,
+    Succeeded,
+    Failed,
+    Cancelled,
+}
+
+public enum PaymentFailureReason
+{
+    Declined,
+    Timeout,
+    CancelledAtTerminal,
+    Error,
+}
+
+/// <summary>A payment as Payments returns it.</summary>
+public sealed record PaymentInfo(
+    Guid Id,
+    Guid OrderId,
+    PaymentMethod Method,
+    PaymentStatus Status,
+    decimal AmountDue,
+    decimal AmountCollected,
+    decimal TipAmount,
+    string Currency,
+    string? CardBrand,
+    string? CardLast4,
+    PaymentFailureReason? FailureReason,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? CompletedAt);

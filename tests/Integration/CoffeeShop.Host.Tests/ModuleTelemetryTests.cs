@@ -20,7 +20,7 @@ public sealed class ModuleTelemetryTests(WebApplicationFactory<Program> factory)
         using var client = factory.CreateClient();
 
         // The database is not running in this test; the request fails, but it is still traced and tagged.
-        using var _ = await client.GetAsync(new Uri($"/api/payments/by-order/{Guid.CreateVersion7()}", UriKind.Relative), TestContext.Current.CancellationToken);
+        using var _ = await client.GetAsync(new Uri($"/api/payments/payments/{Guid.CreateVersion7()}", UriKind.Relative), TestContext.Current.CancellationToken);
 
         // The server activity stops just after the response is sent, so give it a moment.
         var deadline = DateTime.UtcNow.AddSeconds(10);

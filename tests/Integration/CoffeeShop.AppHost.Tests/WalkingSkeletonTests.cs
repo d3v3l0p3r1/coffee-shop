@@ -13,8 +13,8 @@ namespace CoffeeShop.AppHost.Tests;
 /// <summary>
 /// T13 locally (the first end-to-end test): a menu item created in Catalog reaches Ordering's menu copy over Kafka
 /// (T18), an HTTP request creates an order priced from that copy with NY sales tax, OrderCreated goes through
-/// Ordering's outbox to Kafka, Payments consumes it through its own group and inbox, the POS pays through the
-/// Development payment stub (T20), PaymentSucceeded comes back the same way, Ordering marks the order paid and the
+/// Ordering's outbox to Kafka, Payments consumes it through its own group and inbox, the POS pays by card on the
+/// fake PSP's reader (T23: start, simulated tap, signed webhook), PaymentSucceeded comes back the same way, Ordering marks the order paid and the
 /// barista display has its ticket within 2 s (phase 2 exit, T19). A redelivered OrderCreated has no second effect.
 /// </summary>
 [Trait("Category", "Integration")]
@@ -72,25 +72,40 @@ public sealed class WalkingSkeletonTests(AspireFixture aspire)
         using var placed = await client.PostAsJsonAsync("/api/ordering/orders", body, Ct);
         Assert.Equal(HttpStatusCode.Created, placed.StatusCode);
 
-        // Locally the POS pays through the Development payment stub (T20) until card and cash payments (T23, T24).
-        using var paid = await client.PostAsJsonAsync("/api/payments/dev/simulate-success", new { orderId, method = "Card" }, Ct);
-        Assert.Equal(HttpStatusCode.OK, paid.StatusCode);
+        // The POS pays by card on the store's reader (T23): the fake PSP taps after 2 s and posts a signed webhook. Until
+        // OrderCreated reaches Payments over Kafka the start answers 409 order-not-ready with Retry-After.
+        using var reader = await client.PostAsJsonAsync("/api/payments/terminals", new { pspReaderId = $"tmr_fake_{orderId:N}", label = "Skeleton reader" }, Ct);
+        Assert.Equal(HttpStatusCode.Created, reader.StatusCode);
+        var terminalId = (await reader.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        var paymentId = Guid.CreateVersion7();
+        await UntilAsync(async () =>
+        {
+            using var response = await client.PostAsJsonAsync("/api/payments/terminal-payments", new { paymentId, orderId, terminalId }, Ct);
+            if (response.StatusCode == HttpStatusCode.Conflict)
+            {
+                Assert.Equal("1", response.Headers.RetryAfter?.Delta?.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                return null;
+            }
+
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+            return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        });
 
         var payment = await UntilAsync(async () =>
         {
-            using var response = await client.GetAsync(new Uri($"/api/payments/by-order/{orderId}", UriKind.Relative), Ct);
-            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<JsonElement>(Ct) : (JsonElement?)null;
+            var current = await client.GetFromJsonAsync<JsonElement>($"/api/payments/payments/{paymentId}", Ct);
+            return current.GetProperty("status").GetString() == "Succeeded" ? current : (JsonElement?)null;
         });
         var paymentLatency = started.Elapsed;
-        Assert.Equal("Succeeded", payment.GetProperty("status").GetString());
-        Assert.Equal(9.80m, payment.GetProperty("amount").GetDecimal());
+        Assert.Equal((9.80m, 9.80m), (payment.GetProperty("amountDue").GetDecimal(), payment.GetProperty("amountCollected").GetDecimal()));
+        Assert.Equal("4242", payment.GetProperty("cardLast4").GetString());
 
         await UntilAsync(async () =>
         {
             var order = await client.GetFromJsonAsync<JsonElement>($"/api/ordering/orders/{orderId}", Ct);
             return order.GetProperty("status").GetString() == "Paid" ? order : (JsonElement?)null;
         });
-        TestContext.Current.SendDiagnosticMessage($"order → payment row in {paymentLatency.TotalMilliseconds:F0} ms");
+        TestContext.Current.SendDiagnosticMessage($"order → card paid in {paymentLatency.TotalMilliseconds:F0} ms (2 s simulated tap)");
 
         // Phase 2 exit (T19, T20): the paid order is a ticket on the barista display within 2 s.
         var paidAt = Stopwatch.StartNew();
@@ -120,6 +135,7 @@ public sealed class WalkingSkeletonTests(AspireFixture aspire)
         await db.OpenAsync(Ct);
         await Task.Delay(TimeSpan.FromSeconds(3), Ct); // let the duplicate be consumed
         Assert.Equal(1L, await ScalarAsync(db, "SELECT count(*) FROM payments.payments WHERE order_id = $1", orderId));
+        Assert.Equal(1L, await ScalarAsync(db, "SELECT count(*) FROM payments.order_snapshots WHERE order_id = $1", orderId));
         Assert.Equal(1L, await ScalarAsync(db, "SELECT count(*) FROM payments.processed_messages WHERE message_id = $1", messageId));
         Assert.Equal(0L, await ScalarAsync(db, "SELECT count(*) FROM ordering.outbox_messages WHERE sent_at IS NULL AND message_key = $1", orderId.ToString()));
     }
