@@ -43,7 +43,7 @@ docs/{adr,runbooks,diagrams,ux,plan,assets}/
 |---|---|---|---|
 | Catalog | `catalog` | done (menu, stores, staff), T16/T17 | yes |
 | Ordering | `ordering` | done (pricing, NY tax, state machine, hub), T18 | yes |
-| Payments | `payments` | scaffold code with a fake gateway (Development: POS payment stub), Stripe in T23 | yes |
+| Payments | `payments` | card payments through Stripe Terminal or a fake PSP (`Psp:Provider`, T23); cash and DevSeed still use the Development payment stub until T24 | yes |
 | Barista | `barista` | done (KDS tickets, hub), T19; display `/kds`, T21 | yes |
 | Inventory | `inventory` | scaffold code, T29 (phase 2) | yes |
 | Loyalty | `loyalty` | scaffold code, T36 (phase 2) | no |
@@ -93,7 +93,7 @@ The Aspire dashboard opens with Kafka (+ Kafka UI), Postgres (+ pgAdmin), the `m
 The host waits for `migrate` to finish; it never changes the schema on startup. All catalogue topics
 (`TopicCatalog`) are created with their partition counts.
 
-Try the flow (the same as `WalkingSkeletonTests`): `POST /api/catalog/menu`, then `POST /api/ordering/orders`; Payments charges it through Kafka and the order becomes `Paid` (`GET /api/ordering/orders/{id}`).
+Try the flow (the same as `WalkingSkeletonTests`): `POST /api/catalog/menu`, register a reader (`POST /api/payments/terminals`), `POST /api/ordering/orders`, then `POST /api/payments/terminal-payments` once Payments has the order from Kafka; the fake PSP "taps" the card, its webhook settles the payment and the order becomes `Paid` (`GET /api/ordering/orders/{id}`).
 
 Kafka and Postgres keep their data in Docker volumes (`coffeeshop.apphost-*-kafka-data`, `-pg-data`). If consumers log `JoinGroup failed: Inconsistent group protocol` after an upgrade of the messaging code, remove the Kafka volume (`docker volume rm <name>`) with the AppHost stopped.
 

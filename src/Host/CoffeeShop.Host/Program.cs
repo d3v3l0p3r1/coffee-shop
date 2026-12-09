@@ -13,6 +13,7 @@ using CoffeeShop.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.AddKeyVaultSecrets();   // Psp--* secrets (PSP keys) in Azure; nothing locally
 builder.AddServiceDefaults();
 builder.AddKafkaMessaging();
 if (builder.Configuration.GetConnectionString("coffeeshop") is { Length: > 0 } database)

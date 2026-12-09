@@ -5,8 +5,8 @@ using System.Text.Json;
 namespace CoffeeShop.DevSeed;
 
 /// <summary>
-/// Demo data for a local POS (T20): a small menu with sizes, modifier groups and allergens, and three staff members
-/// with PINs, in the Manhattan store. Uses the public API with a manager token from the development issuer
+/// Demo data for a local POS (T20): a small menu with sizes, modifier groups and allergens, three staff members
+/// with PINs and a card reader for the fake PSP (T23), in the Manhattan store. Uses the public API with a manager token from the development issuer
 /// (<c>POST /dev/token</c>), so it only works against a host in Development. Fixed ids: running it again changes nothing.
 /// </summary>
 public static class PosDemo
@@ -27,6 +27,9 @@ public static class PosDemo
     public static readonly Guid CroissantId = Guid.Parse("019b0000-0000-7000-8000-00000000b004");
     public static readonly Guid OatMilkId = Guid.Parse("019b0000-0000-7000-8000-00000000a012");
     public static readonly Guid ExtraShotId = Guid.Parse("019b0000-0000-7000-8000-00000000a021");
+
+    /// <summary>The demo card reader's PSP id (the fake PSP accepts any).</summary>
+    public const string FakeReaderId = "tmr_fake_counter";
 
     private static readonly string[] ManagerRole = ["Manager"];
     private static readonly string[] PosDeviceRole = ["PosDevice"];
@@ -97,6 +100,8 @@ public static class PosDemo
         await CreateAsync("api/catalog/admin/items", Item(Guid.Parse("019b0000-0000-7000-8000-00000000b003"), Coffee, "Cold brew", "Bar", [("M", "Medium", 4.75m)], [], []));
         await CreateAsync("api/catalog/admin/items", Item(CroissantId, Food, "Croissant", "Food", [("R", "Regular", 3.75m)], [], ["gluten", "milk"]));
         await CreateAsync("api/catalog/admin/items", Item(Guid.Parse("019b0000-0000-7000-8000-00000000b005"), Food, "Bagel with cream cheese", "Food", [("R", "Regular", 4.25m)], [], ["gluten", "milk", "sesame"]));
+        // A card reader for the fake PSP (Psp:Provider=Fake): the POS uses the store's only reader.
+        await CreateAsync("api/payments/terminals", new { pspReaderId = FakeReaderId, label = "Counter reader" });
         foreach (var (id, name, role, pin) in Staff)
         {
             await CreateAsync("api/catalog/staff", new { id, displayName = name, role, pin });

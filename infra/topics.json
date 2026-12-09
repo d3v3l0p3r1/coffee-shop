@@ -2,7 +2,7 @@
   "$comment": "Kafka topics = event hubs (plan 7.2, TopicCatalog.cs). consumerGroups = modules that consume the topic, plus ops tooling. A test (TopologyTests) keeps this file in line with the code.",
   "retentionDays": 7,
   "topics": [
-    { "name": "catalog.menu-events.v1", "partitions": 2, "compacted": false, "consumerGroups": ["ordering", "inventory", "barista"] },
+    { "name": "catalog.menu-events.v1", "partitions": 2, "compacted": false, "consumerGroups": ["ordering", "inventory", "barista", "payments"] },
     { "name": "catalog.menu-snapshot.v1", "partitions": 2, "compacted": true, "consumerGroups": ["ordering", "barista"] },
     { "name": "ordering.order-events.v1", "partitions": 4, "compacted": false, "consumerGroups": ["payments", "barista", "inventory", "loyalty", "notifications"] },
     { "name": "payments.payment-events.v1", "partitions": 4, "compacted": false, "consumerGroups": ["ordering", "loyalty", "notifications"] },

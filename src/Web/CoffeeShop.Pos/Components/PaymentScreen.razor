@@ -12,11 +12,20 @@
             <MudText Typo="Typo.h5" data-test="awaiting-payment">
                 Order #@Checkout.Order?.OrderNumber · @CartPanel.Money(Checkout.Order?.Total ?? 0) · waiting for the @(Checkout.Method == PaymentMethod.Cash ? "cash" : "card") payment…
             </MudText>
+            @if (Checkout.Method == PaymentMethod.Card)
+            {
+                <MudText Typo="Typo.h6" data-test="card-prompt">The customer picks a tip and taps, inserts or swipes on @(Checkout.Terminal?.Label ?? "the reader").</MudText>
+                <MudButton Variant="Variant.Outlined" Color="Color.Error" Class="pos-big" OnClick="CancelCardAsync" Disabled="_cancelling" data-test="cancel-card">Cancel card payment</MudButton>
+            }
             break;
         case CheckoutStep.Paid:
             <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Style="font-size:96px" />
             <MudText Typo="Typo.h4" data-test="paid">Order #@Checkout.Order?.OrderNumber paid</MudText>
             <MudText Typo="Typo.h6" data-test="paid-total">@CartPanel.Money(Checkout.Order?.Total ?? 0)</MudText>
+            @if (Checkout.Payment is { Status: PaymentStatus.Succeeded } card)
+            {
+                <MudText data-test="paid-card">@(card.CardBrand?.ToUpperInvariant()) @(card.CardLast4 is null ? "" : "•••• " + card.CardLast4)@(card.TipAmount > 0 ? " · tip " + CartPanel.Money(card.TipAmount) : "")</MudText>
+            }
             <MudText>Receipt?</MudText>
             <MudStack Row="true" Spacing="3">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pos-big" OnClick="Done" data-test="receipt-none">No receipt</MudButton>
@@ -43,7 +52,22 @@
     [Parameter, EditorRequired]
     public Cart Cart { get; set; } = null!;
 
+    private bool _cancelling;
+
     protected override void OnInitialized() => Checkout.Changed += Refresh;
+
+    private async Task CancelCardAsync()
+    {
+        _cancelling = true;
+        try
+        {
+            await Checkout.CancelCardAsync();
+        }
+        finally
+        {
+            _cancelling = false;
+        }
+    }
 
     private void Done()
     {

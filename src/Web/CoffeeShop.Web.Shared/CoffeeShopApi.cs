@@ -93,7 +93,36 @@ public sealed class CoffeeShopApi(HttpClient http, StaffSession staff)
         using var response = await SendAsync(request, ct);
     }
 
-    /// <summary>Development-only payment stub (<c>Payments:EnableDevStub</c>) until card and cash payments (T23, T24).</summary>
+    /// <summary>The store's active card readers; <see cref="CardTerminal.IsPairedWithMe"/> marks this device's own.</summary>
+    public async Task<IReadOnlyList<CardTerminal>> GetTerminalsAsync(CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "api/payments/terminals");
+        using var response = await SendAsync(request, ct);
+        return await ReadAsync<List<CardTerminal>>(response, ct);
+    }
+
+    /// <summary>
+    /// Starts a card payment on a reader (202). Idempotent on the payment id. A 409 with problem type
+    /// <see cref="OrderNotReady"/> and <c>Retry-After</c> means Payments has not seen the order yet: try again.
+    /// </summary>
+    public Task<PaymentInfo> StartCardPaymentAsync(StartCardPaymentRequest body, CancellationToken ct = default) =>
+        PostAsync<PaymentInfo>("api/payments/terminal-payments", body, ct);
+
+    /// <summary>Stops a card payment still on the reader; 409 when the customer already paid.</summary>
+    public Task<PaymentInfo> CancelCardPaymentAsync(Guid paymentId, CancellationToken ct = default) =>
+        PostAsync<PaymentInfo>($"api/payments/terminal-payments/{paymentId}/cancel", new { }, ct);
+
+    public async Task<PaymentInfo> GetPaymentAsync(Guid paymentId, CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"api/payments/payments/{paymentId}");
+        using var response = await SendAsync(request, ct);
+        return await ReadAsync<PaymentInfo>(response, ct);
+    }
+
+    /// <summary>Problem type of a 409 from <see cref="StartCardPaymentAsync"/> while the order is still on its way to Payments.</summary>
+    public const string OrderNotReady = "https://coffeeshop/problems/order-not-ready";
+
+    /// <summary>Development-only payment stub (<c>Payments:EnableDevStub</c>): cash until T24.</summary>
     public async Task SimulatePaymentAsync(Guid orderId, PaymentMethod method, CancellationToken ct = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "api/payments/dev/simulate-success")

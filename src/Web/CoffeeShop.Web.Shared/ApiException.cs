@@ -32,6 +32,12 @@ public sealed class ApiException : Exception
     /// <summary>Field errors of a validation problem (<c>errors</c>), keyed as the server names them.</summary>
     public IReadOnlyDictionary<string, string[]> Errors { get; } = new Dictionary<string, string[]>();
 
+    /// <summary>The problem's <c>type</c> URI, e.g. Payments' <c>order-not-ready</c>.</summary>
+    public string? ProblemType { get; init; }
+
+    /// <summary>The <c>Retry-After</c> header in seconds, when the server sent one.</summary>
+    public TimeSpan? RetryAfter { get; init; }
+
     /// <summary>Items or options the server refused as sold out (409 of a quote or create, extension <c>unavailableItems</c>).</summary>
     public IReadOnlyList<UnavailableItem> UnavailableItems { get; } = [];
 
@@ -40,6 +46,7 @@ public sealed class ApiException : Exception
     {
         string? title = null;
         string? detail = null;
+        string? type = null;
         Dictionary<string, string[]>? errors = null;
         List<UnavailableItem>? unavailable = null;
         try
@@ -53,6 +60,7 @@ public sealed class ApiException : Exception
                 {
                     title = root.TryGetProperty("title", out var t) ? t.GetString() : null;
                     detail = root.TryGetProperty("detail", out var d) ? d.GetString() : null;
+                    type = root.TryGetProperty("type", out var ty) && ty.ValueKind == JsonValueKind.String ? ty.GetString() : null;
                     if (root.TryGetProperty("unavailableItems", out var u) && u.ValueKind == JsonValueKind.Array)
                     {
                         unavailable = u.Deserialize<List<UnavailableItem>>(CoffeeShopApi.Json);
@@ -78,7 +86,11 @@ public sealed class ApiException : Exception
         }
 
         var message = detail ?? errors?.Values.SelectMany(v => v).FirstOrDefault() ?? title ?? Describe(response.StatusCode);
-        return new ApiException(response.StatusCode, message, errors, unavailable);
+        return new ApiException(response.StatusCode, message, errors, unavailable)
+        {
+            ProblemType = type,
+            RetryAfter = response.Headers.RetryAfter?.Delta,
+        };
     }
 
     private static string Describe(HttpStatusCode status) => status switch
