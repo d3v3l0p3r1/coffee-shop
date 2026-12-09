@@ -86,6 +86,52 @@ internal sealed class StripeTerminalProvider(StripeClient stripe, IOptions<PspOp
         return Map(intent);
     }
 
+    public async Task<PspRefund> RefundAsync(RefundRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        try
+        {
+            var refund = await stripe.V1.Refunds.CreateAsync(
+                new RefundCreateOptions
+                {
+                    PaymentIntent = request.PspReference,
+                    Amount = request.AmountCents,
+                    Metadata = new Dictionary<string, string> { ["refund_id"] = request.RefundId.ToString() },
+                },
+                new RequestOptions { IdempotencyKey = $"refund-{request.RefundId:N}" },
+                cancellationToken);
+            return Map(refund);
+        }
+        catch (StripeException ex)
+        {
+            throw new PspException(Describe(ex), ex);
+        }
+    }
+
+    public async Task<PspRefund> GetRefundAsync(string pspRefundId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Map(await stripe.V1.Refunds.GetAsync(pspRefundId, cancellationToken: cancellationToken));
+        }
+        catch (StripeException ex)
+        {
+            throw new PspException(Describe(ex), ex);
+        }
+    }
+
+    /// <summary>Refund statuses: pending, requires_action, succeeded, failed, canceled.</summary>
+    internal static PspRefund Map(Refund refund)
+    {
+        Guid? ours = refund.Metadata?.TryGetValue("refund_id", out var value) == true && Guid.TryParse(value, out var id) ? id : null;
+        return refund.Status switch
+        {
+            "succeeded" => new PspRefund(refund.Id, PspRefundStatus.Succeeded, null, ours),
+            "failed" or "canceled" => new PspRefund(refund.Id, PspRefundStatus.Failed, refund.FailureReason ?? refund.Status, ours),
+            _ => new PspRefund(refund.Id, PspRefundStatus.Pending, null, ours),
+        };
+    }
+
     internal static PspPayment Map(PaymentIntent intent)
     {
         var details = intent.LatestCharge?.PaymentMethodDetails;
@@ -131,6 +177,8 @@ internal sealed class StripeTerminalProvider(StripeClient stripe, IOptions<PspOp
                 new PspWebhook(
                     stripeEvent.Id, stripeEvent.Type, reader.Action?.ProcessPaymentIntent?.PaymentIntentId,
                     stripeEvent.Type == EventTypes.TerminalReaderActionFailed ? ReaderFailure(reader.Action?.FailureCode) : null),
+            Refund refund when stripeEvent.Type is "refund.created" or "refund.updated" or "refund.failed" or "charge.refund.updated" =>
+                new PspWebhook(stripeEvent.Id, stripeEvent.Type, null, null, refund.Id),
             _ => new PspWebhook(stripeEvent.Id, stripeEvent.Type, null, null),
         };
     }

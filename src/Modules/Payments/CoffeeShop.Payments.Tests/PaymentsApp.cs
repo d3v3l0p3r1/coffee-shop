@@ -122,6 +122,20 @@ public sealed class PaymentsApp : IAsyncLifetime
         return orderId;
     }
 
+    /// <summary><c>OrderCreated</c> for an order of these lines, taxed like Ordering does (half up, taxable lines only).</summary>
+    internal async Task<Guid> OrderAsync(Guid storeId, IReadOnlyList<OrderLine> lines, Guid? customerId = null)
+    {
+        var orderId = Guid.CreateVersion7();
+        var taxable = lines.Where(l => l.Taxable).Sum(l => l.LineTotal);
+        var exempt = lines.Where(l => !l.Taxable).Sum(l => l.LineTotal);
+        var tax = decimal.Round(taxable * 0.08875m, 2, MidpointRounding.AwayFromZero);
+        await DeliverAsync<OrderCreated, OrderEventHandlers>(new OrderCreated(
+            orderId, 8, OrderChannel.Counter, ConsumptionMode.ToGo, customerId, lines, taxable + exempt, 0, taxable, exempt, 0.08875m, tax,
+            taxable + exempt + tax, "USD", CreatedByStaffId: null, LoyaltyRedemptionId: null)
+        { StoreId = storeId, OccurredAt = Clock.GetUtcNow() });
+        return orderId;
+    }
+
     internal Task DeliverAsync<TEvent, THandler>(TEvent @event)
         where TEvent : IntegrationEvent
         where THandler : class, IEventHandler<TEvent> =>

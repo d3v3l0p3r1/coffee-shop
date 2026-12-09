@@ -12,7 +12,7 @@ aliases:
 
 Schema `payments` · routes `/api/payments` and `/webhooks/psp/{provider}` · consumer group `payments` · switch `Modules:Payments:Enabled`
 
-Card payments on the store's readers through the PSP (Stripe Terminal, server-driven, task [[docs/plan/tasks/T23-payments-core-and-card|T23]]). The cashier starts a payment from the POS, the customer picks a tip and taps on the reader, the PSP confirms with a signed webhook, and Payments publishes `PaymentSucceeded` or `PaymentFailed`. Card data never reaches our systems: only the PSP reference, brand and last 4. Cash ([[docs/plan/tasks/T24-cash-payments-and-drawer|T24]]) is taken at the counter into the register's drawer, rounded down to the nickel, and never calls the PSP. Refunds T25, receipts T26, day close T27.
+Card payments on the store's readers through the PSP (Stripe Terminal, server-driven, task [[docs/plan/tasks/T23-payments-core-and-card|T23]]). The cashier starts a payment from the POS, the customer picks a tip and taps on the reader, the PSP confirms with a signed webhook, and Payments publishes `PaymentSucceeded` or `PaymentFailed`. Card data never reaches our systems: only the PSP reference, brand and last 4. Cash ([[docs/plan/tasks/T24-cash-payments-and-drawer|T24]]) is taken at the counter into the register's drawer, rounded down to the nickel, and never calls the PSP. Refunds ([[docs/plan/tasks/T25-refunds-and-cancellations|T25]]) give back a whole order or some lines, by card through the PSP or cash from the drawer, and a cancelled paid order is refunded automatically; `RefundIssued` carries the tax refunded. Receipts T26, day close T27.
 
 ## API
 
@@ -31,6 +31,9 @@ Card payments on the store's readers through the PSP (Stripe Terminal, server-dr
 | `POST /api/payments/drawer-sessions/{id}/movements` | Cashier + manager or override | `{ id?, type: PaidIn \| PaidOut, amount, reason }` (paid out is stored negative) |
 | `POST /api/payments/drawer-sessions/{id}/close` | Manager | `{ countedAmount, notes }` → `expectedAmount`, `variance` = counted − expected (feeds T27) |
 | `POST /api/payments/drawer-sessions/{id}/reopen` | Manager | a closed drawer again, to enter paper slips of that day (it must be counted again) |
+| `POST /api/payments/refunds` | Manager or override | `{ refundId, orderId, lines?: [{ lineId, quantity }], refundTip, reason, method? }` → 201. `lines` null = everything left. Idempotent on `refundId` (also the PSP idempotency key). Card: `Pending` until the PSP's refund webhook (or `Succeeded`/`Failed` at once); 502 when the PSP cannot be reached (nothing saved, send the same id again). Cash: paid out of the device's open drawer (409 `drawer-closed` without one), `Succeeded` at once. 409 when more than is left; 403 without a manager, or without an **owner** for a refund over $100 (with the tip), of a payment older than 90 days, or in cash for a card payment; 400 for a card refund of a cash payment |
+| `GET /api/payments/refunds?orderId=` or `?status=Pending` | Cashier | an order's refunds; pending ones (cash refunds of cancelled paid orders waiting for a drawer) |
+| `POST /api/payments/refunds/{id}/complete` | Manager or override | pays a pending cash refund out of the device's open drawer; idempotent |
 
 ## Flow
 
@@ -38,8 +41,12 @@ Card payments on the store's readers through the PSP (Stripe Terminal, server-dr
 2. Start: payment `Initiated` → provider creates the payment and hands it to the reader → `Processing`.
 3. Webhook → `PaymentSettlement`: succeeded → `Succeeded`, `amount_collected` = amount − tip, snapshot Paid, `PaymentSucceeded`; failed or cancelled at the reader → `Failed`/`Cancelled`, `PaymentFailed` (the order stays Pending: retry with a new payment id, or cash).
 4. `CardPaymentMonitor` every 30 s: payments open for more than 90 s are read from the PSP (a lost webhook is settled); still waiting → `Failed{Timeout}` is saved, then the reader is cancelled (a success in between is still recorded).
-5. `OrderCancelled` → snapshot Cancelled, a payment on a reader is stopped. A paid order's refund is T25 (logged for now).
+5. `OrderCancelled` → snapshot Cancelled, a payment on a reader is stopped. `WasPaid` → an automatic full refund, tip included, with an id derived from the order id (a redelivery finds it): card through the PSP (a PSP error throws, so the message is retried), cash as a `Pending` refund that a manager pays out from a drawer on the POS.
 6. Cash: `POST /cash-payments` checks the snapshot and the drawer (row lock, so a close never interleaves with a sale), writes the payment `Succeeded`, a `Sale` cash movement of cash due + tip, the snapshot Paid and `PaymentSucceeded{Method=Cash}` in one transaction. Ordering accepts `AmountCollected + RoundingAdjustment` as the full total.
+
+7. Refund: the payment's row is locked, the amounts are worked out against the refunds already made (failed ones do not count), the refund is saved with the issuer (`StaffId`) and approver (override manager, or the issuer), then the PSP is asked (card) or the drawer gets a negative `Refund` movement (cash). `RefundIssued` when it reaches `Succeeded`; refund webhooks (`refund.updated`, `refund.failed`, …) read the refund from the PSP and apply it.
+
+Refund amounts ([[src/Modules/Payments/CoffeeShop.Payments/Features/Refunds/README|Refunds]]): full = what is left of the money collected (cash: the rounded amount) and of the order's tax; line = `lineTotal × qty / lineQty` to the cent plus the tax on the refunded **taxable** lines (half up). Never more than collected + tip.
 
 The PSP is the source of truth: a success that arrives after a timeout or cancel is still recorded as paid.
 
@@ -49,8 +56,8 @@ The PSP is the source of truth: a success that arrives after a timeout or cancel
 
 | Provider | |
 |---|---|
-| `StripeTerminalProvider` | Stripe.net 53, API `2026-11-18.endive`: PaymentIntent with `allowed_payment_method_types=[card_present]` (the old `payment_method_types` is gone since 2026-09-30), idempotency key = payment id, then `process_payment_intent` on the reader with on-reader tipping (tip suggestions live in the location's Terminal configuration). Tip from `amount_details.tip.amount`, card from the expanded `latest_charge`. Webhooks: `payment_intent.succeeded/payment_failed/canceled`, `terminal.reader.action_succeeded/action_failed`, verified with `Psp:Stripe:WebhookSecret` (5 min tolerance) |
-| `FakePaymentProvider` | the customer taps after `Psp:Fake:TapDelay` (2 s), then the fake posts a signed webhook (`Fake-Signature`, HMAC-SHA256) to this host. Magic totals: cents `.13` declined, `.14` never answers (timeout), `.18` adds an 18 % tip; otherwise paid by Visa 4242 |
+| `StripeTerminalProvider` | Stripe.net 53, API `2026-11-18.endive`: PaymentIntent with `allowed_payment_method_types=[card_present]` (the old `payment_method_types` is gone since 2026-09-30), idempotency key = payment id, then `process_payment_intent` on the reader with on-reader tipping (tip suggestions live in the location's Terminal configuration). Tip from `amount_details.tip.amount`, card from the expanded `latest_charge`. Refunds: `Refund` on the PaymentIntent, idempotency key `refund-{id}`, our id in the metadata. Webhooks: `payment_intent.succeeded/payment_failed/canceled`, `terminal.reader.action_succeeded/action_failed`, `refund.created/updated/failed`, `charge.refund.updated`, verified with `Psp:Stripe:WebhookSecret` (5 min tolerance) |
+| `FakePaymentProvider` | the customer taps after `Psp:Fake:TapDelay` (2 s), then the fake posts a signed webhook (`Fake-Signature`, HMAC-SHA256) to this host. Magic totals: cents `.13` declined, `.14` never answers (timeout), `.18` adds an 18 % tip; otherwise paid by Visa 4242. Refunds succeed after the same delay (`refund.updated` webhook); a refund of `.13` cents fails (`refund.failed`) |
 
 Keys: `Psp:Stripe:ApiKey` and `Psp:Stripe:WebhookSecret` come from Key Vault (secrets `Psp--Stripe--ApiKey`, `Psp--Stripe--WebhookSecret`; the host loads only `Psp--` secrets, see [[src/Host/CoffeeShop.Host/README|Host]]). With `Psp:Provider=Stripe` and a key missing the host does not start. Stripe contract tests against test mode (nightly) are not set up yet.
 
@@ -58,7 +65,7 @@ PCI: no PAN, track data or CVV anywhere; webhook rows keep ids and the type only
 
 ## Data (`payments` schema, kept 7 years)
 
-`order_snapshots` (pk order id), `terminals` (audited), `payments` (UUIDv7 from the POS; at most one Initiated/Processing/Succeeded per order: partial unique index; unique `psp_reference`; cash: `rounding_adjustment`, `cash_tendered`, `change_given`, `drawer_session_id`), `drawer_sessions` (audited; one open per store and device: partial unique index), `cash_movements` (`Sale`, `Refund`, `PaidIn`, `PaidOut`, `TipOut`; signed, into the drawer positive), `store_replicas` (from `StoreSettingsChanged`, newer version wins; time zone, business day start, `cash_rounding_increment`, `cash_max_bill`), `psp_webhook_events` (pk event id), `audit_log`, `outbox_messages`, `processed_messages`.
+`order_snapshots` (pk order id), `terminals` (audited), `payments` (UUIDv7 from the POS; at most one Initiated/Processing/Succeeded per order: partial unique index; unique `psp_reference`; cash: `rounding_adjustment`, `cash_tendered`, `change_given`, `drawer_session_id`), `drawer_sessions` (audited; one open per store and device: partial unique index), `cash_movements` (`Sale`, `Refund`, `PaidIn`, `PaidOut`, `TipOut`; signed, into the drawer positive), `store_replicas` (from `StoreSettingsChanged`, newer version wins; time zone, business day start, `cash_rounding_increment`, `cash_max_bill`), `refunds` (audited; client id; amount with tax, tax refunded, tip refunded, lines jsonb, reason, PSP refund id (unique), issuer, approver, drawer session, automatic flag), `psp_webhook_events` (pk event id), `audit_log`, `outbox_messages`, `processed_messages`.
 
 ## Projects
 
@@ -66,14 +73,14 @@ PCI: no PAN, track data or CVV anywhere; webhook rows keep ids and the type only
 |---|---|
 | `CoffeeShop.Payments` | implementation; everything `internal` except `PaymentsModule` |
 | `CoffeeShop.Payments.Contracts` | `Events/PaymentEvents.cs`: `PaymentSucceeded`, `PaymentFailed`, `RefundIssued`, `ReceiptIssued` on `payments.payment-events.v1` |
-| `CoffeeShop.Payments.Tests` | unit: `ProviderTests` (cents, Stripe signatures and mapping, business date), `SchemaTests`; `CashRoundingTests` (every cents value); Integration (Docker): `CardPaymentTests` and `CashPaymentTests` (rounding, change and tip, overtip, drawer lifecycle, expected and variance, no PSP, paper slips) on `PaymentsApp` (host with only Payments, Postgres container, fake Entra, fake PSP whose webhooks reach the host in memory, log capture) |
+| `CoffeeShop.Payments.Tests` | unit: `ProviderTests` (cents, Stripe signatures and mapping, business date), `SchemaTests`; `CashRoundingTests` (every cents value); Integration (Docker): `CardPaymentTests` and `CashPaymentTests` (rounding, change and tip, overtip, drawer lifecycle, expected and variance, no PSP, paper slips) and `RefundTests` (full card refund and webhook, cash line refunds and the cap, who may refund, a declined and an unreachable PSP, automatic refunds); unit `RefundCalculatorTests` (T18 worked example); all on `PaymentsApp` (host with only Payments, Postgres container, fake Entra, fake PSP whose webhooks reach the host in memory, log capture) |
 
 ## Key files
 
 | Path | Role |
 |---|---|
 | `PaymentsModule.cs` | registration, provider choice, consumer, endpoints |
-| `PaymentsOptions.cs` | section `Payments`: `CardTimeout` (90 s), `MonitorInterval` (30 s), `PaperSlipWindow` (72 h) |
+| `PaymentsOptions.cs` | section `Payments`: `CardTimeout` (90 s), `MonitorInterval` (30 s), `PaperSlipWindow` (72 h), `RefundOwnerAfter` (90 days), `RefundOwnerAbove` (100.00) |
 | `Persistence/PaymentsDbContext.cs` | tables and indexes; migrations in `Persistence/Migrations` |
 | `Providers/` | [[src/Modules/Payments/CoffeeShop.Payments/Providers/README\|Providers]]: `IPaymentProvider`, Stripe, fake, `PspOptions`, `Cents` |
 | `Features/CardPayments/` | [[src/Modules/Payments/CoffeeShop.Payments/Features/CardPayments/README\|CardPayments]]: payment model, endpoints, webhook, settlement, monitor |
@@ -82,6 +89,7 @@ PCI: no PAN, track data or CVV anywhere; webhook rows keep ids and the type only
 | `Features/Terminals/` | [[src/Modules/Payments/CoffeeShop.Payments/Features/Terminals/README\|Terminals]]: reader registry |
 | `Features/CashPayments/` | [[src/Modules/Payments/CoffeeShop.Payments/Features/CashPayments/README\|CashPayments]]: cash endpoint and rounding |
 | `Features/Drawers/` | [[src/Modules/Payments/CoffeeShop.Payments/Features/Drawers/README\|Drawers]]: drawer sessions and cash movements |
+| `Features/Refunds/` | [[src/Modules/Payments/CoffeeShop.Payments/Features/Refunds/README\|Refunds]]: refund model, amounts and tax, endpoints, automatic refunds |
 
 ## Wiring
 
@@ -90,7 +98,7 @@ PCI: no PAN, track data or CVV anywhere; webhook rows keep ids and the type only
 | Provides queries | none |
 | Requires queries | none |
 | Consumes | `OrderCreated`, `OrderCancelled` (`ordering.order-events.v1`), `StoreSettingsChanged` (`catalog.menu-events.v1`) |
-| Publishes | `PaymentSucceeded`, `PaymentFailed` (`RefundIssued`, `ReceiptIssued` from T25–T26) |
+| Publishes | `PaymentSucceeded`, `PaymentFailed`, `RefundIssued` (`ReceiptIssued` from T26) |
 
 References [[src/BuildingBlocks/CoffeeShop.Modularity/README|Modularity]], [[src/BuildingBlocks/CoffeeShop.Messaging/README|Messaging]], [[src/BuildingBlocks/CoffeeShop.Persistence/README|Persistence]], [[src/BuildingBlocks/CoffeeShop.Security/README|Security]], Ordering and Catalog `.Contracts`. Related: [[src/Modules/Ordering/README|Ordering]], the POS card flow in [[src/Web/CoffeeShop.Pos/README|Pos]]. Module rules: [[src/Modules/README|Modules]].
 

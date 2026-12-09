@@ -151,6 +151,33 @@ public sealed class CoffeeShopApi(HttpClient http, StaffSession staff)
     public Task<DrawerSession> CloseDrawerAsync(Guid drawerId, CloseDrawerRequest body, CancellationToken ct = default) =>
         PostAsync<DrawerSession>($"api/payments/drawer-sessions/{drawerId}/close", body, ct);
 
+    /// <summary>The payments of an order (every attempt), oldest first.</summary>
+    public async Task<IReadOnlyList<PaymentInfo>> GetOrderPaymentsAsync(Guid orderId, CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"api/payments/payments?orderId={orderId}");
+        using var response = await SendAsync(request, ct);
+        return await ReadAsync<List<PaymentInfo>>(response, ct);
+    }
+
+    /// <summary>
+    /// Refunds an order or some lines (T25, a manager). Idempotent on the refund id. 409 when more than is left or (cash)
+    /// <see cref="DrawerClosed"/>; 403 when it needs an owner; 502 when the card processor is down (nothing refunded).
+    /// </summary>
+    public Task<RefundInfo> RefundAsync(CreateRefundRequest body, CancellationToken ct = default) =>
+        PostAsync<RefundInfo>("api/payments/refunds", body, ct);
+
+    /// <summary>The refunds of an order.</summary>
+    public Task<IReadOnlyList<RefundInfo>> GetOrderRefundsAsync(Guid orderId, CancellationToken ct = default) =>
+        GetRefundsAsync($"orderId={orderId}", ct);
+
+    /// <summary>Pending refunds of the store: cash refunds of cancelled paid orders waiting to be paid out.</summary>
+    public Task<IReadOnlyList<RefundInfo>> GetPendingRefundsAsync(CancellationToken ct = default) =>
+        GetRefundsAsync("status=Pending", ct);
+
+    /// <summary>Pays a pending cash refund out of this register's open drawer (a manager).</summary>
+    public Task<RefundInfo> CompleteRefundAsync(Guid refundId, CancellationToken ct = default) =>
+        PostAsync<RefundInfo>($"api/payments/refunds/{refundId}/complete", new { }, ct);
+
     /// <summary>
     /// <c>GET /api/barista/tickets</c>: <paramref name="recent"/> false for the display (New, InProgress, Ready, briefly
     /// Cancelled; oldest first), true for the recall list (Ready and Done of the last 30 min, newest first).
@@ -173,6 +200,13 @@ public sealed class CoffeeShopApi(HttpClient http, StaffSession staff)
 
     /// <summary>Ready or Done → Ready again (back on the display for 2 min).</summary>
     public Task<KdsTicket> RecallTicketAsync(Guid ticketId, CancellationToken ct = default) => TicketActionAsync(ticketId, "recall", ct);
+
+    private async Task<IReadOnlyList<RefundInfo>> GetRefundsAsync(string query, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"api/payments/refunds?{query}");
+        using var response = await SendAsync(request, ct);
+        return await ReadAsync<List<RefundInfo>>(response, ct);
+    }
 
     private async Task<KdsTicket> TicketActionAsync(Guid ticketId, string action, CancellationToken ct)
     {

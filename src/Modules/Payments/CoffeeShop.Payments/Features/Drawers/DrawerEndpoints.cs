@@ -44,7 +44,7 @@ internal static class DrawerEndpoints
         var expected = session.OpeningFloat + sums.Sum(s => s.Amount);
         return new DrawerSessionResponse(
             session.Id, session.DeviceId, session.OpenedAt, session.OpenedByStaffId, session.OpeningFloat,
-            Sum(CashMovementType.Sale), Sum(CashMovementType.PaidIn), -Sum(CashMovementType.PaidOut), expected,
+            Sum(CashMovementType.Sale), Sum(CashMovementType.PaidIn), -Sum(CashMovementType.PaidOut), -Sum(CashMovementType.Refund), expected,
             session.ClosedAt, session.ClosedByStaffId, session.CountedAmount, session.Variance, session.Notes);
     }
 

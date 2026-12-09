@@ -42,6 +42,32 @@ public sealed class ProviderTests
     }
 
     [Fact]
+    public void A_signed_Stripe_refund_event_names_the_refund()
+    {
+        var body = Event("evt_3", "refund.updated", """{ "id": "re_789", "object": "refund", "amount": 653, "status": "succeeded", "payment_intent": "pi_123" }""");
+
+        var webhook = Provider().ParseAndVerifyWebhook(body, Signed(body));
+
+        Assert.Equal(("refund.updated", "re_789", (string?)null), (webhook.Type, webhook.PspRefundId, webhook.PspReference));
+    }
+
+    [Theory]
+    [InlineData("succeeded", "Succeeded")]
+    [InlineData("pending", "Pending")]
+    [InlineData("requires_action", "Pending")]
+    [InlineData("failed", "Failed")]
+    [InlineData("canceled", "Failed")]
+    public void Refund_states_map_and_carry_our_refund_id(string status, string expected)
+    {
+        var ours = Guid.CreateVersion7();
+        var refund = new Refund { Id = "re_1", Status = status, Metadata = new Dictionary<string, string> { ["refund_id"] = ours.ToString() } };
+
+        var mapped = StripeTerminalProvider.Map(refund);
+
+        Assert.Equal(("re_1", expected, ours), (mapped.PspRefundId, mapped.Status.ToString(), mapped.RefundId));
+    }
+
+    [Fact]
     public void A_failed_reader_action_carries_the_reason()
     {
         var body = Event("evt_2", "terminal.reader.action_failed", """

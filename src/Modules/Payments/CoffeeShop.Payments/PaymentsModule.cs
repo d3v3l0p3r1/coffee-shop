@@ -7,6 +7,7 @@ using CoffeeShop.Payments.Features.CardPayments;
 using CoffeeShop.Payments.Features.CashPayments;
 using CoffeeShop.Payments.Features.Drawers;
 using CoffeeShop.Payments.Features.Orders;
+using CoffeeShop.Payments.Features.Refunds;
 using CoffeeShop.Payments.Features.Stores;
 using CoffeeShop.Payments.Features.Terminals;
 using CoffeeShop.Payments.Providers;
@@ -44,6 +45,7 @@ public sealed class PaymentsModule : IModule
         builder.AddModuleDbContext<PaymentsDbContext>(Name);
         AddProvider(builder);
         builder.Services.AddScoped<PaymentSettlement>();
+        builder.Services.AddScoped<Features.Refunds.RefundService>();
         builder.Services.AddSingleton<CardPaymentMonitor>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<CardPaymentMonitor>());
         builder.AddModuleConsumer(Name, c => c
@@ -61,6 +63,7 @@ public sealed class PaymentsModule : IModule
         app.MapPspWebhook();
         app.MapCashPayments();
         app.MapDrawers();
+        app.MapRefunds();
     }
 
     // Psp:Provider = Fake (default: local, tests, Azure before go-live) or Stripe (keys from Key Vault, checked at start).

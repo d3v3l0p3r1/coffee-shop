@@ -16,6 +16,7 @@ namespace CoffeeShop.Payments.Providers;
 /// <see cref="PspOptions.FakeOptions.TapDelay"/> after the start, then the fake posts a signed webhook to
 /// <c>/webhooks/psp/fake</c> like Stripe would. Magic totals (the cents): <c>.13</c> is declined, <c>.14</c> never
 /// answers (the 90 s timeout), <c>.18</c> adds an 18 % tip; everything else is paid with no tip by a Visa ending 4242.
+/// Refunds (T25) succeed after the same delay; a refund whose cents are <c>.13</c> fails.
 /// </summary>
 internal sealed partial class FakePaymentProvider(
     IOptions<PspOptions> options, IHttpClientFactory http, IServer server, ILogger<FakePaymentProvider> logger) : IPaymentProvider
@@ -25,6 +26,7 @@ internal sealed partial class FakePaymentProvider(
     public const string SignatureHeader = "Fake-Signature";
 
     private readonly ConcurrentDictionary<string, FakeIntent> _intents = new();
+    private readonly ConcurrentDictionary<string, FakeRefund> _refunds = new();
     private readonly byte[] _secret = options.Value.Fake.WebhookSecret is { Length: > 0 } configured
         ? Encoding.UTF8.GetBytes(configured)
         : RandomNumberGenerator.GetBytes(32);
@@ -73,6 +75,55 @@ internal sealed partial class FakePaymentProvider(
             ? Task.FromResult(intent.ToPayment())
             : throw new PspException($"Fake PSP: no payment {pspReference}.");
 
+    /// <summary>
+    /// The refund is pending, then after the configured tap delay it succeeds and a <c>refund.updated</c>
+    /// webhook follows. Magic: an amount ending in .13 fails (<c>refund.failed</c>). Idempotent on the refund id.
+    /// </summary>
+    public Task<PspRefund> RefundAsync(RefundRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ThrowIfUnavailable();
+        if (!_intents.TryGetValue(request.PspReference, out var intent) || intent.Status != PspStatus.Succeeded)
+        {
+            throw new PspException($"Fake PSP: payment {request.PspReference} is not paid.");
+        }
+
+        var id = $"re_fake_{request.RefundId:N}";
+        var created = false;
+        var refund = _refunds.GetOrAdd(id, _ =>
+        {
+            created = true;
+            return new FakeRefund(id, request.RefundId, request.PspReference, request.AmountCents);
+        });
+        if (created)
+        {
+            _ = Task.Run(() => SettleRefundAsync(refund), CancellationToken.None);
+        }
+
+        return Task.FromResult(refund.ToRefund());
+    }
+
+    public Task<PspRefund> GetRefundAsync(string pspRefundId, CancellationToken cancellationToken) =>
+        Unavailable ? throw new PspException("Fake PSP: unavailable.")
+        : _refunds.TryGetValue(pspRefundId, out var refund)
+            ? Task.FromResult(refund.ToRefund())
+            : throw new PspException($"Fake PSP: no refund {pspRefundId}.");
+
+    private async Task SettleRefundAsync(FakeRefund refund)
+    {
+        try
+        {
+            await Task.Delay(options.Value.Fake.TapDelay, TimeProvider.System);
+            var failed = refund.AmountCents % 100 == 13;
+            refund.Status = failed ? PspRefundStatus.Failed : PspRefundStatus.Succeeded;
+            await PostAsync(refund.PaymentReference, failed ? "refund.failed" : "refund.updated", refund.Id);
+        }
+        catch (Exception ex)
+        {
+            LogTapFailed(logger, ex, refund.Id);
+        }
+    }
+
     private void ThrowIfUnavailable()
     {
         if (Unavailable)
@@ -94,13 +145,15 @@ internal sealed partial class FakePaymentProvider(
 
         var message = JsonSerializer.Deserialize<FakeWebhook>(body, JsonSerializerOptions.Web)
             ?? throw new PspSignatureException("Empty webhook.");
-        return new PspWebhook(message.Id, message.Type, message.PspReference, null);
+        return message.RefundId is { } refundId
+            ? new PspWebhook(message.Id, message.Type, null, null, refundId)
+            : new PspWebhook(message.Id, message.Type, message.PspReference, null);
     }
 
     /// <summary>A signed body as the fake PSP sends it (tests use it to replay and forge webhooks).</summary>
-    internal (string Body, string Signature) CreateWebhook(string eventId, string type, string pspReference)
+    internal (string Body, string Signature) CreateWebhook(string eventId, string type, string pspReference, string? refundId = null)
     {
-        var body = JsonSerializer.Serialize(new FakeWebhook(eventId, type, pspReference), JsonSerializerOptions.Web);
+        var body = JsonSerializer.Serialize(new FakeWebhook(eventId, type, pspReference, refundId), JsonSerializerOptions.Web);
         return (body, Sign(body));
     }
 
@@ -139,11 +192,11 @@ internal sealed partial class FakePaymentProvider(
         }
     }
 
-    private async Task PostAsync(string reference, string type)
+    private async Task PostAsync(string reference, string type, string? refundId = null)
     {
         try
         {
-            var (body, signature) = CreateWebhook($"evt_fake_{Guid.CreateVersion7():N}", type, reference);
+            var (body, signature) = CreateWebhook($"evt_fake_{Guid.CreateVersion7():N}", type, reference, refundId);
             using var client = http.CreateClient(HttpClientName);
             using var request = new HttpRequestMessage(HttpMethod.Post, WebhookUrl()) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
             request.Headers.Add(SignatureHeader, signature);
@@ -185,7 +238,20 @@ internal sealed partial class FakePaymentProvider(
     [LoggerMessage(Level = LogLevel.Warning, Message = "Fake PSP: webhook {Type} for {PspReference} was not delivered")]
     private static partial void LogWebhookLost(ILogger logger, Exception exception, string type, string pspReference);
 
-    private sealed record FakeWebhook(string Id, string Type, string PspReference);
+    private sealed record FakeWebhook(string Id, string Type, string PspReference, string? RefundId = null);
+
+    private sealed class FakeRefund(string id, Guid refundId, string paymentReference, long amountCents)
+    {
+        public string Id => id;
+
+        public string PaymentReference => paymentReference;
+
+        public long AmountCents => amountCents;
+
+        public volatile PspRefundStatus Status = PspRefundStatus.Pending;
+
+        public PspRefund ToRefund() => new(id, Status, Status == PspRefundStatus.Failed ? "declined by the fake bank" : null, refundId);
+    }
 
     private sealed class FakeIntent(string reference, string readerId, long amountCents)
     {

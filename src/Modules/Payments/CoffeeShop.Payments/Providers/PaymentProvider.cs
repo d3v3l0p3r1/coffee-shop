@@ -27,9 +27,22 @@ internal sealed record PspPayment(
 
 /// <summary>
 /// A verified webhook: its id (for de-duplication), type, the payment it is about (null for types we do not use) and,
-/// for reader failures where the payment itself stays open, why it failed.
+/// for reader failures where the payment itself stays open, why it failed. Refund events (T25) carry the PSP's refund id.
 /// </summary>
-internal sealed record PspWebhook(string EventId, string Type, string? PspReference, PaymentFailureReason? Failure);
+internal sealed record PspWebhook(string EventId, string Type, string? PspReference, PaymentFailureReason? Failure, string? PspRefundId = null);
+
+/// <summary>A refund of a card payment (T25): the amount in cents; the refund id is the idempotency key.</summary>
+internal sealed record RefundRequest(Guid RefundId, string PspReference, long AmountCents, string Currency);
+
+internal enum PspRefundStatus
+{
+    Pending,
+    Succeeded,
+    Failed,
+}
+
+/// <summary>The PSP's view of a refund; <c>RefundId</c> is ours, from the refund's metadata.</summary>
+internal sealed record PspRefund(string PspRefundId, PspRefundStatus Status, string? FailureReason, Guid? RefundId = null);
 
 /// <summary>Thrown by <see cref="IPaymentProvider.ParseAndVerifyWebhook"/> for a missing or wrong signature.</summary>
 internal sealed class PspSignatureException(string message, Exception? inner = null) : Exception(message, inner);
@@ -39,7 +52,7 @@ internal sealed class PspException(string message, Exception? inner = null) : Ex
 
 /// <summary>
 /// The card provider (T23): Stripe Terminal, server-driven, or the fake one for local runs, tests and the Azure
-/// environment before go-live. Card data never passes through here. Refunds arrive with T25.
+/// environment before go-live. Card data never passes through here.
 /// </summary>
 internal interface IPaymentProvider
 {
@@ -54,6 +67,12 @@ internal interface IPaymentProvider
 
     /// <summary>Reads the payment from the PSP (webhooks and the reconciliation job).</summary>
     Task<PspPayment> GetPaymentAsync(string pspReference, CancellationToken cancellationToken);
+
+    /// <summary>Refunds part or all of a card payment back to the card (idempotency key = refund id).</summary>
+    Task<PspRefund> RefundAsync(RefundRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Reads a refund from the PSP (refund webhooks).</summary>
+    Task<PspRefund> GetRefundAsync(string pspRefundId, CancellationToken cancellationToken);
 
     /// <summary>Checks the signature and reads the event; throws <see cref="PspSignatureException"/> when it is wrong.</summary>
     PspWebhook ParseAndVerifyWebhook(string body, IHeaderDictionary headers);

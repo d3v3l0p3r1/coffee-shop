@@ -13,4 +13,10 @@ internal sealed class PaymentsOptions
 
     /// <summary>How often the monitor looks for card payments past <see cref="CardTimeout"/> (timeout and lost webhooks).</summary>
     public TimeSpan MonitorInterval { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>A refund of a payment older than this needs an owner (T25, design choice).</summary>
+    public TimeSpan RefundOwnerAfter { get; set; } = TimeSpan.FromDays(90);
+
+    /// <summary>A refund above this (with the tip) needs an owner (T25, design choice).</summary>
+    public decimal RefundOwnerAbove { get; set; } = 100.00m;
 }

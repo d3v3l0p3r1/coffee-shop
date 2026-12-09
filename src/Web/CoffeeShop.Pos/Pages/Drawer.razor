@@ -2,7 +2,7 @@
 @inject CoffeeShopApi Api
 @inject StaffSession Staff
 
-@* The cash drawer of this register (T24): open with a float, running expected cash, paid in/out and the count (manager). *@
+@* The cash drawer of this register (T24): open with a float, running expected cash, paid in/out and the count (manager); cash refunds of cancelled paid orders to pay out (T25). *@
 <PageTitle>Cash drawer · POS</PageTitle>
 
 <MudStack Spacing="3" Class="pa-6" Style="max-width:760px" data-test="drawer-page">
@@ -36,12 +36,29 @@
             <Row Label="Cash sales (with cash tips)" Value="@_drawer.CashSales" Test="drawer-sales" />
             <Row Label="Paid in" Value="@_drawer.PaidIn" Test="drawer-paid-in" />
             <Row Label="Paid out" Value="@(-_drawer.PaidOut)" Test="drawer-paid-out" />
+            <Row Label="Cash refunds" Value="@(-_drawer.Refunds)" Test="drawer-refunds" />
             <MudDivider Class="my-2" />
             <MudStack Row="true" Justify="Justify.SpaceBetween">
                 <MudText Class="pos-total">Expected in the drawer</MudText>
                 <MudText Class="pos-total" data-test="drawer-expected">@Money(_drawer.Expected)</MudText>
             </MudStack>
         </MudPaper>
+        @if (_pending.Count > 0)
+        {
+            <MudText Typo="Typo.h6">Cash refunds to pay out</MudText>
+            <MudPaper Class="pa-3" Elevation="1" data-test="pending-refunds">
+                @foreach (var refund in _pending)
+                {
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" data-test="pending-refund">
+                        <MudText Class="flex-grow-1">@refund.Reason · @Money(refund.Total)</MudText>
+                        @if (IsManager)
+                        {
+                            <MudButton Variant="Variant.Outlined" Color="Color.Warning" Class="pos-touch" OnClick="() => PayOutAsync(refund)" data-test="pay-out">Pay out</MudButton>
+                        }
+                    </MudStack>
+                }
+            </MudPaper>
+        }
         @if (IsManager)
         {
             <MudText Typo="Typo.h6">Paid in / paid out</MudText>
@@ -71,6 +88,7 @@
 @code {
     private DrawerSession? _drawer;
     private DrawerSession? _closed;
+    private List<RefundInfo> _pending = [];
     private bool _loaded;
     private string? _error;
     private decimal _openingFloat = 100m;
@@ -82,12 +100,25 @@
 
     private bool IsManager => Staff.Staff?.Role is "Manager" or "Owner";
 
-    protected override Task OnInitializedAsync() => RunAsync(async () => _drawer = await Api.GetCurrentDrawerAsync());
+    protected override Task OnInitializedAsync() => RunAsync(LoadAsync);
+
+    private async Task LoadAsync()
+    {
+        _drawer = await Api.GetCurrentDrawerAsync();
+        _pending = _drawer is null ? [] : [.. (await Api.GetPendingRefundsAsync()).Where(r => r.Method == PaymentMethod.Cash)];
+    }
+
+    private Task PayOutAsync(RefundInfo refund) => RunAsync(async () =>
+    {
+        await Api.CompleteRefundAsync(refund.Id);
+        await LoadAsync();
+    });
 
     private Task OpenAsync() => RunAsync(async () =>
     {
         _closed = null;
         _drawer = await Api.OpenDrawerAsync(new OpenDrawerRequest(Guid.CreateVersion7(), _openingFloat));
+        _pending = [.. (await Api.GetPendingRefundsAsync()).Where(r => r.Method == PaymentMethod.Cash)];
     });
 
     private Task AddMovementAsync() => RunAsync(async () =>
@@ -101,6 +132,7 @@
     {
         _closed = await Api.CloseDrawerAsync(_drawer!.Id, new CloseDrawerRequest(_counted, _notes));
         _drawer = null;
+        _pending = [];
         _counted = 0;
         _notes = null;
     });
