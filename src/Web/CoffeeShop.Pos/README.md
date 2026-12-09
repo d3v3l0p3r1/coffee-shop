@@ -20,9 +20,12 @@ The counter POS: a Blazor WebAssembly PWA for a 10–11" tablet in landscape (ta
 3. **For here / To go** first (no menu before it).
 4. Menu by category; a tap opens the modifier dialog (size, groups with min/max checked on the client, quantity, note, allergens of item + options). Items without choices are added with one tap.
 5. Cart: `POST /api/ordering/orders/quote` 300 ms after the last change; subtotal, tax and total are the server's. A 409 with sold-out items removes them with a notice.
-6. Card / Cash (same size, no fee line): `POST /api/ordering/orders` with the cart's UUIDv7 order id (a retry is the same order), then for Card `POST /api/payments/terminal-payments` on the reader paired with this device (or the only one; retried while Payments returns order-not-ready, a new payment id per attempt) with a "Tap, insert or swipe" prompt and a cancel button, for Cash the Development payment stub (T24); then wait for `Paid` (hub, poll every 2 s, also polling the card payment so a decline or timeout shows its reason). The paid screen shows the card brand, last 4 and tip. Receipt choice: print and email arrive with T26.
+6. Card / Cash (same size, no fee line): `POST /api/ordering/orders` with the cart's UUIDv7 order id (a retry is the same order), then for Card `POST /api/payments/terminal-payments` on the reader paired with this device (or the only one; retried while Payments returns order-not-ready, a new payment id per attempt) with a "Tap, insert or swipe" prompt and a cancel button, for Cash the tender screen (T24, below); then wait for `Paid` (hub, poll every 2 s, also polling the card payment so a decline or timeout shows its reason). The paid screen shows the card brand, last 4 and tip. Receipt choice: print and email arrive with T26.
+   Cash (T24): the cash due is the total rounded down to the store's nickel (`Cash rounding −0.03` shown), quick tender Exact / $5 / $10 / $20 / $50 / $100 or a typed amount, a warning for bills above the store's `cashMaxBill`, the change in large type, "customer keeps no change" records it as a tip. Without an open drawer the screen asks for the float and opens it. `POST /api/payments/cash-payments` (retried while order-not-ready); the paid screen shows the change.
+   Paper slips (a manager signed in): "Enter a paper slip" with the slip's time (the shop's wall clock) and number; cash only; the order and the cash carry `recordedAt`, so they land on that day and never on the barista display.
 7. Orders: today's orders, filter by status, live status from `/hubs/orders`, cancel (a paid order needs a manager, T25).
-8. 86: the ⃠ toggle on the menu turns a tap into "sold out / back" (`PATCH /api/catalog/admin/items/{id}/availability`).
+8. Drawer (`/drawer`): the register's drawer, opened with a float; expected cash (float + cash sales + paid in − paid out); a manager records paid in / paid out with a reason and counts and closes it (variance shown).
+9. 86: the ⃠ toggle on the menu turns a tap into "sold out / back" (`PATCH /api/catalog/admin/items/{id}/availability`).
 
 ## Barista display (`/kds`)
 
@@ -43,16 +46,16 @@ A device opened on `/kds` is a barista display: in Development the device token 
 |---|---|
 | `Program.cs` | reads `/client-config.json`, registers MudBlazor, device sign-in (MSAL or development issuer; POS or KDS role by path), the API client and app state |
 | `Orders/PosState.cs` | bootstrap data and modifier groups; local 86 update |
-| `Orders/Cart.cs` | lines, mode, order id, debounced server quotes, sold-out removal |
+| `Orders/Cart.cs` | lines, mode, order id, paper-slip time, debounced server quotes, sold-out removal |
 | `Orders/ModifierSelection.cs` | choices for one item; min/max and allergens |
-| `Orders/Checkout.cs` | create → pay (stub) → wait for Paid; a changed total or a cancelled order gets a new order id |
+| `Orders/Checkout.cs` | create → card on the reader or the cash tender step (rounding, drawer, change and tip) → wait for Paid; a changed total or a cancelled order gets a new order id |
 | `Kds/TicketBoard.cs` | the display's state: tickets per column, station filter, timers and colours, sounds to play, cancelled tickets for 30 s, connection level, re-read on (re)connect |
 | `Kds/KdsDevice.cs` | `IKdsDevice` (sounds, wake lock, settings) on `wwwroot/js/kds.js` |
 | `Layout/KdsLayout.razor`, `Layout/KdsTheme.cs` | dark, high-contrast layout of the display |
 | `Components/Kds/` | `TicketCard` (tap / long press), `RecallDialog`, `KdsPinDialog` |
 | `Layout/MainLayout.razor` | app bar (store, staff, Lock, offline placeholder), bootstrap and PIN gates, idle touch tracking |
-| `Components/` | `PinScreen`, `ModeChooser`, `MenuGrid`, `ModifierPicker` / `ModifierDialog`, `CartPanel`, `PaymentScreen` |
-| `Pages/` | `NewOrder` (`/`), `Orders` (`/orders`), `Kds` (`/kds`), `Authentication` (MSAL callbacks) |
+| `Components/` | `PinScreen`, `ModeChooser`, `MenuGrid`, `ModifierPicker` / `ModifierDialog`, `CartPanel` (with the manager's paper-slip switch), `PaymentScreen`, `CashTender` |
+| `Pages/` | `NewOrder` (`/`), `Orders` (`/orders`), `Drawer` (`/drawer`), `Kds` (`/kds`), `Authentication` (MSAL callbacks) |
 | `wwwroot/` | `index.html`, manifest (landscape), service worker (caches the app shell when published), `css/app.css` (48 px+ touch targets; `kds-*` display styles), `js/kds.js` |
 
 Elements carry `data-test` attributes for the bUnit and Playwright tests.

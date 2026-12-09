@@ -11,6 +11,12 @@ internal sealed class StoreReplica
     public string TimeZone { get; set; } = "UTC";
     public TimeOnly BusinessDayStartsAt { get; set; }
 
+    /// <summary>Cash is rounded down to this (T24).</summary>
+    public decimal CashRoundingIncrement { get; set; } = 0.05m;
+
+    /// <summary>Bills above this may be refused (the POS warns).</summary>
+    public decimal CashMaxBill { get; set; } = 100.00m;
+
     /// <summary>The whole event (jsonb).</summary>
     public string Payload { get; set; } = "{}";
 

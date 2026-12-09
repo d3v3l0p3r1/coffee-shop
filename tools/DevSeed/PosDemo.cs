@@ -111,9 +111,10 @@ public static class PosDemo
     }
 
     /// <summary>
-    /// Places and pays a demo order the way the counter POS does (device token, Alex's PIN, create, Development payment
-    /// stub), so it reaches the barista display: a medium oat latte with an extra shot, an americano and a croissant
-    /// with <paramref name="note"/>. Returns the order id and number.
+    /// Places and pays a demo order the way the counter POS does (the demo register's device token, Alex's PIN, create,
+    /// cash with the exact total into the register's drawer, opened with a $100 float when none is), so it reaches the
+    /// barista display: a medium oat latte with an extra shot, an americano and a croissant with <paramref name="note"/>.
+    /// Returns the order id and number.
     /// </summary>
     public static async Task<(Guid OrderId, int OrderNumber)> PlaceOrderAsync(
         HttpClient api, string? ticketLabel = null, bool toGo = false, string? note = null, Guid? storeId = null, CancellationToken ct = default)
@@ -128,8 +129,22 @@ public static class PosDemo
             lines = DemoLines(note),
         }, ct);
         var order = await CounterSession.ReadAsync(created, ct);
-        using var paid = await counter.PostAsync("api/payments/dev/simulate-success", new { orderId, method = "Card" }, ct);
-        await CounterSession.ReadAsync(paid, ct);
+        await counter.EnsureDrawerOpenAsync(ct);
+        var payment = new { paymentId = Guid.CreateVersion7(), orderId, amountTendered = order.GetProperty("total").GetDecimal() };
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(15);
+        while (true)
+        {
+            using var paid = await counter.PostAsync("api/payments/cash-payments", payment, ct);
+            if (paid.StatusCode == HttpStatusCode.Conflict && paid.Headers.RetryAfter is not null && DateTimeOffset.UtcNow < deadline)
+            {
+                await Task.Delay(250, ct); // Payments has not seen the order yet (it arrives over Kafka)
+                continue;
+            }
+
+            await CounterSession.ReadAsync(paid, ct);
+            break;
+        }
+
         return (orderId, order.GetProperty("orderNumber").GetInt32());
     }
 
@@ -165,15 +180,39 @@ public static class PosDemo
         new { lineId = Guid.CreateVersion7(), menuItemId = CroissantId, sizeCode = "R", quantity = 1, modifiers = Array.Empty<object>(), notes = note },
     ];
 
-    /// <summary>A POS device token plus Alex's staff token, as the counter POS signs in.</summary>
+    /// <summary>The demo register's device (one drawer for all demo orders).</summary>
+    public static readonly Guid DemoRegisterId = Guid.Parse("019b0000-0000-7000-8000-0000000d0001");
+
+    /// <summary>The demo register's device token plus Alex's staff token, as the counter POS signs in.</summary>
     private sealed class CounterSession(HttpClient api, string deviceToken)
     {
         private string? _staffToken;
 
+        /// <summary>Opens the register's drawer with a $100 float unless one is open.</summary>
+        public async Task EnsureDrawerOpenAsync(CancellationToken ct)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "api/payments/drawer-sessions/current");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", deviceToken);
+            request.Headers.Add("X-Staff-Token", _staffToken);
+            using var current = await api.SendAsync(request, ct);
+            if (current.StatusCode == HttpStatusCode.NotFound)
+            {
+                using var opened = await PostAsync("api/payments/drawer-sessions", new { id = Guid.CreateVersion7(), openingFloat = 100.00m }, ct);
+                if (opened.StatusCode != HttpStatusCode.Conflict) // opened by a parallel demo order meanwhile
+                {
+                    await ReadAsync(opened, ct);
+                }
+            }
+            else
+            {
+                await ReadAsync(current, ct);
+            }
+        }
+
         public static async Task<CounterSession> SignInAsync(HttpClient api, Guid storeId, CancellationToken ct)
         {
             ArgumentNullException.ThrowIfNull(api);
-            using var token = await api.PostAsJsonAsync("dev/token", new { roles = PosDeviceRole, storeId }, ct);
+            using var token = await api.PostAsJsonAsync("dev/token", new { roles = PosDeviceRole, storeId, objectId = DemoRegisterId }, ct);
             token.EnsureSuccessStatusCode();
             var session = new CounterSession(api, (await token.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("accessToken").GetString()!);
             var (alexId, _, _, alexPin) = Staff[0];

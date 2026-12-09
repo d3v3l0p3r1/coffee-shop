@@ -249,8 +249,8 @@ public sealed partial class CardPaymentTests(PaymentsApp app)
         Assert.Equal(0, (await PaymentsApp.ReadAsync(otherStore)).GetArrayLength());
     }
 
-    // 13–19 digits in a row: a card number.
-    [GeneratedRegex(@"(?<!\d)\d{13,19}(?!\d)")]
+    // 13–19 digits in a row: a card number. Digit runs inside hex ids (event ids, GUIDs in N format) are not.
+    [GeneratedRegex(@"(?<![\da-fA-F])\d{13,19}(?![\da-fA-F])")]
     private static partial Regex CardLike();
 
     private async Task<(Guid StoreId, TestCaller Cashier, Guid OrderId, Guid TerminalId)> ReadyAsync(decimal total)

@@ -168,7 +168,7 @@ public sealed class StoreApiTests(CatalogApp catalog)
         await using var scope = catalog.App.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<ScopeContext>().StoreId = _store;
         var dto = await scope.ServiceProvider.GetRequiredService<Contracts.ICatalogQueries>().GetCurrentStoreAsync(Ct);
-        Assert.Equal(new Contracts.StoreDto(_store, "Test shop", "America/New_York", "USD"), dto);
+        Assert.Equal(new Contracts.StoreDto(_store, "Test shop", "America/New_York", "USD", 0.05m, 100.00m), dto);
     }
 
     private sealed record OpeningHoursBody(string Day, string Opens, string Closes);

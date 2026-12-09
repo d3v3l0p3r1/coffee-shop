@@ -4,6 +4,8 @@ using CoffeeShop.Messaging;
 using CoffeeShop.Modularity;
 using CoffeeShop.Ordering.Contracts.Events;
 using CoffeeShop.Payments.Features.CardPayments;
+using CoffeeShop.Payments.Features.CashPayments;
+using CoffeeShop.Payments.Features.Drawers;
 using CoffeeShop.Payments.Features.Orders;
 using CoffeeShop.Payments.Features.Stores;
 using CoffeeShop.Payments.Features.Terminals;
@@ -14,7 +16,6 @@ using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Options;
 using Stripe;
 
 namespace CoffeeShop.Payments;
@@ -38,12 +39,6 @@ public sealed class PaymentsModule : IModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.Configure<JsonOptions>(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-        var options = builder.Configuration.GetSection(PaymentsOptions.SectionName).Get<PaymentsOptions>() ?? new PaymentsOptions();
-        if (options.EnableDevStub && !builder.Environment.IsDevelopment())
-        {
-            throw new InvalidOperationException("Payments:EnableDevStub is for Development only.");
-        }
-
         builder.Services.Configure<PaymentsOptions>(builder.Configuration.GetSection(PaymentsOptions.SectionName));
         builder.Services.Configure<PspOptions>(builder.Configuration.GetSection(PspOptions.SectionName));
         builder.AddModuleDbContext<PaymentsDbContext>(Name);
@@ -64,10 +59,8 @@ public sealed class PaymentsModule : IModule
         app.MapCardPayments();
         app.MapTerminals();
         app.MapPspWebhook();
-        if (app.Services.GetRequiredService<IOptions<PaymentsOptions>>().Value.EnableDevStub)
-        {
-            app.MapDevPaymentStub();
-        }
+        app.MapCashPayments();
+        app.MapDrawers();
     }
 
     // Psp:Provider = Fake (default: local, tests, Azure before go-live) or Stripe (keys from Key Vault, checked at start).

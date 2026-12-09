@@ -31,9 +31,13 @@ internal sealed partial class FakePaymentProvider(
 
     public string Name => ProviderName;
 
+    /// <summary>Tests: every call fails as if the PSP were down.</summary>
+    internal bool Unavailable { get; set; }
+
     public Task<StartResult> StartTerminalPaymentAsync(StartTerminalPayment command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        ThrowIfUnavailable();
         var reference = $"pi_fake_{command.PaymentId:N}";
         var created = false;
         var intent = _intents.GetOrAdd(reference, _ =>
@@ -51,6 +55,7 @@ internal sealed partial class FakePaymentProvider(
 
     public Task CancelTerminalActionAsync(string readerId, CancellationToken cancellationToken)
     {
+        ThrowIfUnavailable();
         foreach (var intent in _intents.Values.Where(i => i.ReaderId == readerId))
         {
             if (intent.TrySettle(PspStatus.Canceled, 0, PaymentFailureReason.CancelledAtTerminal))
@@ -63,9 +68,18 @@ internal sealed partial class FakePaymentProvider(
     }
 
     public Task<PspPayment> GetPaymentAsync(string pspReference, CancellationToken cancellationToken) =>
-        _intents.TryGetValue(pspReference, out var intent)
+        Unavailable ? throw new PspException("Fake PSP: unavailable.")
+        : _intents.TryGetValue(pspReference, out var intent)
             ? Task.FromResult(intent.ToPayment())
             : throw new PspException($"Fake PSP: no payment {pspReference}.");
+
+    private void ThrowIfUnavailable()
+    {
+        if (Unavailable)
+        {
+            throw new PspException("Fake PSP: unavailable.");
+        }
+    }
 
     public PspWebhook ParseAndVerifyWebhook(string body, IHeaderDictionary headers)
     {

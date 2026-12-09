@@ -16,6 +16,6 @@ aliases:
 | Food | Croissant, Bagel with cream cheese (station Food, allergens) |
 | Staff (PIN) | Alex, Cashier (1234) · Sam, Barista (2345) · Morgan, Manager (9876) |
 
-`--orders N` then places and pays N demo orders like the POS does (device token, Alex's PIN, create, Development payment stub); it also registers the fake card reader `tmr_fake_counter` ("Counter reader") so the POS can take card payments, so the barista display `/kds` has tickets: `PosDemo.PlaceOrderAsync`.
+`--orders N` then places and pays N demo orders like the POS does (the demo register's device token, Alex's PIN, create, cash with the exact total into the register's drawer, opened with a $100 float when none is); it also registers the fake card reader `tmr_fake_counter` ("Counter reader") so the POS can take card payments, so the barista display `/kds` has tickets: `PosDemo.PlaceOrderAsync`.
 
 `PosDemo.SeedAsync(HttpClient)`, `PosDemo.WaitUntilOrderableAsync` (polls a quote until Ordering's menu copy has the seed) and `PosDemo.PlaceOrderAsync` are also used by [[tests/E2E/README|tests/E2E]].

@@ -12,7 +12,7 @@ aliases:
 
 Schema `payments` · routes `/api/payments` and `/webhooks/psp/{provider}` · consumer group `payments` · switch `Modules:Payments:Enabled`
 
-Card payments on the store's readers through the PSP (Stripe Terminal, server-driven, task [[docs/plan/tasks/T23-payments-core-and-card|T23]]). The cashier starts a payment from the POS, the customer picks a tip and taps on the reader, the PSP confirms with a signed webhook, and Payments publishes `PaymentSucceeded` or `PaymentFailed`. Card data never reaches our systems: only the PSP reference, brand and last 4. Cash is T24, refunds T25, receipts T26, day close T27.
+Card payments on the store's readers through the PSP (Stripe Terminal, server-driven, task [[docs/plan/tasks/T23-payments-core-and-card|T23]]). The cashier starts a payment from the POS, the customer picks a tip and taps on the reader, the PSP confirms with a signed webhook, and Payments publishes `PaymentSucceeded` or `PaymentFailed`. Card data never reaches our systems: only the PSP reference, brand and last 4. Cash ([[docs/plan/tasks/T24-cash-payments-and-drawer|T24]]) is taken at the counter into the register's drawer, rounded down to the nickel, and never calls the PSP. Refunds T25, receipts T26, day close T27.
 
 ## API
 
@@ -24,7 +24,13 @@ Card payments on the store's readers through the PSP (Stripe Terminal, server-dr
 | `POST /api/payments/terminal-payments/{id}/cancel` | Cashier | stops the reader → `Cancelled`, `PaymentFailed{CancelledAtTerminal, Retryable}`; 409 if the customer paid first |
 | `GET /api/payments/payments/{id}`, `GET /api/payments/payments?orderId=` | Cashier | status, amounts, tip, brand and last 4, failure reason |
 | `POST /webhooks/psp/{provider}` | anonymous | no CORS, ≤ 1 MB. Signature checked (400 and a warning when wrong), stored by event id (a replay changes nothing), payment state read from the PSP and applied in the same transaction |
-| `POST /api/payments/dev/simulate-success` | Cashier | **Development only** (`Payments:EnableDevStub`; the host refuses it elsewhere): records a paid payment without a reader. The POS uses it for cash until T24, DevSeed for demo orders |
+| `POST /api/payments/cash-payments` | Cashier | `{ paymentId, orderId, amountTendered, tipAmount = 0, recordedAt?, drawerSessionId? }` → 201 `Succeeded` with `amountCollected` = total rounded down to the store's increment, `roundingAdjustment`, `cashTendered`, `changeGiven` = tendered − cash due − tip. Idempotent on `paymentId`. 400 when tendered < cash due or tip > change; 409 `order-not-ready` (as for cards), 409 `type=https://coffeeshop/problems/drawer-closed` without an open drawer. `recordedAt` (manager or override, ≤ 72 h): a paper slip from an outage, dated at that time, its business date moved to that day |
+| `POST /api/payments/drawer-sessions` | Cashier | open the calling device's drawer `{ id, openingFloat }` → 201; idempotent on `id`; a second open drawer on the device → 409 |
+| `GET /api/payments/drawer-sessions/current` | Cashier | the device's open drawer: float, cash sales, paid in/out, `expected` (float + Σ movements); 404 when none |
+| `GET /api/payments/drawer-sessions/{id}`, `…/{id}/movements` | Cashier | a session and its cash movements |
+| `POST /api/payments/drawer-sessions/{id}/movements` | Cashier + manager or override | `{ id?, type: PaidIn \| PaidOut, amount, reason }` (paid out is stored negative) |
+| `POST /api/payments/drawer-sessions/{id}/close` | Manager | `{ countedAmount, notes }` → `expectedAmount`, `variance` = counted − expected (feeds T27) |
+| `POST /api/payments/drawer-sessions/{id}/reopen` | Manager | a closed drawer again, to enter paper slips of that day (it must be counted again) |
 
 ## Flow
 
@@ -33,6 +39,7 @@ Card payments on the store's readers through the PSP (Stripe Terminal, server-dr
 3. Webhook → `PaymentSettlement`: succeeded → `Succeeded`, `amount_collected` = amount − tip, snapshot Paid, `PaymentSucceeded`; failed or cancelled at the reader → `Failed`/`Cancelled`, `PaymentFailed` (the order stays Pending: retry with a new payment id, or cash).
 4. `CardPaymentMonitor` every 30 s: payments open for more than 90 s are read from the PSP (a lost webhook is settled); still waiting → `Failed{Timeout}` is saved, then the reader is cancelled (a success in between is still recorded).
 5. `OrderCancelled` → snapshot Cancelled, a payment on a reader is stopped. A paid order's refund is T25 (logged for now).
+6. Cash: `POST /cash-payments` checks the snapshot and the drawer (row lock, so a close never interleaves with a sale), writes the payment `Succeeded`, a `Sale` cash movement of cash due + tip, the snapshot Paid and `PaymentSucceeded{Method=Cash}` in one transaction. Ordering accepts `AmountCollected + RoundingAdjustment` as the full total.
 
 The PSP is the source of truth: a success that arrives after a timeout or cancel is still recorded as paid.
 
@@ -51,7 +58,7 @@ PCI: no PAN, track data or CVV anywhere; webhook rows keep ids and the type only
 
 ## Data (`payments` schema, kept 7 years)
 
-`order_snapshots` (pk order id), `terminals` (audited), `payments` (UUIDv7 from the POS; at most one Initiated/Processing/Succeeded per order: partial unique index; unique `psp_reference`), `store_replicas` (from `StoreSettingsChanged`, newer version wins), `psp_webhook_events` (pk event id), `audit_log`, `outbox_messages`, `processed_messages`.
+`order_snapshots` (pk order id), `terminals` (audited), `payments` (UUIDv7 from the POS; at most one Initiated/Processing/Succeeded per order: partial unique index; unique `psp_reference`; cash: `rounding_adjustment`, `cash_tendered`, `change_given`, `drawer_session_id`), `drawer_sessions` (audited; one open per store and device: partial unique index), `cash_movements` (`Sale`, `Refund`, `PaidIn`, `PaidOut`, `TipOut`; signed, into the drawer positive), `store_replicas` (from `StoreSettingsChanged`, newer version wins; time zone, business day start, `cash_rounding_increment`, `cash_max_bill`), `psp_webhook_events` (pk event id), `audit_log`, `outbox_messages`, `processed_messages`.
 
 ## Projects
 
@@ -59,21 +66,22 @@ PCI: no PAN, track data or CVV anywhere; webhook rows keep ids and the type only
 |---|---|
 | `CoffeeShop.Payments` | implementation; everything `internal` except `PaymentsModule` |
 | `CoffeeShop.Payments.Contracts` | `Events/PaymentEvents.cs`: `PaymentSucceeded`, `PaymentFailed`, `RefundIssued`, `ReceiptIssued` on `payments.payment-events.v1` |
-| `CoffeeShop.Payments.Tests` | unit: `ProviderTests` (cents, Stripe signatures and mapping, business date), `SchemaTests`; Integration (Docker): `CardPaymentTests` on `PaymentsApp` (host with only Payments, Postgres container, fake Entra, fake PSP whose webhooks reach the host in memory, log capture) |
+| `CoffeeShop.Payments.Tests` | unit: `ProviderTests` (cents, Stripe signatures and mapping, business date), `SchemaTests`; `CashRoundingTests` (every cents value); Integration (Docker): `CardPaymentTests` and `CashPaymentTests` (rounding, change and tip, overtip, drawer lifecycle, expected and variance, no PSP, paper slips) on `PaymentsApp` (host with only Payments, Postgres container, fake Entra, fake PSP whose webhooks reach the host in memory, log capture) |
 
 ## Key files
 
 | Path | Role |
 |---|---|
 | `PaymentsModule.cs` | registration, provider choice, consumer, endpoints |
-| `PaymentsOptions.cs` | section `Payments`: `EnableDevStub`, `CardTimeout` (90 s), `MonitorInterval` (30 s) |
+| `PaymentsOptions.cs` | section `Payments`: `CardTimeout` (90 s), `MonitorInterval` (30 s), `PaperSlipWindow` (72 h) |
 | `Persistence/PaymentsDbContext.cs` | tables and indexes; migrations in `Persistence/Migrations` |
 | `Providers/` | [[src/Modules/Payments/CoffeeShop.Payments/Providers/README\|Providers]]: `IPaymentProvider`, Stripe, fake, `PspOptions`, `Cents` |
 | `Features/CardPayments/` | [[src/Modules/Payments/CoffeeShop.Payments/Features/CardPayments/README\|CardPayments]]: payment model, endpoints, webhook, settlement, monitor |
 | `Features/Orders/` | [[src/Modules/Payments/CoffeeShop.Payments/Features/Orders/README\|Orders]]: order snapshots and Ordering's events |
 | `Features/Stores/` | [[src/Modules/Payments/CoffeeShop.Payments/Features/Stores/README\|Stores]]: store replica |
 | `Features/Terminals/` | [[src/Modules/Payments/CoffeeShop.Payments/Features/Terminals/README\|Terminals]]: reader registry |
-| `DevPaymentStub.cs` | the Development payment endpoint |
+| `Features/CashPayments/` | [[src/Modules/Payments/CoffeeShop.Payments/Features/CashPayments/README\|CashPayments]]: cash endpoint and rounding |
+| `Features/Drawers/` | [[src/Modules/Payments/CoffeeShop.Payments/Features/Drawers/README\|Drawers]]: drawer sessions and cash movements |
 
 ## Wiring
 

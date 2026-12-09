@@ -1,4 +1,6 @@
 @implements IDisposable
+@inject StaffSession Staff
+@inject PosState Pos
 
 @* The cart: lines, the server's totals (never computed here) and Pay. Card and cash are the same size (T20 UX rule); no fee line. *@
 <MudPaper Class="pa-3 pos-cart" Elevation="3">
@@ -8,7 +10,17 @@
             @(Cart.Mode == ConsumptionMode.DineIn ? "For here" : "To go")
         </MudButton>
     </MudStack>
-    <MudTextField @bind-Value="Cart.TicketLabel" Label="Name on cup (optional)" MaxLength="20" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" data-test="ticket-label" />
+    @if (IsManager)
+    {
+        @* Paper sales after an outage (T24): the slip's time; cash only; no barista ticket. *@
+        <MudSwitch T="bool" Value="Cart.IsPaperSlip" ValueChanged="TogglePaperSlip" Label="Enter a paper slip" Color="Color.Warning" data-test="paper-slip" />
+        @if (Cart.IsPaperSlip)
+        {
+            <MudTextField T="string" Value="_slipTime" ValueChanged="SetSlipTime" Label="Time on the slip" InputType="InputType.DateTimeLocal"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" data-test="slip-time" />
+        }
+    }
+    <MudTextField @bind-Value="Cart.TicketLabel" Label="@(Cart.IsPaperSlip ? "Slip number" : "Name on cup (optional)")" MaxLength="20" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" data-test="ticket-label" />
     @if (Cart.RemovedNotice.Count > 0)
     {
         <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2" data-test="removed-notice">Sold out, removed: @string.Join(", ", Cart.RemovedNotice)</MudAlert>
@@ -61,7 +73,7 @@
     <MudGrid Spacing="2">
         <MudItem xs="6">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="pos-big" StartIcon="@Icons.Material.Filled.CreditCard"
-                       Disabled="@(!Cart.CanPay)" OnClick="() => OnPay.InvokeAsync(PaymentMethod.Card)" data-test="pay-card">Card</MudButton>
+                       Disabled="@(!Cart.CanPay || Cart.IsPaperSlip)" OnClick="() => OnPay.InvokeAsync(PaymentMethod.Card)" data-test="pay-card">Card</MudButton>
         </MudItem>
         <MudItem xs="6">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="pos-big" StartIcon="@Icons.Material.Filled.Payments"
@@ -79,6 +91,37 @@
     public EventCallback<PaymentMethod> OnPay { get; set; }
 
     private bool Pending => Cart.QuoteState == QuoteState.Pending;
+
+    private string? _slipTime;
+
+    private bool IsManager => Staff.Staff?.Role is "Manager" or "Owner";
+
+    private void TogglePaperSlip(bool on)
+    {
+        _slipTime = on ? StoreNow().AddMinutes(-60).ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture) : null;
+        Cart.SetRecordedAt(on ? ToInstant(_slipTime!) : null);
+    }
+
+    private void SetSlipTime(string value)
+    {
+        _slipTime = value;
+        if (DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+        {
+            Cart.SetRecordedAt(ToInstant(value));
+        }
+    }
+
+    // The slip's time is the shop's wall clock.
+    private TimeZoneInfo StoreZone =>
+        Pos.Bootstrap?.Store?.TimeZone is { } id && TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone) ? zone : TimeZoneInfo.Local;
+
+    private DateTime StoreNow() => TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, StoreZone).DateTime;
+
+    private DateTimeOffset ToInstant(string local)
+    {
+        var wall = DateTime.SpecifyKind(DateTime.Parse(local, CultureInfo.InvariantCulture), DateTimeKind.Unspecified);
+        return new DateTimeOffset(wall, StoreZone.GetUtcOffset(wall)).ToUniversalTime();
+    }
 
     protected override void OnInitialized() => Cart.Changed += Refresh;
 

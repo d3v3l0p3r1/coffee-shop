@@ -1,4 +1,5 @@
 using CoffeeShop.Payments.Features.CardPayments;
+using CoffeeShop.Payments.Features.Drawers;
 using CoffeeShop.Payments.Features.Orders;
 using CoffeeShop.Payments.Features.Stores;
 using CoffeeShop.Payments.Features.Terminals;
@@ -23,6 +24,10 @@ internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> opti
     public DbSet<StoreReplica> StoreReplicas => Set<StoreReplica>();
 
     public DbSet<PspWebhookEvent> PspWebhookEvents => Set<PspWebhookEvent>();
+
+    public DbSet<DrawerSession> DrawerSessions => Set<DrawerSession>();
+
+    public DbSet<CashMovement> CashMovements => Set<CashMovement>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
@@ -70,6 +75,8 @@ internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> opti
             store.HasKey(x => x.StoreId);
             store.Property(x => x.TimeZone).HasMaxLength(64);
             store.Property(x => x.Payload).HasColumnType("jsonb");
+            store.Property(x => x.CashRoundingIncrement).HasPrecision(4, 2).HasDefaultValue(0.05m);
+            store.Property(x => x.CashMaxBill).HasPrecision(12, 2).HasDefaultValue(100.00m);
         });
 
         modelBuilder.Entity<PspWebhookEvent>(webhook =>
@@ -80,6 +87,25 @@ internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> opti
             webhook.Property(x => x.Provider).HasMaxLength(20);
             webhook.Property(x => x.Type).HasMaxLength(100);
             webhook.Property(x => x.Payload).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<DrawerSession>(drawer =>
+        {
+            drawer.Property(x => x.Id).ValueGeneratedNever();
+            drawer.Property(x => x.Notes).HasMaxLength(500);
+
+            // One open drawer per device.
+            drawer.HasIndex(x => new { x.StoreId, x.DeviceId }, "ix_drawer_sessions_store_id_device_id_open").IsUnique().HasFilter("closed_at IS NULL");
+            drawer.HasIndex(x => x.OpenedAt);
+        });
+
+        modelBuilder.Entity<CashMovement>(movement =>
+        {
+            movement.Property(x => x.Id).ValueGeneratedNever();
+            movement.Property(x => x.Type).HasConversion<string>().HasMaxLength(10);
+            movement.Property(x => x.Reason).HasMaxLength(200);
+            movement.HasIndex(x => x.DrawerSessionId);
+            movement.HasOne<DrawerSession>().WithMany().HasForeignKey(x => x.DrawerSessionId);
         });
     }
 }

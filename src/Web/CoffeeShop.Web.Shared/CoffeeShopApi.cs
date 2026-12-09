@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using CoffeeShop.Ordering.Contracts;
 using CoffeeShop.Ordering.Contracts.Events;
 
 namespace CoffeeShop.Web.Shared;
@@ -122,15 +121,35 @@ public sealed class CoffeeShopApi(HttpClient http, StaffSession staff)
     /// <summary>Problem type of a 409 from <see cref="StartCardPaymentAsync"/> while the order is still on its way to Payments.</summary>
     public const string OrderNotReady = "https://coffeeshop/problems/order-not-ready";
 
-    /// <summary>Development-only payment stub (<c>Payments:EnableDevStub</c>): cash until T24.</summary>
-    public async Task SimulatePaymentAsync(Guid orderId, PaymentMethod method, CancellationToken ct = default)
+    /// <summary>Problem type of a 409 from <see cref="PayCashAsync"/> when this register has no open drawer.</summary>
+    public const string DrawerClosed = "https://coffeeshop/problems/drawer-closed";
+
+    /// <summary>
+    /// Cash (T24): 201 with the rounded amount, change and tip; idempotent on the payment id. 409
+    /// <see cref="OrderNotReady"/> (retry) or <see cref="DrawerClosed"/>; 400 for too little cash or an overtip.
+    /// </summary>
+    public Task<PaymentInfo> PayCashAsync(CashPaymentRequest body, CancellationToken ct = default) =>
+        PostAsync<PaymentInfo>("api/payments/cash-payments", body, ct);
+
+    /// <summary>The open drawer of this device, or null when none is open.</summary>
+    public async Task<DrawerSession?> GetCurrentDrawerAsync(CancellationToken ct = default)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "api/payments/dev/simulate-success")
-        {
-            Content = JsonContent.Create(new SimulatePaymentRequest(orderId, method), options: Json),
-        };
-        using var response = await SendAsync(request, ct);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "api/payments/drawer-sessions/current");
+        using var response = await SendAsync(request, ct, alsoOk: HttpStatusCode.NotFound);
+        return response.StatusCode == HttpStatusCode.NotFound ? null : await ReadAsync<DrawerSession>(response, ct);
     }
+
+    /// <summary>Opens the drawer of this device with a float; 409 when one is already open.</summary>
+    public Task<DrawerSession> OpenDrawerAsync(OpenDrawerRequest body, CancellationToken ct = default) =>
+        PostAsync<DrawerSession>("api/payments/drawer-sessions", body, ct);
+
+    /// <summary>Paid in / paid out with a reason (a manager).</summary>
+    public Task<DrawerSession> AddDrawerMovementAsync(Guid drawerId, DrawerMovementRequest body, CancellationToken ct = default) =>
+        PostAsync<DrawerSession>($"api/payments/drawer-sessions/{drawerId}/movements", body, ct);
+
+    /// <summary>Counts and closes the drawer (a manager): the answer carries expected and variance.</summary>
+    public Task<DrawerSession> CloseDrawerAsync(Guid drawerId, CloseDrawerRequest body, CancellationToken ct = default) =>
+        PostAsync<DrawerSession>($"api/payments/drawer-sessions/{drawerId}/close", body, ct);
 
     /// <summary>
     /// <c>GET /api/barista/tickets</c>: <paramref name="recent"/> false for the display (New, InProgress, Ready, briefly

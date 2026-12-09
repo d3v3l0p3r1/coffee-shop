@@ -38,6 +38,14 @@ public sealed class Cart(CoffeeShopApi api, TimeProvider clock) : IDisposable
 
     public string? TicketLabel { get; set; }
 
+    /// <summary>
+    /// A paper-slip sale from an outage (T24, a manager): the original time from the slip. Priced and dated at that time;
+    /// paid in cash; no KDS ticket.
+    /// </summary>
+    public DateTimeOffset? RecordedAt { get; private set; }
+
+    public bool IsPaperSlip => RecordedAt is not null;
+
     public IReadOnlyList<CartLine> Lines => _lines;
 
     public QuoteResponse? Quote { get; private set; }
@@ -99,6 +107,13 @@ public sealed class Cart(CoffeeShopApi api, TimeProvider clock) : IDisposable
         Requote();
     }
 
+    /// <summary>Switches paper-slip entry on (with the slip's time) or off; a new order id, since the order changes.</summary>
+    public void SetRecordedAt(DateTimeOffset? recordedAt)
+    {
+        RecordedAt = recordedAt;
+        RenewOrderId();
+    }
+
     /// <summary>Keeps the lines under a new order id (the old order was cancelled or priced differently).</summary>
     public void RenewOrderId()
     {
@@ -113,6 +128,7 @@ public sealed class Cart(CoffeeShopApi api, TimeProvider clock) : IDisposable
         _lines.Clear();
         Mode = null;
         TicketLabel = null;
+        RecordedAt = null;
         Quote = null;
         QuoteError = null;
         QuoteState = QuoteState.Empty;
@@ -132,7 +148,8 @@ public sealed class Cart(CoffeeShopApi api, TimeProvider clock) : IDisposable
         OrderId,
         Mode ?? throw new InvalidOperationException("No consumption mode."),
         string.IsNullOrWhiteSpace(TicketLabel) ? null : TicketLabel.Trim(),
-        [.. _lines.Select(l => new OrderLineRequest(l.LineId, l.MenuItemId, l.SizeCode, l.Quantity, [.. l.Options.Select(o => new ModifierRequest(o.OptionId, 1))], l.Notes))]);
+        [.. _lines.Select(l => new OrderLineRequest(l.LineId, l.MenuItemId, l.SizeCode, l.Quantity, [.. l.Options.Select(o => new ModifierRequest(o.OptionId, 1))], l.Notes))],
+        RecordedAt);
 
     /// <summary>Drops lines with items or options the server reported as sold out; true when any was removed.</summary>
     public bool RemoveUnavailable(IReadOnlyList<UnavailableItem> unavailable)

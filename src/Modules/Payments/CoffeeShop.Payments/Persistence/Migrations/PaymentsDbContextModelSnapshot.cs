@@ -197,6 +197,130 @@ namespace CoffeeShop.Payments.Persistence.Migrations
                     b.ToTable("psp_webhook_events", "payments");
                 });
 
+            modelBuilder.Entity("CoffeeShop.Payments.Features.Drawers.CashMovement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<Guid>("DrawerSessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("drawer_session_id");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<Guid?>("PaymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("StaffId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("staff_id");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("store_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cash_movements");
+
+                    b.HasIndex("DrawerSessionId")
+                        .HasDatabaseName("ix_cash_movements_drawer_session_id");
+
+                    b.ToTable("cash_movements", "payments");
+                });
+
+            modelBuilder.Entity("CoffeeShop.Payments.Features.Drawers.DrawerSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<Guid?>("ClosedByStaffId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("closed_by_staff_id");
+
+                    b.Property<decimal?>("CountedAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("counted_amount");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<decimal?>("ExpectedAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("expected_amount");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<DateTimeOffset>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<Guid?>("OpenedByStaffId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("opened_by_staff_id");
+
+                    b.Property<decimal>("OpeningFloat")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("opening_float");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("store_id");
+
+                    b.Property<decimal?>("Variance")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("variance");
+
+                    b.HasKey("Id")
+                        .HasName("pk_drawer_sessions");
+
+                    b.HasIndex("OpenedAt")
+                        .HasDatabaseName("ix_drawer_sessions_opened_at");
+
+                    b.HasIndex(new[] { "StoreId", "DeviceId" }, "ix_drawer_sessions_store_id_device_id_open")
+                        .IsUnique()
+                        .HasDatabaseName("ix_drawer_sessions_store_id_device_id")
+                        .HasFilter("closed_at IS NULL");
+
+                    b.ToTable("drawer_sessions", "payments");
+                });
+
             modelBuilder.Entity("CoffeeShop.Payments.Features.Orders.OrderSnapshot", b =>
                 {
                     b.Property<Guid>("OrderId")
@@ -309,6 +433,20 @@ namespace CoffeeShop.Payments.Persistence.Migrations
                     b.Property<TimeOnly>("BusinessDayStartsAt")
                         .HasColumnType("time without time zone")
                         .HasColumnName("business_day_starts_at");
+
+                    b.Property<decimal>("CashMaxBill")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasDefaultValue(100.00m)
+                        .HasColumnName("cash_max_bill");
+
+                    b.Property<decimal>("CashRoundingIncrement")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(4, 2)
+                        .HasColumnType("numeric(4,2)")
+                        .HasDefaultValue(0.05m)
+                        .HasColumnName("cash_rounding_increment");
 
                     b.Property<string>("Payload")
                         .IsRequired()
@@ -533,6 +671,16 @@ namespace CoffeeShop.Payments.Persistence.Migrations
                         .HasDatabaseName("ix_processed_messages_processed_at");
 
                     b.ToTable("processed_messages", "payments");
+                });
+
+            modelBuilder.Entity("CoffeeShop.Payments.Features.Drawers.CashMovement", b =>
+                {
+                    b.HasOne("CoffeeShop.Payments.Features.Drawers.DrawerSession", null)
+                        .WithMany()
+                        .HasForeignKey("DrawerSessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_cash_movements_drawer_sessions_drawer_session_id");
                 });
 #pragma warning restore 612, 618
         }
