@@ -23,8 +23,9 @@ The counter POS: a Blazor WebAssembly PWA for a 10–11" tablet in landscape (ta
 6. Card / Cash (same size, no fee line): `POST /api/ordering/orders` with the cart's UUIDv7 order id (a retry is the same order), then for Card `POST /api/payments/terminal-payments` on the reader paired with this device (or the only one; retried while Payments returns order-not-ready, a new payment id per attempt) with a "Tap, insert or swipe" prompt and a cancel button, for Cash the tender screen (T24, below); then wait for `Paid` (hub, poll every 2 s, also polling the card payment so a decline or timeout shows its reason). The paid screen shows the card brand, last 4 and tip. Receipt choice: print and email arrive with T26.
    Cash (T24): the cash due is the total rounded down to the store's nickel (`Cash rounding −0.03` shown), quick tender Exact / $5 / $10 / $20 / $50 / $100 or a typed amount, a warning for bills above the store's `cashMaxBill`, the change in large type, "customer keeps no change" records it as a tip. Without an open drawer the screen asks for the float and opens it. `POST /api/payments/cash-payments` (retried while order-not-ready); the paid screen shows the change.
    Paper slips (a manager signed in): "Enter a paper slip" with the slip's time (the shop's wall clock) and number; cash only; the order and the cash carry `recordedAt`, so they land on that day and never on the barista display.
-7. Orders: today's orders, filter by status, live status from `/hubs/orders`, cancel (a paid order needs a manager, T25).
-8. Drawer (`/drawer`): the register's drawer, opened with a float; expected cash (float + cash sales + paid in − paid out); a manager records paid in / paid out with a reason and counts and closes it (variance shown).
+7. Orders: today's orders, filter by status, live status from `/hubs/orders`, cancel (a paid order needs a manager and is refunded automatically), and for managers a Refund button on paid, making and done orders (T25).
+8. Drawer (`/drawer`): the register's drawer, opened with a float; expected cash (float + cash sales + paid in − paid out); a manager records paid in / paid out with a reason and counts and closes it (variance shown). Cash refunds of cancelled paid orders are listed with a Pay out button (manager); cash refunds show as their own line.
+9. Refund (`/orders/{id}/refund`, manager): the whole order or some units per line, the tip optionally, a reason; back to the card, or cash from the drawer (cash for a card payment: owner). The estimate follows Payments' rules; the server's amount is shown after.
 9. 86: the ⃠ toggle on the menu turns a tap into "sold out / back" (`PATCH /api/catalog/admin/items/{id}/availability`).
 
 ## Barista display (`/kds`)
@@ -48,6 +49,7 @@ A device opened on `/kds` is a barista display: in Development the device token 
 | `Orders/PosState.cs` | bootstrap data and modifier groups; local 86 update |
 | `Orders/Cart.cs` | lines, mode, order id, paper-slip time, debounced server quotes, sold-out removal |
 | `Orders/ModifierSelection.cs` | choices for one item; min/max and allergens |
+| `Orders/RefundForm.cs` | refund screen state: units left per line, amount and tip left, the estimate, the request (one refund id per form) |
 | `Orders/Checkout.cs` | create → card on the reader or the cash tender step (rounding, drawer, change and tip) → wait for Paid; a changed total or a cancelled order gets a new order id |
 | `Kds/TicketBoard.cs` | the display's state: tickets per column, station filter, timers and colours, sounds to play, cancelled tickets for 30 s, connection level, re-read on (re)connect |
 | `Kds/KdsDevice.cs` | `IKdsDevice` (sounds, wake lock, settings) on `wwwroot/js/kds.js` |
@@ -55,7 +57,7 @@ A device opened on `/kds` is a barista display: in Development the device token 
 | `Components/Kds/` | `TicketCard` (tap / long press), `RecallDialog`, `KdsPinDialog` |
 | `Layout/MainLayout.razor` | app bar (store, staff, Lock, offline placeholder), bootstrap and PIN gates, idle touch tracking |
 | `Components/` | `PinScreen`, `ModeChooser`, `MenuGrid`, `ModifierPicker` / `ModifierDialog`, `CartPanel` (with the manager's paper-slip switch), `PaymentScreen`, `CashTender` |
-| `Pages/` | `NewOrder` (`/`), `Orders` (`/orders`), `Drawer` (`/drawer`), `Kds` (`/kds`), `Authentication` (MSAL callbacks) |
+| `Pages/` | `NewOrder` (`/`), `Orders` (`/orders`), `Drawer` (`/drawer`), `Refund` (`/orders/{id}/refund`), `Kds` (`/kds`), `Authentication` (MSAL callbacks) |
 | `wwwroot/` | `index.html`, manifest (landscape), service worker (caches the app shell when published), `css/app.css` (48 px+ touch targets; `kds-*` display styles), `js/kds.js` |
 
 Elements carry `data-test` attributes for the bUnit and Playwright tests.

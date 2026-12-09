@@ -3,6 +3,7 @@
 @inject CoffeeShopApi Api
 @inject OrdersHubClient Hub
 @inject ISnackbar Snackbar
+@inject StaffSession Staff
 
 <PageTitle>Orders · POS</PageTitle>
 
@@ -39,9 +40,9 @@
                         {
                             <MudButton Variant="Variant.Outlined" Color="Color.Error" Class="pos-touch" OnClick="() => CancelAsync(order)" data-test="order-cancel">Cancel</MudButton>
                         }
-                        @if (order.Status is OrderStatus.Completed)
+                        @if (IsManager && order.Status is OrderStatus.Paid or OrderStatus.InProgress or OrderStatus.Completed)
                         {
-                            <MudTooltip Text="Refunds arrive with T25"><MudButton Variant="Variant.Text" Class="pos-touch" Disabled="true">Refund</MudButton></MudTooltip>
+                            <MudButton Variant="Variant.Text" Class="pos-touch" Href="@($"orders/{order.Id}/refund")" data-test="order-refund">Refund</MudButton>
                         }
                     </td>
                 </tr>
@@ -62,6 +63,8 @@
     private OrderStatus? _status;
     private Guid? _next;
     private string? _error;
+
+    private bool IsManager => Staff.Staff?.Role is "Manager" or "Owner";
 
     protected override async Task OnInitializedAsync()
     {
@@ -101,12 +104,12 @@
         try
         {
             await Api.CancelOrderAsync(order.Id);
-            Snackbar.Add($"Order #{order.OrderNumber} cancelled", Severity.Info);
+            Snackbar.Add(order.Status == OrderStatus.Pending ? $"Order #{order.OrderNumber} cancelled" : $"Order #{order.OrderNumber} cancelled; it is refunded automatically", Severity.Info);
             await LoadAsync();
         }
         catch (ApiException ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error); // a paid order needs a manager's override (T25)
+            Snackbar.Add(ex.Message, Severity.Error); // a paid order needs a manager
         }
     }
 

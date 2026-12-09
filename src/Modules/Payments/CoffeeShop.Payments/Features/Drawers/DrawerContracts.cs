@@ -16,6 +16,7 @@ internal sealed record DrawerSessionResponse(
     decimal CashSales,
     decimal PaidIn,
     decimal PaidOut,
+    decimal Refunds,
     decimal Expected,
     DateTimeOffset? ClosedAt,
     Guid? ClosedByStaffId,

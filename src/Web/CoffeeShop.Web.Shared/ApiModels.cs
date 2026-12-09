@@ -113,7 +113,8 @@ public sealed record DrawerSession(
     Guid? ClosedByStaffId,
     decimal? CountedAmount,
     decimal? Variance,
-    string? Notes);
+    string? Notes,
+    decimal Refunds = 0);
 
 public enum CashMovementType
 {
@@ -171,3 +172,41 @@ public sealed record PaymentInfo(
     decimal RoundingAdjustment = 0,
     decimal? CashTendered = null,
     decimal? ChangeGiven = null);
+
+/// <summary>Refunded units of one order line.</summary>
+public sealed record RefundLine(Guid LineId, int Quantity);
+
+public enum RefundStatus
+{
+    Pending,
+    Succeeded,
+    Failed,
+}
+
+/// <summary>
+/// <c>POST /api/payments/refunds</c> (T25): the POS generates the refund id. <c>Lines</c> null = the whole order.
+/// <c>Method</c> null = back the way it was paid.
+/// </summary>
+public sealed record CreateRefundRequest(
+    Guid RefundId, Guid OrderId, IReadOnlyList<RefundLine>? Lines, bool RefundTip, string Reason, PaymentMethod? Method = null);
+
+/// <summary>A refund as Payments returns it. <c>Amount</c> includes the tax; <c>Total</c> adds the tip.</summary>
+public sealed record RefundInfo(
+    Guid Id,
+    Guid OrderId,
+    Guid PaymentId,
+    PaymentMethod Method,
+    RefundStatus Status,
+    decimal Amount,
+    decimal TaxRefunded,
+    decimal TipRefunded,
+    decimal Total,
+    IReadOnlyList<RefundLine>? Lines,
+    string Reason,
+    bool IsAutomatic,
+    Guid? IssuedByStaffId,
+    Guid? ApprovedByStaffId,
+    Guid? DrawerSessionId,
+    string? FailureMessage,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? CompletedAt);

@@ -1,6 +1,7 @@
 using CoffeeShop.Payments.Features.CardPayments;
 using CoffeeShop.Payments.Features.Drawers;
 using CoffeeShop.Payments.Features.Orders;
+using CoffeeShop.Payments.Features.Refunds;
 using CoffeeShop.Payments.Features.Stores;
 using CoffeeShop.Payments.Features.Terminals;
 using CoffeeShop.Persistence;
@@ -28,6 +29,8 @@ internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> opti
     public DbSet<DrawerSession> DrawerSessions => Set<DrawerSession>();
 
     public DbSet<CashMovement> CashMovements => Set<CashMovement>();
+
+    public DbSet<Refund> Refunds => Set<Refund>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
@@ -106,6 +109,24 @@ internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> opti
             movement.Property(x => x.Reason).HasMaxLength(200);
             movement.HasIndex(x => x.DrawerSessionId);
             movement.HasOne<DrawerSession>().WithMany().HasForeignKey(x => x.DrawerSessionId);
+        });
+
+        modelBuilder.Entity<Refund>(refund =>
+        {
+            refund.Property(x => x.Id).ValueGeneratedNever();
+            refund.Property(x => x.Method).HasConversion<string>().HasMaxLength(10);
+            refund.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            refund.Property(x => x.Currency).HasMaxLength(3).IsFixedLength();
+            refund.Property(x => x.Lines).HasColumnType("jsonb");
+            refund.Property(x => x.Reason).HasMaxLength(200);
+            refund.Property(x => x.PspRefundId).HasMaxLength(100);
+            refund.Property(x => x.FailureMessage).HasMaxLength(200);
+            refund.Ignore(x => x.Total);
+            refund.HasIndex(x => x.OrderId);
+            refund.HasIndex(x => x.PaymentId);
+            refund.HasIndex(x => x.PspRefundId).IsUnique();
+            refund.HasIndex(x => new { x.Status, x.CreatedAt });
+            refund.HasOne<Payment>().WithMany().HasForeignKey(x => x.PaymentId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

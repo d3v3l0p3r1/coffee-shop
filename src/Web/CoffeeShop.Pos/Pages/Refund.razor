@@ -1,0 +1,159 @@
+@page "/orders/{OrderId:guid}/refund"
+@inject CoffeeShopApi Api
+@inject StaffSession Staff
+
+@* Refund an order or some of its items (T25, a manager): card back through the processor, cash from this register's drawer. *@
+<PageTitle>Refund · POS</PageTitle>
+
+<MudStack Spacing="3" Class="pa-6" Style="max-width:760px" data-test="refund-page">
+    <MudStack Row="true" AlignItems="AlignItems.Center">
+        <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Class="pos-touch" Href="orders" aria-label="Back to orders" />
+        <MudText Typo="Typo.h5">Refund @(_form is null ? "" : $"order #{_form.Order.OrderNumber}")</MudText>
+    </MudStack>
+    @if (_error is { } error)
+    {
+        <MudAlert Severity="Severity.Error" Dense="true" data-test="refund-error">@error</MudAlert>
+    }
+    @if (_done is { } done)
+    {
+        <MudAlert Severity="@(done.Status == RefundStatus.Failed ? Severity.Error : Severity.Success)" data-test="refund-result">@Outcome(done)</MudAlert>
+    }
+    @if (!_loaded)
+    {
+        <MudProgressCircular Indeterminate="true" />
+    }
+    else if (!IsManager)
+    {
+        <MudText data-test="refund-manager-only">Refunds need a manager: sign in with a manager's PIN.</MudText>
+    }
+    else if (_form is { } form)
+    {
+        @if (form.AmountLeft == 0m && form.TipLeft == 0m)
+        {
+            <MudText data-test="refund-nothing-left">Everything on this order has been refunded.</MudText>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                Paid @Money(form.Payment.AmountCollected + form.Payment.TipAmount) by @Paid(form.Payment). Left to refund: @Money(form.AmountLeft)@(form.TipLeft > 0 ? $" and a {Money(form.TipLeft)} tip" : "").
+            </MudText>
+            <MudToggleGroup T="bool" @bind-Value="form.WholeOrder" SelectionMode="SelectionMode.SingleSelection" data-test="refund-scope">
+                <MudToggleItem Value="true" Text="Whole order" />
+                <MudToggleItem Value="false" Text="Some items" />
+            </MudToggleGroup>
+            @if (!form.WholeOrder)
+            {
+                <MudPaper Class="pa-3" Elevation="1">
+                    @foreach (var line in form.Order.Lines)
+                    {
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" data-test="@($"refund-line-{line.Name}")">
+                            <MudText Class="flex-grow-1">@line.Quantity × @line.Name (@line.SizeCode) · @Money(line.LineTotal)@(form.Refunded(line.LineId) > 0 ? $" · {form.Refunded(line.LineId)} refunded" : "")</MudText>
+                            <MudIconButton Icon="@Icons.Material.Filled.Remove" Class="pos-touch" Disabled="@(form.Picked(line.LineId) == 0)" OnClick="() => form.Pick(line, -1)" aria-label="Fewer" data-test="refund-minus" />
+                            <MudText data-test="refund-qty">@form.Picked(line.LineId)</MudText>
+                            <MudIconButton Icon="@Icons.Material.Filled.Add" Class="pos-touch" Disabled="@(form.Picked(line.LineId) >= form.Left(line))" OnClick="() => form.Pick(line, 1)" aria-label="More" data-test="refund-plus" />
+                        </MudStack>
+                    }
+                </MudPaper>
+            }
+            @if (form.TipLeft > 0)
+            {
+                <MudCheckBox T="bool" @bind-Value="form.RefundTip" Label="@($"Also refund the tip ({Money(form.TipLeft)})")" data-test="refund-tip" />
+            }
+            @if (form.Payment.Method == PaymentMethod.Card && IsOwner)
+            {
+                <MudToggleGroup T="PaymentMethod" @bind-Value="form.Method" SelectionMode="SelectionMode.SingleSelection" data-test="refund-method">
+                    <MudToggleItem Value="PaymentMethod.Card" Text="Back to the card" />
+                    <MudToggleItem Value="PaymentMethod.Cash" Text="Cash from the drawer" />
+                </MudToggleGroup>
+            }
+            <MudTextField @bind-Value="form.Reason" Label="Reason" MaxLength="200" Variant="Variant.Outlined" Immediate="true" data-test="refund-reason" />
+            <MudButton Variant="Variant.Filled" Color="Color.Error" Class="pos-big" Disabled="@(!form.CanSubmit || _busy)" OnClick="RefundAsync" data-test="refund-submit">
+                Refund @Money(form.Estimate) @(form.Method == PaymentMethod.Cash ? "in cash" : "to the card")
+            </MudButton>
+            @if (!form.WholeOrder)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Tax is refunded only on taxable items; the final amount is on the receipt.</MudText>
+            }
+        }
+    }
+</MudStack>
+
+@code {
+    [Parameter]
+    public Guid OrderId { get; set; }
+
+    private RefundForm? _form;
+    private RefundInfo? _done;
+    private bool _loaded;
+    private bool _busy;
+    private string? _error;
+
+    private bool IsManager => Staff.Staff?.Role is "Manager" or "Owner";
+
+    private bool IsOwner => Staff.Staff?.Role is "Owner";
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var order = await Api.GetOrderAsync(OrderId);
+            var payment = (await Api.GetOrderPaymentsAsync(OrderId)).LastOrDefault(p => p.Status == PaymentStatus.Succeeded);
+            if (payment is null)
+            {
+                _error = "This order has no payment to refund.";
+                return;
+            }
+
+            _form = new RefundForm(order, payment, await Api.GetOrderRefundsAsync(OrderId));
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "No connection to the server. Try again.";
+        }
+        finally
+        {
+            _loaded = true;
+        }
+    }
+
+    private async Task RefundAsync()
+    {
+        (_busy, _error, _done) = (true, null, null);
+        try
+        {
+            _done = await Api.RefundAsync(_form!.ToRequest());
+            await LoadAsync(); // what is left now, and a new refund id
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.ProblemType == CoffeeShopApi.DrawerClosed ? "Open the cash drawer on this register first (Drawer page)." : ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "No connection to the server. Try again: the same refund is not given twice.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string Outcome(RefundInfo refund) => (refund.Status, refund.Method) switch
+    {
+        (RefundStatus.Failed, _) => $"The card refund was declined: {refund.FailureMessage}. Refund in cash or try again.",
+        (_, PaymentMethod.Cash) => $"Give {Money(refund.Total)} back from the drawer.",
+        (RefundStatus.Succeeded, _) => $"{Money(refund.Total)} refunded to the card.",
+        _ => $"{Money(refund.Total)} sent back to the card; it shows on the customer's statement in a few days.",
+    };
+
+    private static string Paid(PaymentInfo payment) =>
+        payment.Method == PaymentMethod.Cash ? "cash" : $"{payment.CardBrand} ending {payment.CardLast4}";
+
+    private static string Money(decimal value) => CartPanel.Money(value);
+}
