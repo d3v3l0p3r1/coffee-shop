@@ -63,6 +63,8 @@ internal sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> option
             store.Property(s => s.City).HasMaxLength(StoreValidator.MaxTextLength);
             store.Property(s => s.State).HasMaxLength(2).IsFixedLength();
             store.Property(s => s.PostalCode).HasMaxLength(10);
+            store.Property(s => s.Code).HasMaxLength(StoreValidator.MaxStoreCodeLength);
+            store.Property(s => s.Phone).HasMaxLength(StoreValidator.MaxPhoneLength);
             store.Property(s => s.TimeZone).HasMaxLength(64);
             store.Property(s => s.Currency).HasMaxLength(3).IsFixedLength();
             store.Property(s => s.TaxJurisdiction).HasMaxLength(StoreValidator.MaxCodeLength);

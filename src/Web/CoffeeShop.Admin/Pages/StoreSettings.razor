@@ -27,6 +27,8 @@
             <MudItem xs="12" sm="4"><MudTextField @bind-Value="form.City" Label="City" ReadOnly="!CanEdit" /></MudItem>
             <MudItem xs="6" sm="2"><MudTextField @bind-Value="form.State" Label="State" ReadOnly="!CanEdit" Error="_errors.Has(StateKey)" ErrorText="@_errors[StateKey]" /></MudItem>
             <MudItem xs="6" sm="2"><MudTextField @bind-Value="form.PostalCode" Label="ZIP" ReadOnly="!CanEdit" /></MudItem>
+            <MudItem xs="6" sm="2"><MudTextField @bind-Value="form.Code" Label="Store code" HelperText="On receipt numbers, e.g. MAN1" ReadOnly="!CanEdit" Error="_errors.Has(CodeKey)" ErrorText="@_errors[CodeKey]" data-test="store-code" /></MudItem>
+            <MudItem xs="6" sm="2"><MudTextField @bind-Value="form.Phone" Label="Phone" ReadOnly="!CanEdit" Error="_errors.Has(PhoneKey)" ErrorText="@_errors[PhoneKey]" data-test="store-phone" /></MudItem>
             <MudItem xs="12" sm="4"><MudTextField @bind-Value="form.TimeZone" Label="Time zone" ReadOnly="!CanEdit" Error="_errors.Has(TimeZoneKey)" ErrorText="@_errors[TimeZoneKey]" /></MudItem>
             <MudItem xs="6" sm="3"><MudTextField @bind-Value="form.TaxJurisdiction" Label="Tax jurisdiction" ReadOnly="!CanEdit" Error="_errors.Has(JurisdictionKey)" ErrorText="@_errors[JurisdictionKey]" /></MudItem>
             <MudItem xs="6" sm="3"><MudTextField @bind-Value="form.CertificateOfAuthority" Label="Certificate of authority" ReadOnly="!CanEdit" data-test="certificate" /></MudItem>
@@ -137,6 +139,8 @@ else if (_error is null)
 
 @code {
     private const string NameKey = "name";
+    private const string CodeKey = "code";
+    private const string PhoneKey = "phone";
     private const string StateKey = "state";
     private const string TimeZoneKey = "timeZone";
     private const string JurisdictionKey = "taxJurisdiction";

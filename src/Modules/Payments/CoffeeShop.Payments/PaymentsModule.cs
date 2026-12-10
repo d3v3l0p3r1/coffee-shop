@@ -7,6 +7,7 @@ using CoffeeShop.Payments.Features.CardPayments;
 using CoffeeShop.Payments.Features.CashPayments;
 using CoffeeShop.Payments.Features.Drawers;
 using CoffeeShop.Payments.Features.Orders;
+using CoffeeShop.Payments.Features.Receipts;
 using CoffeeShop.Payments.Features.Refunds;
 using CoffeeShop.Payments.Features.Stores;
 using CoffeeShop.Payments.Features.Terminals;
@@ -46,6 +47,7 @@ public sealed class PaymentsModule : IModule
         AddProvider(builder);
         builder.Services.AddScoped<PaymentSettlement>();
         builder.Services.AddScoped<Features.Refunds.RefundService>();
+        AddReceipts(builder);
         builder.Services.AddSingleton<CardPaymentMonitor>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<CardPaymentMonitor>());
         builder.AddModuleConsumer(Name, c => c
@@ -64,6 +66,43 @@ public sealed class PaymentsModule : IModule
         app.MapCashPayments();
         app.MapDrawers();
         app.MapRefunds();
+        app.MapReceipts();
+    }
+
+    // Receipts (T26): blob storage when Storage:BlobEndpoint is set, else a local folder; ACS email when Email:Endpoint
+    // and Email:Sender are set, else kept in memory.
+    private static void AddReceipts(IHostApplicationBuilder builder)
+    {
+        builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
+        builder.Services.AddScoped<StaffNames>();
+        builder.Services.AddScoped<ReceiptService>();
+        builder.Services.AddScoped<ReceiptFiles>();
+        builder.Services.AddSingleton<ReceiptPdfWorker>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<ReceiptPdfWorker>());
+
+        var storage = builder.Configuration.GetSection(ReceiptStorageOptions.SectionName).Get<ReceiptStorageOptions>() ?? new ReceiptStorageOptions();
+        if (storage.BlobEndpoint is { } endpoint)
+        {
+            builder.Services.AddSingleton<IReceiptStore>(sp => new BlobReceiptStore(
+                new Azure.Storage.Blobs.BlobContainerClient(new Uri(endpoint, BlobReceiptStore.ContainerName), new Azure.Identity.DefaultAzureCredential()),
+                sp.GetRequiredService<TimeProvider>()));
+        }
+        else
+        {
+            var path = storage.ReceiptsPath ?? Path.Combine(Path.GetTempPath(), "coffeeshop-receipts");
+            builder.Services.AddSingleton<IReceiptStore>(new FileReceiptStore(path));
+        }
+
+        var email = builder.Configuration.GetSection(EmailOptions.SectionName).Get<EmailOptions>();
+        if (email is { Endpoint: not null, Sender.Length: > 0 })
+        {
+            builder.Services.AddSingleton<IReceiptEmailSender, AcsReceiptEmailSender>();
+        }
+        else
+        {
+            builder.Services.AddSingleton<InMemoryReceiptEmailSender>();
+            builder.Services.AddSingleton<IReceiptEmailSender>(sp => sp.GetRequiredService<InMemoryReceiptEmailSender>());
+        }
     }
 
     // Psp:Provider = Fake (default: local, tests, Azure before go-live) or Stripe (keys from Key Vault, checked at start).

@@ -42,6 +42,9 @@ internal sealed class Refund : IStoreScoped
     /// <summary>The staff member who issued it; null for an automatic refund (system).</summary>
     public Guid? IssuedByStaffId { get; set; }
 
+    /// <summary>The issuer's first name, for the refund receipt (T26).</summary>
+    public string? StaffName { get; set; }
+
     /// <summary>The manager who approved it: the override token's manager, or the issuer when they are a manager.</summary>
     public Guid? ApprovedByStaffId { get; set; }
 

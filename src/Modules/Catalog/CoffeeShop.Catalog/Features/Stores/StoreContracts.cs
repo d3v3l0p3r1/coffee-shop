@@ -20,7 +20,9 @@ internal sealed record StoreRequest(
     decimal? CashRoundingIncrement,
     TimeOnly? BusinessDayStartsAt,
     IReadOnlyList<OpeningHoursRequest>? OpeningHours,
-    bool? IsActive);
+    bool? IsActive,
+    string? Code = null,
+    string? Phone = null);
 
 internal sealed record TaxRateRequest(decimal? Rate, DateOnly? EffectiveFrom);
 
@@ -54,7 +56,9 @@ internal sealed record StoreResponse(
     TaxRateResponse? CurrentTaxRate,
     IReadOnlyList<TaxRateResponse> TaxRates,
     IReadOnlyList<TaxRuleResponse> TaxRules,
-    long Version)
+    long Version,
+    string? Code,
+    string? Phone)
 {
     public static StoreResponse From(Store s, DateTimeOffset now)
     {
@@ -66,6 +70,8 @@ internal sealed record StoreResponse(
             s.RateOn(today) is { } current ? new TaxRateResponse(current.Rate, current.EffectiveFrom) : null,
             [.. s.TaxRates.OrderBy(r => r.EffectiveFrom).Select(r => new TaxRateResponse(r.Rate, r.EffectiveFrom))],
             [.. s.TaxRules.OrderBy(r => r.TaxCategory).ThenBy(r => r.ConsumptionMode).Select(r => new TaxRuleResponse(r.TaxCategory.ToString(), r.ConsumptionMode.ToString(), r.Taxable))],
-            s.Version);
+            s.Version,
+            s.Code,
+            s.Phone);
     }
 }

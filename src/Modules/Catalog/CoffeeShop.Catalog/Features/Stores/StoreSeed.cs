@@ -61,6 +61,7 @@ internal sealed partial class StoreSeed(IOptions<SeedStoreOptions> options, ILog
         {
             Id = seed.Id,
             Name = "Manhattan",
+            Code = "MAN1",
             City = "New York",
             State = "NY",
             TimeZone = "America/New_York",

@@ -1,6 +1,7 @@
 using CoffeeShop.Ordering.Contracts;
 using CoffeeShop.Payments.Contracts.Events;
 using CoffeeShop.Payments.Features.Orders;
+using CoffeeShop.Payments.Features.Receipts;
 using CoffeeShop.Payments.Providers;
 using CoffeeShop.Persistence;
 using CoffeeShop.Security;
@@ -34,7 +35,7 @@ internal static partial class CardPaymentEndpoints
     /// </summary>
     private static async Task<IResult> StartAsync(
         StartTerminalPaymentRequest body, PaymentsDbContext db, IPaymentProvider provider, PaymentSettlement settlement, ICurrentStore store,
-        ICurrentUser user, TimeProvider clock, HttpContext http, ILoggerFactory loggers, CancellationToken ct)
+        ICurrentUser user, StaffNames names, TimeProvider clock, HttpContext http, ILoggerFactory loggers, CancellationToken ct)
     {
         if (body.PaymentId == Guid.Empty || body.OrderId == Guid.Empty || body.TerminalId == Guid.Empty)
         {
@@ -91,6 +92,7 @@ internal static partial class CardPaymentEndpoints
                 TerminalId = terminal.Id,
                 PspReaderId = terminal.PspReaderId,
                 StaffId = user.StaffId,
+                StaffName = await names.FirstNameAsync(user.StaffId, ct),
                 CreatedAt = clock.GetUtcNow(),
             };
             db.Payments.Add(payment);

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text.Json;
+using CoffeeShop.Catalog.Contracts;
 using CoffeeShop.Messaging;
 using CoffeeShop.Messaging.Testing;
 using CoffeeShop.Modularity;
@@ -8,6 +9,7 @@ using CoffeeShop.Ordering.Contracts;
 using CoffeeShop.Ordering.Contracts.Events;
 using CoffeeShop.Payments.Features.CardPayments;
 using CoffeeShop.Payments.Features.Orders;
+using CoffeeShop.Payments.Features.Receipts;
 using CoffeeShop.Payments.Providers;
 using CoffeeShop.Persistence;
 using CoffeeShop.Security;
@@ -54,6 +56,13 @@ public sealed class PaymentsApp : IAsyncLifetime
 
     internal CardPaymentMonitor Monitor => App.Services.GetRequiredService<CardPaymentMonitor>();
 
+    internal InMemoryReceiptEmailSender Emails => App.Services.GetRequiredService<InMemoryReceiptEmailSender>();
+
+    internal ReceiptPdfWorker PdfWorker => App.Services.GetRequiredService<ReceiptPdfWorker>();
+
+    /// <summary>Staff names Catalog would answer (receipts show the cashier's first name).</summary>
+    internal FakeCatalogQueries Catalog { get; } = new();
+
     internal IStaffTokenService Tokens => App.Services.GetRequiredService<IStaffTokenService>();
 
     public async ValueTask InitializeAsync()
@@ -67,6 +76,8 @@ public sealed class PaymentsApp : IAsyncLifetime
             ["Kafka:OutboxRelay"] = "false",
             ["Kafka:Consumers"] = "false",
             ["Payments:MonitorInterval"] = "1.00:00:00",
+            ["Payments:ReceiptPdfInterval"] = "1.00:00:00",
+            ["Storage:ReceiptsPath"] = Path.Combine(Path.GetTempPath(), $"coffeeshop-receipts-{Guid.CreateVersion7():N}"),
             ["Psp:Provider"] = "Fake",
             ["Psp:Fake:TapDelay"] = "00:00:00.300",
             ["Psp:Fake:WebhookSecret"] = "test-secret",
@@ -75,6 +86,7 @@ public sealed class PaymentsApp : IAsyncLifetime
         builder.Logging.SetMinimumLevel(LogLevel.Debug);
         builder.Logging.AddProvider(new ListLoggerProvider(Logs));
         builder.Services.AddSingleton<TimeProvider>(Clock);
+        builder.Services.AddSingleton<ICatalogQueries>(Catalog);
         builder.AddKafkaMessaging();
         builder.AddCoffeeShopAuthentication();
         builder.Services.UseFakeEntra();
@@ -208,4 +220,17 @@ internal sealed class ListLoggerProvider(ConcurrentQueue<string> lines) : ILogge
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
             lines.Enqueue($"{logLevel} {category}: {formatter(state, exception)} {exception}");
     }
+}
+
+/// <summary>Only the staff roster, from <see cref="Names"/>.</summary>
+internal sealed class FakeCatalogQueries : ICatalogQueries
+{
+    public ConcurrentDictionary<Guid, string> Names { get; } = new();
+
+    public Task<MenuDto> GetMenuAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<StoreDto?> GetCurrentStoreAsync(CancellationToken cancellationToken) => Task.FromResult<StoreDto?>(null);
+
+    public Task<IReadOnlyList<StaffRosterEntryDto>> GetStaffRosterAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<StaffRosterEntryDto>>([.. Names.Select(n => new StaffRosterEntryDto(n.Key, n.Value, CoffeeShopRoles.Cashier))]);
 }

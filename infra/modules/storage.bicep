@@ -31,6 +31,33 @@ resource containers 'Microsoft.Storage/storageAccounts/blobServices/containers@2
   properties: { publicAccess: 'None' }
 }]
 
+// Receipts are kept 7 years (T26, plan §4.2): Cool after 30 days, Archive after a year, deleted after 7 years.
+resource lifecycle 'Microsoft.Storage/storageAccounts/managementPolicies@2023-05-01' = {
+  parent: account
+  name: 'default'
+  properties: {
+    policy: {
+      rules: [
+        {
+          name: 'receipts-retention'
+          enabled: true
+          type: 'Lifecycle'
+          definition: {
+            filters: { blobTypes: [ 'blockBlob' ], prefixMatch: [ 'receipts/' ] }
+            actions: {
+              baseBlob: {
+                tierToCool: { daysAfterModificationGreaterThan: 30 }
+                tierToArchive: { daysAfterModificationGreaterThan: 365 }
+                delete: { daysAfterModificationGreaterThan: 2557 }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
+
 var blobContributor = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe')
 
 resource contributor 'Microsoft.Authorization/roleAssignments@2022-04-01' = {

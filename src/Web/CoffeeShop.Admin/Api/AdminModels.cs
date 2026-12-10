@@ -85,7 +85,9 @@ public sealed record Store(
     TaxRate? CurrentTaxRate,
     IReadOnlyList<TaxRate> TaxRates,
     IReadOnlyList<TaxRule> TaxRules,
-    long Version);
+    long Version,
+    string? Code = null,
+    string? Phone = null);
 
 public sealed record StoreRequest(
     Guid Id,
@@ -103,7 +105,9 @@ public sealed record StoreRequest(
     decimal CashRoundingIncrement,
     TimeOnly BusinessDayStartsAt,
     IReadOnlyList<OpeningHours> OpeningHours,
-    bool IsActive);
+    bool IsActive,
+    string? Code = null,
+    string? Phone = null);
 
 public sealed record TaxRulesRequest(IReadOnlyList<TaxRule> Rules);
 

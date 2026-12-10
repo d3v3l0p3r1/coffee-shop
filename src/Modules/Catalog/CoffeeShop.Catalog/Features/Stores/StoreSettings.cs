@@ -19,6 +19,8 @@ internal static class StoreSettings
         store.City = Clean(body.City);
         store.State = Clean(body.State);
         store.PostalCode = Clean(body.PostalCode);
+        store.Code = Clean(body.Code);
+        store.Phone = Clean(body.Phone);
         store.TimeZone = body.TimeZone!;
         store.Currency = body.Currency!;
         store.TaxJurisdiction = body.TaxJurisdiction!.Trim();
@@ -57,10 +59,21 @@ internal static class StoreSettings
             store.CertificateOfAuthority,
             store.ReceiptFooter,
             store.BusinessDayStartsAt,
-            store.Version)
+            store.Version,
+            store.Code,
+            AddressOf(store),
+            store.Phone)
         { StoreId = store.Id };
         events.Publish(store.Id.ToString(), changed);
         events.PublishSnapshot(CatalogTopics.MenuSnapshot, SnapshotKey(store.Id), changed);
+    }
+
+    /// <summary>One line for receipts: <c>12 Main St, New York, NY 10001</c>; null when nothing is set.</summary>
+    public static string? AddressOf(Store store)
+    {
+        var region = string.Join(" ", new[] { store.State, store.PostalCode }.Where(p => !string.IsNullOrEmpty(p)));
+        var parts = new[] { store.AddressLine1, store.City, region }.Where(p => !string.IsNullOrEmpty(p)).ToList();
+        return parts.Count == 0 ? null : string.Join(", ", parts);
     }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

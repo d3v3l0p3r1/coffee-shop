@@ -210,3 +210,54 @@ public sealed record RefundInfo(
     string? FailureMessage,
     DateTimeOffset CreatedAt,
     DateTimeOffset? CompletedAt);
+
+public enum ReceiptDelivery
+{
+    Print,
+    Email,
+    None,
+}
+
+/// <summary><c>POST /api/payments/receipts/{orderId}/deliver</c> (T26): <c>ReceiptId</c> picks a refund receipt.</summary>
+public sealed record DeliverReceiptRequest(ReceiptDelivery Via, string? Email = null, Guid? ReceiptId = null);
+
+/// <summary>A receipt: the document the POS prints, and a short-lived PDF link (reprint).</summary>
+public sealed record ReceiptInfo(
+    Guid Id, Guid OrderId, Guid? RefundId, string ReceiptNumber, string Kind, ReceiptDocument Document, string? PdfUrl,
+    ReceiptDelivery DeliveredVia, DateTimeOffset CreatedAt);
+
+/// <summary>Every printed value of a receipt, final (Payments builds it). <c>Kind</c> is <c>Sale</c> or <c>Refund</c>.</summary>
+public sealed record ReceiptDocument(
+    string Kind,
+    string ReceiptNumber,
+    string? OriginalReceiptNumber,
+    ReceiptStore Store,
+    DateTimeOffset IssuedAt,
+    string LocalTime,
+    int OrderNumber,
+    string? Cashier,
+    string Mode,
+    IReadOnlyList<ReceiptLine> Lines,
+    decimal Subtotal,
+    decimal Discounts,
+    decimal TaxableSales,
+    string TaxLabel,
+    decimal Tax,
+    decimal Total,
+    ReceiptPayment Payment,
+    decimal Tip,
+    ReceiptRefund? Refund,
+    string? Footer,
+    string Currency);
+
+public sealed record ReceiptStore(string Name, string? Address, string? Phone, string? CertificateOfAuthority);
+
+public sealed record ReceiptLine(int Quantity, string Name, string? Size, IReadOnlyList<ReceiptModifier> Modifiers, decimal Amount, bool Taxable);
+
+public sealed record ReceiptModifier(string Name, int Quantity, decimal Price);
+
+public sealed record ReceiptPayment(
+    string Method, string? CardBrand, string? CardLast4, string? PspReference, decimal CashRounding, decimal AmountPaid, decimal? Tendered, decimal? Change);
+
+public sealed record ReceiptRefund(decimal Amount, decimal TaxRefunded, decimal TipRefunded, decimal Total, string Reason);
+

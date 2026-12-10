@@ -2,6 +2,7 @@ using CoffeeShop.Ordering.Contracts;
 using CoffeeShop.Payments.Features.CardPayments;
 using CoffeeShop.Payments.Features.Drawers;
 using CoffeeShop.Payments.Features.Orders;
+using CoffeeShop.Payments.Features.Receipts;
 using CoffeeShop.Persistence;
 using CoffeeShop.Security;
 using Microsoft.AspNetCore.Builder;
@@ -33,7 +34,7 @@ internal static class CashPaymentEndpoints
 
     private static async Task<IResult> PayAsync(
         CashPaymentRequest body, PaymentsDbContext db, PaymentSettlement settlement, ICurrentStore store, ICurrentUser user,
-        IOptions<PaymentsOptions> options, TimeProvider clock, HttpContext http, CancellationToken ct)
+        StaffNames names, IOptions<PaymentsOptions> options, TimeProvider clock, HttpContext http, CancellationToken ct)
     {
         var errors = Validate(body);
         if (errors.Count > 0)
@@ -125,6 +126,7 @@ internal static class CashPaymentEndpoints
             ChangeGiven = tendered - due - tip,
             DrawerSessionId = drawer.Id,
             StaffId = user.StaffId,
+            StaffName = await names.FirstNameAsync(user.StaffId, ct),
             CreatedAt = at,
             CompletedAt = at,
         };
@@ -149,7 +151,7 @@ internal static class CashPaymentEndpoints
             snapshot.BusinessDate = replica.BusinessDate(at); // a paper slip belongs to the day it was sold
         }
 
-        settlement.PublishSucceeded(payment);
+        await settlement.CompleteAsync(payment, ct);
         try
         {
             await db.SaveChangesAsync(ct);

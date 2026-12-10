@@ -28,6 +28,10 @@ public sealed class StoreForm
 
     public string? PostalCode { get; set; }
 
+    public string? Code { get; set; }
+
+    public string? Phone { get; set; }
+
     public string TimeZone { get; set; } = "";
 
     public string TaxJurisdiction { get; set; } = "";
@@ -54,6 +58,8 @@ public sealed class StoreForm
             City = store.City,
             State = store.State,
             PostalCode = store.PostalCode,
+            Code = store.Code,
+            Phone = store.Phone,
             TimeZone = store.TimeZone,
             TaxJurisdiction = store.TaxJurisdiction,
             CertificateOfAuthority = store.CertificateOfAuthority,
@@ -71,7 +77,9 @@ public sealed class StoreForm
         Blank(CertificateOfAuthority), Blank(ReceiptFooter), CashMaxBill, CashRoundingIncrement, _store.BusinessDayStartsAt,
         [.. Hours.Where(h => h.IsOpen && h.Opens is not null && h.Closes is not null)
             .Select(h => new OpeningHours(h.Day, TimeOnly.FromTimeSpan(h.Opens!.Value), TimeOnly.FromTimeSpan(h.Closes!.Value)))],
-        _store.IsActive);
+        _store.IsActive,
+        Blank(Code)?.ToUpperInvariant(),
+        Blank(Phone));
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
