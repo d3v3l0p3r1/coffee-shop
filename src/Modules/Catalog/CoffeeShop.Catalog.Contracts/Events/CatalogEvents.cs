@@ -87,7 +87,8 @@ public sealed record TaxRule(TaxCategory TaxCategory, ConsumptionMode Consumptio
 
 /// <summary>
 /// Store settings changed (time zone, tax, cash rules, receipt). Key = storeId. <c>Code</c>, <c>Address</c> (one line)
-/// and <c>Phone</c> were added for receipts (T26); older events carry none.
+/// and <c>Phone</c> were added for receipts (T26), <c>TaxJurisdiction</c> (e.g. <c>NY-NYC</c>) for the sales tax report
+/// (T28); older events carry none.
 /// </summary>
 [EventType("coffeeshop.catalog.StoreSettingsChanged.v1", Topic = CatalogTopics.MenuEvents)]
 public sealed record StoreSettingsChanged(
@@ -104,4 +105,5 @@ public sealed record StoreSettingsChanged(
     long Version,
     string? Code = null,
     string? Address = null,
-    string? Phone = null) : IntegrationEvent;
+    string? Phone = null,
+    string? TaxJurisdiction = null) : IntegrationEvent;

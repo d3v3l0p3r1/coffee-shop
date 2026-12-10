@@ -18,7 +18,7 @@ namespace CoffeeShop.Payments.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("payments")
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -720,6 +720,57 @@ namespace CoffeeShop.Payments.Persistence.Migrations
                         .HasDatabaseName("ix_refunds_status_created_at");
 
                     b.ToTable("refunds", "payments");
+                });
+
+            modelBuilder.Entity("CoffeeShop.Payments.Features.SalesTax.SalesTaxSignoff", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("From")
+                        .HasColumnType("date")
+                        .HasColumnName("from");
+
+                    b.Property<decimal>("NetTaxDue")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("net_tax_due");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("note");
+
+                    b.Property<DateTimeOffset>("SignedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("signed_at");
+
+                    b.Property<Guid?>("SignedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("signed_by");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("store_id");
+
+                    b.Property<decimal>("TaxableSales")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("taxable_sales");
+
+                    b.Property<DateOnly>("To")
+                        .HasColumnType("date")
+                        .HasColumnName("to");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sales_tax_signoffs");
+
+                    b.HasIndex("StoreId", "From", "To")
+                        .HasDatabaseName("ix_sales_tax_signoffs_store_id_from_to");
+
+                    b.ToTable("sales_tax_signoffs", "payments");
                 });
 
             modelBuilder.Entity("CoffeeShop.Payments.Features.Stores.StoreReplica", b =>

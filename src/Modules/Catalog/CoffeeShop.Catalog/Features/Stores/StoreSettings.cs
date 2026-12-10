@@ -62,7 +62,8 @@ internal static class StoreSettings
             store.Version,
             store.Code,
             AddressOf(store),
-            store.Phone)
+            store.Phone,
+            store.TaxJurisdiction)
         { StoreId = store.Id };
         events.Publish(store.Id.ToString(), changed);
         events.PublishSnapshot(CatalogTopics.MenuSnapshot, SnapshotKey(store.Id), changed);

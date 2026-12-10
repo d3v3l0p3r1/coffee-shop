@@ -25,4 +25,7 @@ internal sealed class PaymentsOptions
 
     /// <summary>How often new receipts get their PDF rendered and stored.</summary>
     public TimeSpan ReceiptPdfInterval { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Taxable receipts per quarter at which New York moves a vendor to monthly filing (T28 warns at 80 %).</summary>
+    public decimal SalesTaxMonthlyThreshold { get; set; } = 300_000m;
 }

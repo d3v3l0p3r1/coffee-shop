@@ -67,7 +67,7 @@ public sealed class ZReportBuilderTests
 
         Assert.Equal("""
             {"storeId":"0193a000-0000-7000-8000-000000000001","storeName":"Manhattan","businessDate":"2026-12-09","version":1,"from":"2026-12-09T09:00:00+00:00","to":"2026-12-10T09:00:00+00:00","timeZone":"America/New_York","currency":"USD","generatedAt":"2026-12-10T04:30:00+00:00",
-            "sales":{"ordersCount":3,"grossSales":46.35,"discounts":2.00,"netSales":44.35,"taxableSales":30.35,"exemptSales":14.00,"taxCollected":2.69,"totalWithTax":47.04},
+            "sales":{"ordersCount":3,"grossSales":46.35,"discounts":2.00,"netSales":44.35,"taxableSales":30.35,"exemptSales":14.00,"taxCollected":2.69,"totalWithTax":47.04,"byCategory":[{"taxCategory":"PreparedFoodAndDrink","taxable":30.35,"exempt":0},{"taxCategory":"PackagedGroceryFood","taxable":0,"exempt":14.00}]},
             "payments":{"byMethod":[{"method":"Card","count":2,"amount":26.51,"tips":4.83,"total":31.34},{"method":"Cash","count":1,"amount":20.50,"tips":0.20,"total":20.70}],"cardTotal":31.34,"cashCollected":20.50,"cashRounding":0.03},
             "tips":{"cardTips":1.83,"cashTips":0.20,"total":2.03,"byStaff":[{"staffId":"0193a000-0000-7000-8000-000000000002","staffName":"Ana Diaz","cardTips":1.83,"cashTips":0.20,"ordersCount":2,"total":2.03},{"staffId":"0193a000-0000-7000-8000-000000000003","staffName":"Ben Ito","cardTips":0.00,"cashTips":0,"ordersCount":1,"total":0.00}]},
             "refunds":{"count":2,"amount":22.86,"taxRefunded":1.86,"tipsRefunded":3.00,"total":25.86,"byMethod":[{"method":"Card","count":1,"amount":16.33,"tips":3.00,"total":19.33},{"method":"Cash","count":1,"amount":6.53,"tips":0,"total":6.53}],"pendingCount":0},
@@ -146,6 +146,11 @@ public sealed class ZReportBuilderTests
         TaxTotal = tax,
         Total = total,
         Status = status,
+        Lines = JsonSerializer.Serialize(
+            new[] { (TaxCategory.PreparedFoodAndDrink, taxable, true), (TaxCategory.PackagedGroceryFood, exempt, false) }
+                .Where(l => l.Item2 != 0)
+                .Select(l => new OrderLine(Guid.Empty, Guid.Empty, l.Item1.ToString(), "M", 1, l.Item2, [], l.Item2, l.Item1, l.Item3, null, Station.Bar, null)),
+            CoffeeShop.Messaging.EventSerialization.Options),
     };
 
     private static Payment Pay(int n, OrderSnapshot order, PaymentMethod method, decimal collected, decimal tip, Guid staff, string? reference = null, decimal rounding = 0, PaymentStatus status = PaymentStatus.Succeeded) => new()
