@@ -1,0 +1,181 @@
+@page "/sales-tax"
+@inject AdminApi Api
+@inject IAdminSession Session
+@inject IJSRuntime Js
+
+<PageTitle>Sales tax · Back office</PageTitle>
+
+<MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-4">Sales tax report</MudText>
+
+<MudText Class="mb-3">
+    Figures for the NY ST-100 return, summed from the closed Z reports of the period. Days not closed yet are left out and
+    listed. Send the CSV or PDF to the accountant; the owner records their review below.
+</MudText>
+
+<MudStack Row="true" Spacing="3" AlignItems="AlignItems.End" Class="mb-3" Wrap="Wrap.Wrap">
+    <MudSelect T="int" Value="_quarter" ValueChanged="QuarterChanged" Label="Quarter" Style="max-width:300px" data-test="tax-quarter">
+        @for (var i = 0; i < _quarters.Count; i++)
+        {
+            var index = i;
+            <MudSelectItem T="int" Value="index">@SalesTaxPeriods.Label(_quarters[index])</MudSelectItem>
+        }
+    </MudSelect>
+    <MudDatePicker @bind-Date="_from" Label="From" Style="max-width:170px" data-test="tax-from" />
+    <MudDatePicker @bind-Date="_to" Label="To" Style="max-width:170px" data-test="tax-to" />
+    <MudButton Variant="Variant.Outlined" OnClick="LoadAsync" Disabled="@(_busy || _from is null || _to is null)" data-test="tax-show">Show</MudButton>
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" OnClick="@(() => DownloadAsync("csv"))" Disabled="@(_report is null)" data-test="tax-csv">CSV</MudButton>
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.PictureAsPdf" OnClick="@(() => DownloadAsync("pdf"))" Disabled="@(_report is null)" data-test="tax-pdf">PDF</MudButton>
+</MudStack>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3" data-test="tax-error">@_error</MudAlert>
+}
+
+@if (_report is { } r)
+{
+    @foreach (var warning in r.Warnings)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2" data-test="tax-warning">@warning</MudAlert>
+    }
+    <MudPaper Class="pa-4 mb-4" Outlined="true">
+        <MudText Typo="Typo.h6" Class="mb-2">@r.StoreName · @(r.Jurisdiction ?? "jurisdiction not set") · @r.DaysClosed of @r.DaysInPeriod days closed</MudText>
+        <MudSimpleTable Dense="true" Style="max-width:560px" data-test="tax-summary">
+            <tbody>
+                <tr><td>Gross sales</td><td class="text-right">@ZReportView.Money(r.GrossSales)</td></tr>
+                <tr><td>Discounts</td><td class="text-right">@ZReportView.Money(-r.Discounts)</td></tr>
+                <tr><td><b>Net sales</b></td><td class="text-right"><b>@ZReportView.Money(r.NetSales)</b></td></tr>
+                <tr><td>Taxable sales</td><td class="text-right" data-test="tax-taxable">@ZReportView.Money(r.TaxableSales)</td></tr>
+                <tr><td>Exempt sales</td><td class="text-right">@ZReportView.Money(r.ExemptSales)</td></tr>
+                @foreach (var category in r.ExemptByCategory)
+                {
+                    <tr data-test="tax-exempt-category"><td class="pl-6">@category.TaxCategory</td><td class="text-right">@ZReportView.Money(category.Amount)</td></tr>
+                }
+                <tr><td>Tax collected</td><td class="text-right">@ZReportView.Money(r.TaxCollected)</td></tr>
+                <tr><td>Tax refunded</td><td class="text-right">@ZReportView.Money(-r.TaxRefunded)</td></tr>
+                <tr><td>Refunded sales (without tax)</td><td class="text-right">@ZReportView.Money(r.RefundedSales)</td></tr>
+                <tr><td><b>Net tax due</b></td><td class="text-right" data-test="tax-net-due"><b>@ZReportView.Money(r.NetTaxDue)</b></td></tr>
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+
+    <MudText Typo="Typo.h5" HtmlTag="h2" Class="mb-2">Accountant's review</MudText>
+    @foreach (var s in _signoffs)
+    {
+        <MudAlert Severity="Severity.Success" Dense="true" Class="mb-2" data-test="tax-signoff">
+            @s.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) to @s.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture):
+            “@s.Note” (net tax due @ZReportView.Money(s.NetTaxDue) when signed, @s.SignedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture))
+        </MudAlert>
+    }
+    @if (Session.CanEditStore())
+    {
+        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.End" Class="mb-4">
+            <MudTextField @bind-Value="_note" Label="Accountant's note (who reviewed, when, any change)" MaxLength="1000" Immediate="true" Style="min-width:420px" data-test="tax-note" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SignOffAsync" Disabled="@(_busy || string.IsNullOrWhiteSpace(_note))" data-test="tax-signoff-save">Record review</MudButton>
+        </MudStack>
+    }
+
+    <MudText Typo="Typo.h5" HtmlTag="h2" Class="mb-2">Closed days</MudText>
+    <MudTable Items="r.Days" Dense="true" Hover="true" data-test="tax-days">
+        <HeaderContent>
+            <MudTh>Date</MudTh>
+            <MudTh>Z version</MudTh>
+            <MudTh>Net sales</MudTh>
+            <MudTh>Taxable</MudTh>
+            <MudTh>Exempt</MudTh>
+            <MudTh>Tax</MudTh>
+            <MudTh>Tax refunded</MudTh>
+            <MudTh>Net tax due</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</MudTd>
+            <MudTd>@context.Version</MudTd>
+            <MudTd>@ZReportView.Money(context.NetSales)</MudTd>
+            <MudTd>@ZReportView.Money(context.TaxableSales)</MudTd>
+            <MudTd>@ZReportView.Money(context.ExemptSales)</MudTd>
+            <MudTd>@ZReportView.Money(context.TaxCollected)</MudTd>
+            <MudTd>@ZReportView.Money(context.TaxRefunded)</MudTd>
+            <MudTd>@ZReportView.Money(context.NetTaxDue)</MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText>No day of this period is closed.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+}
+
+@code {
+    private IReadOnlyList<(DateOnly From, DateOnly To)> _quarters = SalesTaxPeriods.Recent(DateOnly.FromDateTime(DateTime.Today));
+    private int _quarter;
+    private DateTime? _from;
+    private DateTime? _to;
+    private SalesTaxReport? _report;
+    private List<SalesTaxSignoff> _signoffs = [];
+    private string? _note;
+    private string? _error;
+    private bool _busy;
+
+    /// <summary>Tests: the day the quarter list starts from.</summary>
+    [Parameter]
+    public DateOnly? Today { get; set; }
+
+    protected override Task OnInitializedAsync()
+    {
+        if (Today is { } today)
+        {
+            _quarters = SalesTaxPeriods.Recent(today);
+        }
+
+        return QuarterChanged(0);
+    }
+
+    private Task QuarterChanged(int index)
+    {
+        _quarter = index;
+        (_from, _to) = (_quarters[index].From.ToDateTime(TimeOnly.MinValue), _quarters[index].To.ToDateTime(TimeOnly.MinValue));
+        return LoadAsync();
+    }
+
+    private (DateOnly From, DateOnly To) Period => (DateOnly.FromDateTime(_from!.Value), DateOnly.FromDateTime(_to!.Value));
+
+    private Task LoadAsync() => RunAsync(async () =>
+    {
+        var (from, to) = Period;
+        _report = await Api.GetSalesTaxAsync(from, to);
+        _signoffs = await Api.GetSalesTaxSignoffsAsync(from, to);
+    });
+
+    private Task DownloadAsync(string format) => RunAsync(async () =>
+    {
+        var (from, to) = (_report!.From, _report.To);
+        var bytes = await Api.GetSalesTaxFileAsync(from, to, format);
+        await Js.InvokeVoidAsync("coffeeShopDownload", $"sales-tax-{from:yyyy-MM-dd}-{to:yyyy-MM-dd}.{format}", format == "pdf" ? "application/pdf" : "text/csv", Convert.ToBase64String(bytes));
+    });
+
+    private Task SignOffAsync() => RunAsync(async () =>
+    {
+        await Api.SignOffSalesTaxAsync(new SalesTaxSignoffRequest(_report!.From, _report.To, _note!.Trim()));
+        _note = null;
+        _signoffs = await Api.GetSalesTaxSignoffsAsync(_report.From, _report.To);
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        (_busy, _error) = (true, null);
+        try
+        {
+            await action();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "No connection to the server. Try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

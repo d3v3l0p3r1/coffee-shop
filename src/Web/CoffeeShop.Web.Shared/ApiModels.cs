@@ -296,8 +296,12 @@ public sealed record ZReport(
     ZPsp Psp,
     decimal NetTaxDue);
 
+/// <summary><c>ByCategory</c> (T28): net sales per tax category, taxed and exempt; null in reports closed before it.</summary>
 public sealed record ZSales(
-    int OrdersCount, decimal GrossSales, decimal Discounts, decimal NetSales, decimal TaxableSales, decimal ExemptSales, decimal TaxCollected, decimal TotalWithTax);
+    int OrdersCount, decimal GrossSales, decimal Discounts, decimal NetSales, decimal TaxableSales, decimal ExemptSales, decimal TaxCollected, decimal TotalWithTax,
+    IReadOnlyList<ZCategory>? ByCategory = null);
+
+public sealed record ZCategory(string TaxCategory, decimal Taxable, decimal Exempt);
 
 public sealed record ZMethod(string Method, int Count, decimal Amount, decimal Tips, decimal Total);
 

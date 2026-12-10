@@ -25,6 +25,7 @@ The back office: a Blazor WebAssembly app (MudBlazor) for managers and owners on
 | `/store` | `StoreSettings.razor` | Owner edits, Manager reads | name, store code (receipt numbers) and phone, address, hours, tax jurisdiction, cash rounding, largest bill; future tax rates (started rates cannot change); the tax-rule matrix (for here / to go per tax category) |
 | `/staff` | `Staff.razor` + `StaffDialog`, `PinDialog` | Manager, Owner | add and edit staff, deactivate, set a PIN; only an owner can give the Owner role |
 | `/day-close` | `DayClose.razor` | Manager, Owner | the X report of a day (default today) with what blocks the close, Close the day, the Z report in force with its PDF, reopen with a reason (owner), the last 31 days, tips CSV for payroll (T27) |
+| `/sales-tax` | `SalesTax.razor` | Manager, Owner | the NY quarter (or any dates) from the closed Z reports: figures, exempt by tax category, warnings (days not closed, monthly-filing threshold), closed days, CSV and PDF; the owner records the accountant's review (T28) |
 | `/audit` | `Audit.razor` | Owner | Catalog's audit log: filter by entity, record id, user, dates; 50 per page, "Older changes" |
 
 Server validation errors come back keyed by field (`sizes[1].price`) and show under that field (`Forms/FormErrors.cs`); the forms also check the same rules first (`ItemForm.Validate` mirrors Catalog's `MenuValidator`).
@@ -33,11 +34,11 @@ Server validation errors come back keyed by field (`sizes[1].price`) and show un
 
 | Path | Role |
 |---|---|
-| `Api/AdminApi.cs`, `Api/AdminModels.cs` | typed client of `/api/catalog/admin/**`, `/api/catalog/stores/**`, `/api/catalog/staff/**`, `/api/catalog/admin/audit`, and Payments' `/api/payments/day-closes/**` and `/api/payments/exports/tips` (T27); errors as `ApiException` (Web.Shared) |
+| `Api/AdminApi.cs`, `Api/AdminModels.cs` | typed client of `/api/catalog/admin/**`, `/api/catalog/stores/**`, `/api/catalog/staff/**`, `/api/catalog/admin/audit`, and Payments' `/api/payments/day-closes/**` and `/api/payments/exports/tips` (T27), `/api/payments/reports/sales-tax/**` (T28); errors as `ApiException` (Web.Shared) |
 | `Auth/AdminSession.cs` | `IAdminSession`: `EntraAdminSession` (MSAL, app roles Manager / Owner) or `DevelopmentAdminSession` (role buttons, `POST /dev/token`); `CanManageMenu`, `CanEditStore`, `CanAssignOwner` |
 | `Auth/AdminAuthHandler.cs` | bearer token on every API call |
 | `wwwroot/js/download.js` | `coffeeShopDownload`: saves bytes fetched with the token (Z report PDF, tips CSV) as a file |
-| `Forms/` | `ItemForm`, `ModifierGroupForm`, `StoreForm`, `FormErrors` (plain classes, unit tested) |
+| `Forms/` | `ItemForm`, `ModifierGroupForm`, `StoreForm`, `FormErrors`, `SalesTaxPeriods` (NY quarters) (plain classes, unit tested) |
 | `Layout/MainLayout.razor`, `AdminTheme.cs` | app bar, navigation by role, sign-in and no-access gates |
 
 ## Not in the MVP

@@ -128,3 +128,38 @@ public sealed record AuditPage(IReadOnlyList<AuditEntry> Items, Guid? NextCursor
 
 /// <summary>Filters of the audit log viewer.</summary>
 public sealed record AuditQuery(string? Entity = null, string? EntityId = null, string? Actor = null, DateTimeOffset? From = null, DateTimeOffset? To = null);
+
+/// <summary>The sales tax report of a period from the closed Z reports (Payments, T28).</summary>
+public sealed record SalesTaxReport(
+    Guid StoreId,
+    string? StoreName,
+    string? Jurisdiction,
+    DateOnly From,
+    DateOnly To,
+    int DaysInPeriod,
+    int DaysClosed,
+    IReadOnlyList<DateOnly> DaysNotClosed,
+    decimal GrossSales,
+    decimal Discounts,
+    decimal NetSales,
+    decimal TaxableSales,
+    decimal ExemptSales,
+    IReadOnlyList<SalesTaxCategory> ExemptByCategory,
+    decimal TaxCollected,
+    decimal TaxRefunded,
+    decimal RefundedSales,
+    decimal NetTaxDue,
+    IReadOnlyList<string> Warnings,
+    IReadOnlyList<SalesTaxDay> Days,
+    DateTimeOffset GeneratedAt);
+
+public sealed record SalesTaxCategory(string TaxCategory, decimal Amount);
+
+public sealed record SalesTaxDay(
+    DateOnly BusinessDate, int Version, decimal GrossSales, decimal Discounts, decimal NetSales, decimal TaxableSales, decimal ExemptSales,
+    decimal TaxCollected, decimal TaxRefunded, decimal NetTaxDue);
+
+/// <summary>The accountant's review of a period, recorded by the owner with the figures as they were.</summary>
+public sealed record SalesTaxSignoff(Guid Id, DateOnly From, DateOnly To, string Note, decimal TaxableSales, decimal NetTaxDue, Guid? SignedBy, DateTimeOffset SignedAt);
+
+public sealed record SalesTaxSignoffRequest(DateOnly From, DateOnly To, string Note);

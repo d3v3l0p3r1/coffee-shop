@@ -31,7 +31,7 @@ Not store-scoped: the id is the store, and owners and admins manage any store. A
 
 ## Events
 
-Every change raises `Version` and publishes `StoreSettingsChanged` (key = store id) with all rates and the full rule table (and, from T26, the store code, one-line address and phone for receipts), plus the same state as snapshot `store:{id}` on `catalog.menu-snapshot.v1`. An update that changes nothing publishes nothing.
+Every change raises `Version` and publishes `StoreSettingsChanged` (key = store id) with all rates and the full rule table (and, from T26, the store code, one-line address and phone for receipts; from T28, the tax jurisdiction for the sales tax report), plus the same state as snapshot `store:{id}` on `catalog.menu-snapshot.v1`. An update that changes nothing publishes nothing.
 
 ## Seed
 

@@ -121,6 +121,13 @@
       ],
       "default": null
     },
+    "taxJurisdiction": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
     "storeId": {
       "type": "string",
       "format": "uuid"

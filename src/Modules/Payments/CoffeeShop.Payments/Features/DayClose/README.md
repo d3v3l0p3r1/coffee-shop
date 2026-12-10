@@ -26,7 +26,7 @@ End of the business day (task [[docs/plan/tasks/T27-day-close-z-report|T27]], AD
 
 The business day runs from `business_day_starts_at` (04:00) local time to the next day's, in the store's time zone (`StoreReplica.Window`).
 
-- **Sales**: the orders whose business date is the day (a paper slip moves its order to the day it was sold) and that have a succeeded payment. A paid order cancelled later is still a sale; its refund is in Refunds. Gross = Σ line gross, net = taxable + exempt, total = net + tax.
+- **Sales**: the orders whose business date is the day (a paper slip moves its order to the day it was sold) and that have a succeeded payment. A paid order cancelled later is still a sale; its refund is in Refunds. Gross = Σ line gross, net = taxable + exempt, total = net + tax. `byCategory` (T28) splits net sales per tax category into taxed and exempt, from the order lines; reports closed before T28 have none.
 - **Payments**: those orders' succeeded payments per method; card total includes tips (what the PSP charged), cash collected is the rounded cash without tips, plus the rounding given away.
 - **Tips per staff**: the staff member on the payment, name from Catalog's roster. A tip refunded on the day is taken off whoever took the payment. Orders count = paid orders they took.
 - **Refunds**: succeeded refunds completed inside the window, per method, with tax and tips refunded; pending cash refunds are counted.
