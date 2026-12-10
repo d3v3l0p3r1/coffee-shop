@@ -193,6 +193,19 @@ public sealed class CoffeeShopApi(HttpClient http, StaffSession staff)
     public Task<ReceiptInfo> DeliverReceiptAsync(Guid orderId, DeliverReceiptRequest body, CancellationToken ct = default) =>
         PostAsync<ReceiptInfo>($"api/payments/receipts/{orderId}/deliver", body, ct);
 
+    /// <summary>The X report of a business day (default today) and what stops its close (a manager; T27).</summary>
+    public async Task<DayPreview> GetDayPreviewAsync(DateOnly? businessDate = null, CancellationToken ct = default)
+    {
+        var query = businessDate is { } date ? $"?businessDate={date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}" : "";
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"api/payments/day-closes/preview{query}");
+        using var response = await SendAsync(request, ct);
+        return await ReadAsync<DayPreview>(response, ct);
+    }
+
+    /// <summary>Closes the day (a manager): 409 while a drawer of the day is open, a card payment runs, or it is already closed.</summary>
+    public Task<DayCloseInfo> CloseDayAsync(DateOnly? businessDate = null, CancellationToken ct = default) =>
+        PostAsync<DayCloseInfo>("api/payments/day-closes", new CloseDayRequest(businessDate), ct);
+
     /// <summary>
     /// <c>GET /api/barista/tickets</c>: <paramref name="recent"/> false for the display (New, InProgress, Ready, briefly
     /// Cancelled; oldest first), true for the recall list (Ready and Done of the last 30 min, newest first).

@@ -5,6 +5,7 @@ using CoffeeShop.Modularity;
 using CoffeeShop.Ordering.Contracts.Events;
 using CoffeeShop.Payments.Features.CardPayments;
 using CoffeeShop.Payments.Features.CashPayments;
+using CoffeeShop.Payments.Features.DayClose;
 using CoffeeShop.Payments.Features.Drawers;
 using CoffeeShop.Payments.Features.Orders;
 using CoffeeShop.Payments.Features.Receipts;
@@ -22,7 +23,7 @@ using Stripe;
 
 namespace CoffeeShop.Payments;
 
-/// <summary>Payments module: card payments on the store's readers (T23), cash (T24), refunds (T25). Owns the <c>payments</c> schema.</summary>
+/// <summary>Payments module: card payments on the store's readers (T23), cash (T24), refunds (T25), receipts (T26), day close (T27). Owns the <c>payments</c> schema.</summary>
 public sealed class PaymentsModule : IModule
 {
     /// <summary>Module name: route prefix, schema and consumer group.</summary>
@@ -48,6 +49,7 @@ public sealed class PaymentsModule : IModule
         builder.Services.AddScoped<PaymentSettlement>();
         builder.Services.AddScoped<Features.Refunds.RefundService>();
         AddReceipts(builder);
+        builder.Services.AddScoped<DayCloseService>();
         builder.Services.AddSingleton<CardPaymentMonitor>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<CardPaymentMonitor>());
         builder.AddModuleConsumer(Name, c => c
@@ -67,6 +69,7 @@ public sealed class PaymentsModule : IModule
         app.MapDrawers();
         app.MapRefunds();
         app.MapReceipts();
+        app.MapDayCloses();
     }
 
     // Receipts (T26): blob storage when Storage:BlobEndpoint is set, else a local folder; ACS email when Email:Endpoint

@@ -1,0 +1,111 @@
+@using System.Globalization
+@*
+    The X or Z report of a business day (T27), the same on the POS and in the back office. Every figure comes from
+    Payments; nothing is computed here.
+*@
+<div class="z-report" data-test="z-report">
+    <section data-test="z-sales">
+        <h3>Sales</h3>
+        <table>
+            <tr><td>Orders</td><td>@Report.Sales.OrdersCount</td></tr>
+            <tr><td>Gross sales</td><td>@Money(Report.Sales.GrossSales)</td></tr>
+            <tr><td>Discounts</td><td>@Money(-Report.Sales.Discounts)</td></tr>
+            <tr><td>Net sales</td><td>@Money(Report.Sales.NetSales)</td></tr>
+            <tr><td>Taxable sales</td><td>@Money(Report.Sales.TaxableSales)</td></tr>
+            <tr><td>Exempt sales</td><td>@Money(Report.Sales.ExemptSales)</td></tr>
+            <tr><td>Tax collected</td><td data-test="z-tax">@Money(Report.Sales.TaxCollected)</td></tr>
+            <tr class="z-total"><td>Total with tax</td><td>@Money(Report.Sales.TotalWithTax)</td></tr>
+        </table>
+    </section>
+    <section data-test="z-payments">
+        <h3>Payments</h3>
+        <table>
+            @foreach (var m in Report.Payments.ByMethod)
+            {
+                <tr><td>@m.Method (@m.Count)</td><td>@Money(m.Amount) + tips @Money(m.Tips) = @Money(m.Total)</td></tr>
+            }
+            <tr><td>Card total with tips</td><td data-test="z-card-total">@Money(Report.Payments.CardTotal)</td></tr>
+            <tr><td>Cash collected</td><td>@Money(Report.Payments.CashCollected)</td></tr>
+            <tr><td>Cash rounding</td><td>@Money(Report.Payments.CashRounding)</td></tr>
+        </table>
+    </section>
+    <section data-test="z-tips">
+        <h3>Tips</h3>
+        <table>
+            <tr class="z-head"><td>Staff</td><td>Orders</td><td>Card</td><td>Cash</td></tr>
+            @foreach (var s in Report.Tips.ByStaff)
+            {
+                <tr data-test="z-staff"><td>@s.StaffName</td><td>@s.OrdersCount</td><td>@Money(s.CardTips)</td><td>@Money(s.CashTips)</td></tr>
+            }
+            <tr class="z-total"><td>All tips</td><td></td><td>@Money(Report.Tips.CardTips)</td><td>@Money(Report.Tips.CashTips)</td></tr>
+        </table>
+    </section>
+    <section data-test="z-refunds">
+        <h3>Refunds and cancellations</h3>
+        <table>
+            @foreach (var m in Report.Refunds.ByMethod)
+            {
+                <tr><td>@m.Method (@m.Count)</td><td>@Money(m.Amount) + tips @Money(m.Tips) = @Money(m.Total)</td></tr>
+            }
+            <tr><td>Refunded with tax</td><td>@Money(Report.Refunds.Amount)</td></tr>
+            <tr><td>Tax refunded</td><td>@Money(Report.Refunds.TaxRefunded)</td></tr>
+            <tr><td>Tips refunded</td><td>@Money(Report.Refunds.TipsRefunded)</td></tr>
+            @if (Report.Refunds.PendingCount > 0)
+            {
+                <tr class="z-warn"><td>Cash refunds waiting for a drawer</td><td>@Report.Refunds.PendingCount</td></tr>
+            }
+            <tr><td>Unpaid orders cancelled</td><td>@Report.Cancellations.Unpaid</td></tr>
+            <tr><td>Paid orders cancelled (refunded)</td><td>@Report.Cancellations.Paid</td></tr>
+        </table>
+    </section>
+    <section data-test="z-drawers">
+        <h3>Cash drawers</h3>
+        <table>
+            <tr class="z-head"><td>Opened</td><td>Float</td><td>Sales</td><td>Refunds</td><td>In / out</td><td>Expected</td><td>Counted</td><td>Variance</td></tr>
+            @foreach (var d in Report.Drawers.Sessions)
+            {
+                <tr data-test="z-drawer">
+                    <td>@d.OpenedAt.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)@(d.ClosedAt is null ? " (open)" : "")</td>
+                    <td>@Money(d.OpeningFloat)</td><td>@Money(d.CashSales)</td><td>@Money(-d.CashRefunds)</td>
+                    <td>@Money(d.PaidIn) / @Money(-d.PaidOut)</td><td>@Money(d.Expected)</td>
+                    <td>@(d.Counted is { } c ? Money(c) : "–")</td>
+                    <td class="@(d.Variance is { } v && v != 0 ? "z-warn" : "")">@(d.Variance is { } variance ? Money(variance) : "–")</td>
+                </tr>
+            }
+            <tr class="z-total"><td>All drawers</td><td></td><td></td><td></td><td></td><td>@Money(Report.Drawers.Expected)</td><td>@Money(Report.Drawers.Counted)</td><td data-test="z-variance">@Money(Report.Drawers.Variance)</td></tr>
+        </table>
+    </section>
+    <section data-test="z-psp">
+        <h3>Cards against the PSP</h3>
+        @if (!Report.Psp.Checked)
+        {
+            <p class="z-warn">@Report.Psp.Error</p>
+        }
+        else
+        {
+            <table>
+                <tr><td>Our card total</td><td>@Money(Report.Psp.OurCardTotal)</td></tr>
+                <tr><td>PSP card total</td><td>@Money(Report.Psp.PspCardTotal)</td></tr>
+                <tr class="@(Report.Psp.Difference != 0 ? "z-warn" : "")"><td>Difference</td><td data-test="z-psp-difference">@Money(Report.Psp.Difference)</td></tr>
+                @foreach (var u in Report.Psp.Unmatched)
+                {
+                    <tr class="z-warn" data-test="z-psp-unmatched"><td>@u.Problem</td><td>@u.PspReference: ours @(u.Ours is { } o ? Money(o) : "–"), PSP @(u.Psp is { } p ? Money(p) : "–")</td></tr>
+                }
+            </table>
+        }
+    </section>
+    <section>
+        <table>
+            <tr class="z-total"><td>Net tax due for the day</td><td data-test="z-net-tax">@Money(Report.NetTaxDue)</td></tr>
+        </table>
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ZReport Report { get; set; } = null!;
+
+    /// <summary>"$1.23" or "-$1.23".</summary>
+    public static string Money(decimal value) =>
+        (value < 0 ? "-$" : "$") + Math.Abs(value).ToString("0.00", CultureInfo.InvariantCulture);
+}

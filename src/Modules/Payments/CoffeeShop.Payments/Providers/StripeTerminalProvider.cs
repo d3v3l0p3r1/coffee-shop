@@ -108,6 +108,38 @@ internal sealed class StripeTerminalProvider(StripeClient stripe, IOptions<PspOp
         }
     }
 
+    /// <summary>
+    /// Succeeded, captured card charges created in the window, with their PaymentIntent (for its id and our
+    /// <c>storeId</c> metadata). Amounts include the on-reader tip.
+    /// </summary>
+    public async Task<IReadOnlyList<PspCharge>> ListChargesAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
+    {
+        var charges = new List<PspCharge>();
+        try
+        {
+            var list = new ChargeListOptions
+            {
+                Created = new DateRangeOptions { GreaterThanOrEqual = from.UtcDateTime, LessThan = to.UtcDateTime },
+                Limit = 100,
+                Expand = ["data.payment_intent"],
+            };
+            await foreach (var charge in stripe.V1.Charges.ListAutoPagingAsync(list, cancellationToken: cancellationToken))
+            {
+                if (charge is { Status: "succeeded", Captured: true, PaymentIntentId: { } intentId })
+                {
+                    var store = charge.PaymentIntent?.Metadata?.GetValueOrDefault("storeId");
+                    charges.Add(new PspCharge(intentId, charge.Amount, Guid.TryParse(store, out var storeId) ? storeId : null, charge.Created));
+                }
+            }
+        }
+        catch (StripeException ex)
+        {
+            throw new PspException(Describe(ex), ex);
+        }
+
+        return charges;
+    }
+
     public async Task<PspRefund> GetRefundAsync(string pspRefundId, CancellationToken cancellationToken)
     {
         try

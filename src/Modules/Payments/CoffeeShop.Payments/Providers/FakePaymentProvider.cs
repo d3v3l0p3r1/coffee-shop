@@ -19,7 +19,7 @@ namespace CoffeeShop.Payments.Providers;
 /// Refunds (T25) succeed after the same delay; a refund whose cents are <c>.13</c> fails.
 /// </summary>
 internal sealed partial class FakePaymentProvider(
-    IOptions<PspOptions> options, IHttpClientFactory http, IServer server, ILogger<FakePaymentProvider> logger) : IPaymentProvider
+    IOptions<PspOptions> options, IHttpClientFactory http, IServer server, TimeProvider clock, ILogger<FakePaymentProvider> logger) : IPaymentProvider
 {
     public const string ProviderName = "fake";
     public const string HttpClientName = "payments-fake-psp";
@@ -27,6 +27,7 @@ internal sealed partial class FakePaymentProvider(
 
     private readonly ConcurrentDictionary<string, FakeIntent> _intents = new();
     private readonly ConcurrentDictionary<string, FakeRefund> _refunds = new();
+    private readonly ConcurrentDictionary<string, PspCharge> _extraCharges = new();
     private readonly byte[] _secret = options.Value.Fake.WebhookSecret is { Length: > 0 } configured
         ? Encoding.UTF8.GetBytes(configured)
         : RandomNumberGenerator.GetBytes(32);
@@ -45,7 +46,7 @@ internal sealed partial class FakePaymentProvider(
         var intent = _intents.GetOrAdd(reference, _ =>
         {
             created = true;
-            return new FakeIntent(reference, command.ReaderId, command.AmountCents);
+            return new FakeIntent(reference, command.ReaderId, command.AmountCents, command.StoreId, clock);
         });
         if (created)
         {
@@ -123,6 +124,21 @@ internal sealed partial class FakePaymentProvider(
             LogTapFailed(logger, ex, refund.Id);
         }
     }
+
+    /// <summary>The fake's succeeded payments charged in the window (by the app's clock), and any charge a test added.</summary>
+    public Task<IReadOnlyList<PspCharge>> ListChargesAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
+    {
+        ThrowIfUnavailable();
+        IReadOnlyList<PspCharge> charges =
+        [
+            .. _intents.Values.Select(i => i.ToCharge()).OfType<PspCharge>().Where(c => !_extraCharges.ContainsKey(c.PspReference)),
+            .. _extraCharges.Values,
+        ];
+        return Task.FromResult<IReadOnlyList<PspCharge>>([.. charges.Where(c => c.At >= from && c.At < to)]);
+    }
+
+    /// <summary>Tests: a charge the PSP reports (a new one, or another amount for one of ours) to force a mismatch.</summary>
+    internal void AddCharge(PspCharge charge) => _extraCharges[charge.PspReference] = charge;
 
     private void ThrowIfUnavailable()
     {
@@ -253,11 +269,12 @@ internal sealed partial class FakePaymentProvider(
         public PspRefund ToRefund() => new(id, Status, Status == PspRefundStatus.Failed ? "declined by the fake bank" : null, refundId);
     }
 
-    private sealed class FakeIntent(string reference, string readerId, long amountCents)
+    private sealed class FakeIntent(string reference, string readerId, long amountCents, Guid storeId, TimeProvider clock)
     {
         private readonly Lock _gate = new();
         private long _tipCents;
         private PaymentFailureReason? _failure;
+        private DateTimeOffset _settledAt;
 
         public string Reference => reference;
 
@@ -279,7 +296,16 @@ internal sealed partial class FakePaymentProvider(
                 Status = status;
                 _tipCents = tipCents;
                 _failure = failure;
+                _settledAt = clock.GetUtcNow();
                 return true;
+            }
+        }
+
+        public PspCharge? ToCharge()
+        {
+            lock (_gate)
+            {
+                return Status == PspStatus.Succeeded ? new PspCharge(reference, amountCents + _tipCents, storeId, _settledAt) : null;
             }
         }
 

@@ -1,5 +1,6 @@
 using CoffeeShop.Ordering.Contracts;
 using CoffeeShop.Payments.Features.CardPayments;
+using CoffeeShop.Payments.Features.DayClose;
 using CoffeeShop.Payments.Features.Drawers;
 using CoffeeShop.Payments.Features.Orders;
 using CoffeeShop.Payments.Features.Receipts;
@@ -110,6 +111,13 @@ internal static class CashPaymentEndpoints
         }
 
         var at = body.RecordedAt?.ToUniversalTime() ?? now;
+        var businessDate = body.RecordedAt is not null && replica is not null ? replica.BusinessDate(at) : snapshot.BusinessDate;
+        if (await db.DayCloses.AnyAsync(d => d.BusinessDate == businessDate && d.Status == DayCloseStatus.Closed, ct))
+        {
+            return TypedResults.Problem(
+                $"{businessDate:yyyy-MM-dd} is closed; an owner reopens the day first.", statusCode: StatusCodes.Status409Conflict, type: DayCloseEndpoints.DayClosed);
+        }
+
         var payment = new Payment
         {
             Id = body.PaymentId,
@@ -146,10 +154,7 @@ internal static class CashPaymentEndpoints
 
         snapshot.Status = SnapshotStatus.Paid;
         snapshot.UpdatedAt = now;
-        if (body.RecordedAt is not null && replica is not null)
-        {
-            snapshot.BusinessDate = replica.BusinessDate(at); // a paper slip belongs to the day it was sold
-        }
+        snapshot.BusinessDate = businessDate; // a paper slip belongs to the day it was sold
 
         await settlement.CompleteAsync(payment, ct);
         try

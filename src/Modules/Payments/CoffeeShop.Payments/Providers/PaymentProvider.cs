@@ -44,6 +44,12 @@ internal enum PspRefundStatus
 /// <summary>The PSP's view of a refund; <c>RefundId</c> is ours, from the refund's metadata.</summary>
 internal sealed record PspRefund(string PspRefundId, PspRefundStatus Status, string? FailureReason, Guid? RefundId = null);
 
+/// <summary>
+/// A settled card charge at the PSP (T27 reconciliation): the payment reference, the amount charged with the tip, the
+/// store from the payment's metadata (null when unknown) and when it was charged.
+/// </summary>
+internal sealed record PspCharge(string PspReference, long AmountCents, Guid? StoreId, DateTimeOffset At);
+
 /// <summary>Thrown by <see cref="IPaymentProvider.ParseAndVerifyWebhook"/> for a missing or wrong signature.</summary>
 internal sealed class PspSignatureException(string message, Exception? inner = null) : Exception(message, inner);
 
@@ -73,6 +79,9 @@ internal interface IPaymentProvider
 
     /// <summary>Reads a refund from the PSP (refund webhooks).</summary>
     Task<PspRefund> GetRefundAsync(string pspRefundId, CancellationToken cancellationToken);
+
+    /// <summary>Succeeded card charges created in [<paramref name="from"/>, <paramref name="to"/>) (day close, T27).</summary>
+    Task<IReadOnlyList<PspCharge>> ListChargesAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
 
     /// <summary>Checks the signature and reads the event; throws <see cref="PspSignatureException"/> when it is wrong.</summary>
     PspWebhook ParseAndVerifyWebhook(string body, IHeaderDictionary headers);

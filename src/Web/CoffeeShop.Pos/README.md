@@ -57,7 +57,7 @@ A device opened on `/kds` is a barista display: in Development the device token 
 | `Components/Kds/` | `TicketCard` (tap / long press), `RecallDialog`, `KdsPinDialog` |
 | `Layout/MainLayout.razor` | app bar (store, staff, Lock, offline placeholder), bootstrap and PIN gates, idle touch tracking |
 | `Components/` | `PinScreen`, `ModeChooser`, `MenuGrid`, `ModifierPicker` / `ModifierDialog`, `CartPanel` (with the manager's paper-slip switch), `PaymentScreen`, `CashTender`, `ReceiptView` (the receipt as printed, from Payments' document), `ReceiptActions` (Print and Email), `Pair` |
-| `Pages/` | `NewOrder` (`/`), `Orders` (`/orders`), `Drawer` (`/drawer`), `Refund` (`/orders/{id}/refund`), `Receipt` (`/orders/{id}/receipt`), `Kds` (`/kds`), `Authentication` (MSAL callbacks) |
+| `Pages/` | `NewOrder` (`/`), `Orders` (`/orders`), `Drawer` (`/drawer`), `Refund` (`/orders/{id}/refund`), `Receipt` (`/orders/{id}/receipt`), `DayClose` (`/day-close`, manager: today's X report, blockers, Close the day; T27), `Kds` (`/kds`), `Authentication` (MSAL callbacks) |
 | `wwwroot/` | `index.html`, manifest (landscape), service worker (caches the app shell when published), `css/app.css` (48 px+ touch targets; `kds-*` display styles), `js/kds.js` |
 
 Elements carry `data-test` attributes for the bUnit and Playwright tests.

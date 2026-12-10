@@ -1,0 +1,88 @@
+@page "/day-close"
+@inject CoffeeShopApi Api
+@inject StaffSession Staff
+
+@*
+    End of the business day on the POS (T27): a manager sees the X report of today, what still stops the close (open
+    drawers, card payments on a reader), and closes the day. History, the PDF, reopening and the tips export are in the
+    back office.
+*@
+<PageTitle>Day close · POS</PageTitle>
+
+<MudStack Spacing="3" Class="pa-6" data-test="day-close-page">
+    <MudText Typo="Typo.h5">Day close</MudText>
+    @if (!IsManager)
+    {
+        <MudAlert Severity="Severity.Info" data-test="day-manager-only">A manager closes the day: sign in with a manager's PIN.</MudAlert>
+    }
+    else
+    {
+        @if (_error is { } error)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" data-test="day-error">@error</MudAlert>
+        }
+        @if (_preview is null)
+        {
+            <MudProgressCircular Indeterminate="true" />
+        }
+        else
+        {
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                <MudText Typo="Typo.h6">@_preview.Report.BusinessDate.ToString("dddd, MMMM d", System.Globalization.CultureInfo.InvariantCulture)</MudText>
+                @if (_preview.Closed is { } closed)
+                {
+                    <MudChip T="string" Color="Color.Success" data-test="day-closed">Closed (Z report version @closed.Version)</MudChip>
+                }
+                else
+                {
+                    <MudButton Variant="Variant.Outlined" Class="pos-touch" OnClick="() => RunAsync(LoadAsync)" Disabled="_busy" data-test="day-refresh">Refresh</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pos-big" OnClick="CloseAsync" Disabled="@(_busy || _preview.Blockers.Count > 0)" data-test="day-close">Close the day</MudButton>
+                }
+            </MudStack>
+            @foreach (var blocker in _preview.Blockers)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" data-test="day-blocker">@blocker</MudAlert>
+            }
+            <ZReportView Report="@(_preview.Closed?.Report ?? _preview.Report)" />
+        }
+    }
+</MudStack>
+
+@code {
+    private DayPreview? _preview;
+    private string? _error;
+    private bool _busy;
+
+    private bool IsManager => Staff.Staff?.Role is "Manager" or "Owner";
+
+    protected override Task OnInitializedAsync() => IsManager ? RunAsync(LoadAsync) : Task.CompletedTask;
+
+    private async Task LoadAsync() => _preview = await Api.GetDayPreviewAsync();
+
+    private Task CloseAsync() => RunAsync(async () =>
+    {
+        await Api.CloseDayAsync(_preview!.Report.BusinessDate);
+        await LoadAsync();
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        (_busy, _error) = (true, null);
+        try
+        {
+            await action();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "No connection to the server. Try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

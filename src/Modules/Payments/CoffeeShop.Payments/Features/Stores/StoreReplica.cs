@@ -23,6 +23,26 @@ internal sealed class StoreReplica
     /// <summary>The business date of <paramref name="at"/> in this store.</summary>
     public DateOnly BusinessDate(DateTimeOffset at) => BusinessDateOf(at, TimeZone, BusinessDayStartsAt);
 
+    /// <summary>The UTC window of business date <paramref name="date"/>: from the day start, local time, to the next day's.</summary>
+    public (DateTimeOffset From, DateTimeOffset To) Window(DateOnly date) => WindowOf(date, TimeZone, BusinessDayStartsAt);
+
+    public static (DateTimeOffset From, DateTimeOffset To) WindowOf(DateOnly date, string timeZone, TimeOnly dayStartsAt)
+    {
+        var zone = TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var found) ? found : TimeZoneInfo.Utc;
+        DateTimeOffset Start(DateOnly d)
+        {
+            var local = d.ToDateTime(dayStartsAt, DateTimeKind.Unspecified);
+            while (zone.IsInvalidTime(local))
+            {
+                local = local.AddMinutes(30); // a day start inside a DST gap moves to the first valid time
+            }
+
+            return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, zone), TimeSpan.Zero);
+        }
+
+        return (Start(date), Start(date.AddDays(1)));
+    }
+
     public static DateOnly BusinessDateOf(DateTimeOffset at, string timeZone, TimeOnly dayStartsAt)
     {
         var zone = TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var found) ? found : TimeZoneInfo.Utc;

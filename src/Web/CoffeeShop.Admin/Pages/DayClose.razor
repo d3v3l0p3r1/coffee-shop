@@ -1,0 +1,169 @@
+@page "/day-close"
+@inject AdminApi Api
+@inject IAdminSession Session
+@inject IJSRuntime Js
+
+<PageTitle>Day close · Back office</PageTitle>
+
+<MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-4">Day close</MudText>
+
+<MudText Class="mb-3">
+    The live figures of a business day (X report), checked against the card processor. Count and close every cash drawer
+    on the POS first, then close the day: the Z report is kept as it is. Only the owner can reopen a closed day.
+</MudText>
+
+<MudStack Row="true" Spacing="3" AlignItems="AlignItems.End" Class="mb-3" Wrap="Wrap.Wrap">
+    <MudDatePicker @bind-Date="_date" Label="Business date" Clearable="true" Placeholder="Today" Style="max-width:200px" data-test="day-date" />
+    <MudButton Variant="Variant.Outlined" OnClick="LoadAsync" Disabled="_busy" data-test="day-show">Show</MudButton>
+</MudStack>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3" data-test="day-error">@_error</MudAlert>
+}
+
+@if (_preview is { } preview)
+{
+    var closed = preview.Closed;
+    <MudPaper Class="pa-4 mb-4" Outlined="true">
+        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-3">
+            <MudText Typo="Typo.h6">@preview.Report.BusinessDate.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture)</MudText>
+            @if (closed is not null)
+            {
+                <MudChip T="string" Color="Color.Success" data-test="day-closed">Closed · version @closed.Version · @closed.ClosedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</MudChip>
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.PictureAsPdf" OnClick="() => PdfAsync(closed)" data-test="day-pdf">Z report PDF</MudButton>
+            }
+            else
+            {
+                <MudChip T="string" Color="Color.Info">Open · live figures</MudChip>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CloseAsync" Disabled="@(_busy || preview.Blockers.Count > 0)" data-test="day-close">Close the day</MudButton>
+            }
+        </MudStack>
+        @foreach (var blocker in preview.Blockers)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2" data-test="day-blocker">@blocker</MudAlert>
+        }
+        @if (closed is not null && Session.CanEditStore())
+        {
+            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.End" Class="mb-3">
+                <MudTextField @bind-Value="_reopenReason" Label="Why reopen (owner)" MaxLength="200" Immediate="true" Style="min-width:320px" data-test="day-reopen-reason" />
+                <MudButton Variant="Variant.Outlined" Color="Color.Warning" OnClick="() => ReopenAsync(closed)" Disabled="@(_busy || string.IsNullOrWhiteSpace(_reopenReason))" data-test="day-reopen">Reopen the day</MudButton>
+            </MudStack>
+        }
+        <ZReportView Report="@(closed?.Report ?? preview.Report)" />
+    </MudPaper>
+}
+
+<MudText Typo="Typo.h5" HtmlTag="h2" Class="mb-2">Last 31 days</MudText>
+<MudTable Items="_history" Dense="true" Hover="true" Loading="_busy" Class="mb-6" data-test="day-history">
+    <HeaderContent>
+        <MudTh>Date</MudTh>
+        <MudTh>Version</MudTh>
+        <MudTh>Net sales</MudTh>
+        <MudTh>Tax</MudTh>
+        <MudTh>Tips</MudTh>
+        <MudTh>Cash variance</MudTh>
+        <MudTh>Cards vs PSP</MudTh>
+        <MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd>@context.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</MudTd>
+        <MudTd>@context.Version @(context.Status == "Superseded" ? $"(reopened: {context.ReopenReason})" : "")</MudTd>
+        <MudTd>@ZReportView.Money(context.Report.Sales.NetSales)</MudTd>
+        <MudTd>@ZReportView.Money(context.Report.NetTaxDue)</MudTd>
+        <MudTd>@ZReportView.Money(context.Report.Tips.Total)</MudTd>
+        <MudTd>@ZReportView.Money(context.Report.Drawers.Variance)</MudTd>
+        <MudTd>@(context.Report.Psp.Checked ? ZReportView.Money(context.Report.Psp.Difference) : "not checked")</MudTd>
+        <MudTd><MudIconButton Icon="@Icons.Material.Filled.PictureAsPdf" aria-label="Z report PDF" OnClick="() => PdfAsync(context)" /></MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText>No day closed yet.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+<MudText Typo="Typo.h5" HtmlTag="h2" Class="mb-2">Tips for payroll</MudText>
+<MudText Class="mb-2">Card and cash tips per staff member and day (CSV for Excel or the payroll import). Closed days come from their Z report.</MudText>
+<MudStack Row="true" Spacing="3" AlignItems="AlignItems.End" Wrap="Wrap.Wrap">
+    <MudDatePicker @bind-Date="_tipsFrom" Label="From" Style="max-width:180px" data-test="tips-from" />
+    <MudDatePicker @bind-Date="_tipsTo" Label="To" Style="max-width:180px" data-test="tips-to" />
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" OnClick="TipsAsync" Disabled="@(_busy || _tipsFrom is null || _tipsTo is null)" data-test="tips-download">Download CSV</MudButton>
+</MudStack>
+
+@code {
+    private DateTime? _date;
+    private DateTime? _tipsFrom;
+    private DateTime? _tipsTo;
+    private DayPreview? _preview;
+    private List<DayCloseInfo> _history = [];
+    private string? _reopenReason;
+    private string? _error;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        if (_preview is { } preview)
+        {
+            var today = preview.Report.BusinessDate.ToDateTime(TimeOnly.MinValue);
+            (_tipsFrom, _tipsTo) = (today.AddDays(-13), today);
+        }
+    }
+
+    private DateOnly? Date => _date is { } d ? DateOnly.FromDateTime(d) : null;
+
+    private Task LoadAsync() => RunAsync(() => LoadDayAsync(Date));
+
+    private Task CloseAsync() => RunAsync(async () =>
+    {
+        await Api.CloseDayAsync(_preview?.Report.BusinessDate ?? Date);
+        await LoadDayAsync(_preview?.Report.BusinessDate);
+    });
+
+    private Task ReopenAsync(DayCloseInfo close) => RunAsync(async () =>
+    {
+        await Api.ReopenDayAsync(close.Id, _reopenReason!.Trim());
+        _reopenReason = null;
+        await LoadDayAsync(_preview?.Report.BusinessDate);
+    });
+
+    private Task PdfAsync(DayCloseInfo close) => RunAsync(async () =>
+    {
+        var pdf = await Api.GetDayClosePdfAsync(close.Id);
+        await Js.InvokeVoidAsync("coffeeShopDownload", $"z-report-{close.BusinessDate:yyyy-MM-dd}-v{close.Version}.pdf", "application/pdf", Convert.ToBase64String(pdf));
+    });
+
+    private Task TipsAsync() => RunAsync(async () =>
+    {
+        var (from, to) = (DateOnly.FromDateTime(_tipsFrom!.Value), DateOnly.FromDateTime(_tipsTo!.Value));
+        var csv = await Api.GetTipsCsvAsync(from, to);
+        await Js.InvokeVoidAsync("coffeeShopDownload", $"tips-{from:yyyy-MM-dd}-{to:yyyy-MM-dd}.csv", "text/csv", Convert.ToBase64String(csv));
+    });
+
+    private async Task LoadDayAsync(DateOnly? date)
+    {
+        _preview = await Api.GetDayPreviewAsync(date);
+        var end = _preview.Report.BusinessDate;
+        _history = await Api.GetDayClosesAsync(end.AddDays(-30), end);
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        (_busy, _error) = (true, null);
+        try
+        {
+            await action();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "No connection to the server. Try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

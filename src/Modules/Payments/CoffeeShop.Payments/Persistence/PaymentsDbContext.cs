@@ -1,4 +1,5 @@
 using CoffeeShop.Payments.Features.CardPayments;
+using CoffeeShop.Payments.Features.DayClose;
 using CoffeeShop.Payments.Features.Drawers;
 using CoffeeShop.Payments.Features.Orders;
 using CoffeeShop.Payments.Features.Receipts;
@@ -36,6 +37,8 @@ internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> opti
     public DbSet<Receipt> Receipts => Set<Receipt>();
 
     public DbSet<ReceiptCounter> ReceiptCounters => Set<ReceiptCounter>();
+
+    public DbSet<DayClose> DayCloses => Set<DayClose>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
@@ -153,5 +156,18 @@ internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> opti
         });
 
         modelBuilder.Entity<ReceiptCounter>(counter => counter.HasKey(x => new { x.StoreId, x.Year }));
+
+        modelBuilder.Entity<DayClose>(close =>
+        {
+            close.Property(x => x.Id).ValueGeneratedNever();
+            close.Property(x => x.Status).HasConversion<string>().HasMaxLength(12);
+            close.Property(x => x.Document).HasColumnType("jsonb");
+            close.Property(x => x.ReopenReason).HasMaxLength(200);
+            close.HasIndex(x => new { x.StoreId, x.BusinessDate, x.Version }).IsUnique();
+
+            // One Z report in force per store and day; reopened versions stay as history.
+            close.HasIndex(x => new { x.StoreId, x.BusinessDate }, "ix_day_closes_store_id_business_date_closed").IsUnique()
+                .HasFilter("status = 'Closed'");
+        });
     }
 }
