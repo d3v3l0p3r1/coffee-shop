@@ -16,7 +16,7 @@ Store settings and sales tax configuration as data (task [[docs/plan/tasks/T17-s
 
 | Table | Type | Notes |
 |---|---|---|
-| `stores` | `Store` | name, address, `time_zone` (IANA), `currency char(3)`, `tax_jurisdiction`, `certificate_of_authority`, `receipt_footer`, `cash_max_bill`, `cash_rounding_increment` (0.01–1.00), `business_day_starts_at`, `opening_hours jsonb` (`[{ day, opens, closes }]`), `is_active`, `version` |
+| `stores` | `Store` | name, `code` (2–8 capitals or digits, prefix of receipt numbers, T26), address, `phone` (on receipts), `time_zone` (IANA), `currency char(3)`, `tax_jurisdiction`, `certificate_of_authority`, `receipt_footer`, `cash_max_bill`, `cash_rounding_increment` (0.01–1.00), `business_day_starts_at`, `opening_hours jsonb` (`[{ day, opens, closes }]`), `is_active`, `version` |
 | `store_tax_rates` | `StoreTaxRate` | pk `(store_id, effective_from)`, `rate numeric(7,5)` (0 to under 1) |
 | `store_tax_rules` | `StoreTaxRule` | pk `(store_id, tax_category, consumption_mode)`, `taxable` |
 
@@ -31,7 +31,7 @@ Not store-scoped: the id is the store, and owners and admins manage any store. A
 
 ## Events
 
-Every change raises `Version` and publishes `StoreSettingsChanged` (key = store id) with all rates and the full rule table, plus the same state as snapshot `store:{id}` on `catalog.menu-snapshot.v1`. An update that changes nothing publishes nothing.
+Every change raises `Version` and publishes `StoreSettingsChanged` (key = store id) with all rates and the full rule table (and, from T26, the store code, one-line address and phone for receipts), plus the same state as snapshot `store:{id}` on `catalog.menu-snapshot.v1`. An update that changes nothing publishes nothing.
 
 ## Seed
 

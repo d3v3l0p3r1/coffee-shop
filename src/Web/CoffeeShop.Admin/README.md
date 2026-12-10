@@ -22,7 +22,7 @@ The back office: a Blazor WebAssembly app (MudBlazor) for managers and owners on
 | `/menu/items/new`, `/menu/items/{id}` | `ItemEditor.razor` | Manager, Owner | name, category, description, tax category, station, calories, sizes, modifier groups, allergens (common ones as checkboxes plus free text), picture (picked first, uploaded after the save), availability, delete; leaving with unsaved changes asks first (`NavigationLock`) |
 | `/categories` | `Categories.razor` | Manager, Owner | add, rename, deactivate; reorder by drag or the arrows |
 | `/modifier-groups` | `ModifierGroups.razor` + `ModifierGroupDialog` | Manager, Owner | groups with min/max and options (price deltas, default, sold out) |
-| `/store` | `StoreSettings.razor` | Owner edits, Manager reads | name, address, hours, tax jurisdiction, cash rounding, largest bill; future tax rates (started rates cannot change); the tax-rule matrix (for here / to go per tax category) |
+| `/store` | `StoreSettings.razor` | Owner edits, Manager reads | name, store code (receipt numbers) and phone, address, hours, tax jurisdiction, cash rounding, largest bill; future tax rates (started rates cannot change); the tax-rule matrix (for here / to go per tax category) |
 | `/staff` | `Staff.razor` + `StaffDialog`, `PinDialog` | Manager, Owner | add and edit staff, deactivate, set a PIN; only an owner can give the Owner role |
 | `/audit` | `Audit.razor` | Owner | Catalog's audit log: filter by entity, record id, user, dates; 50 per page, "Older changes" |
 

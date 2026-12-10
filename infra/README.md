@@ -23,11 +23,11 @@ Layout: `main.bicep` + `main.bicepparam` (entry point), [[infra/modules/README|m
 | `eventhubs` | Standard 1 TU, no auto-inflate, local auth off, TLS 1.2; the topics and consumer groups of `topics.json`; Data Sender + Receiver for the host |
 | `postgres` | Flexible Server B1ms, PG 17, 32 GB, 35-day backups, private access only, Entra auth only, database `coffeeshop` |
 | `keyvault` | Standard, RBAC, purge protection; Secrets User + Crypto User for the host. Key `staff-token-signing` comes from `scripts/create-staff-token-key.sh` (not Bicep, so re-runs add no key version) |
-| `storage` | StorageV2 LRS, shared keys off; `menu-images`, `receipts`, `exports`; Blob Data Contributor for the host |
+| `storage` | StorageV2 LRS, shared keys off; `menu-images`, `receipts` (lifecycle: Cool after 30 days, Archive after 365, deleted after 7 years), `exports`; Blob Data Contributor for the host |
 | `containerapps-env` | Consumption environment in the VNet |
 | `app` | `ca-coffeeshop-host`: 0.5 vCPU / 1 GiB, external ingress, probes `/alive` + `/health`, multiple revisions, 0–1 replicas with a KEDA cron rule for opening hours |
 | `job` | `job-coffeeshop-migrate` (`migrate`) and `job-coffeeshop-pg-bootstrap` (`bootstrap-db`), manual |
-| `comms` | Communication Services + Azure-managed email domain (receipts, T26) |
+| `comms` | Communication Services + Azure-managed email domain (receipts, T26); the host has "Communication and Email Service Owner" and gets `Email__Sender` from the `senderAddress` output |
 | `budget` | Subscription budget $100/month: 50/80/100% actual, 100% forecast |
 
 `topics.json` is the single list of event hubs; `TopologyTests` in [[tests/Integration/README|tests/Integration]] fails when it drifts from `TopicCatalog` in [[src/BuildingBlocks/CoffeeShop.Messaging/README|Messaging]] or from the modules' consumers. The host connects to Postgres with Entra tokens (`PostgresDataSources` in [[src/BuildingBlocks/CoffeeShop.Persistence/README|Persistence]]) and creates its database role with `bootstrap-db` ([[src/Host/CoffeeShop.Host/README|Host]]).

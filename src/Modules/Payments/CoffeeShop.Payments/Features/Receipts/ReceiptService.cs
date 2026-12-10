@@ -101,7 +101,7 @@ internal sealed partial class ReceiptService(
             replica?.TimeZone ?? "UTC");
     }
 
-    /// <summary><c>MAN1-2026-000123</c>: the store code (or the start of the store id) and the local year.</summary>
+    /// <summary><c>MAN1-2026-000123</c>: the store code (or the end of the store id) and the local year.</summary>
     private async Task<string> NextNumberAsync(Guid storeId, ReceiptStoreInfo store, DateTimeOffset at, CancellationToken ct)
     {
         var year = int.Parse(ReceiptBuilder.LocalTime(at, store.TimeZone)[..4], System.Globalization.CultureInfo.InvariantCulture);

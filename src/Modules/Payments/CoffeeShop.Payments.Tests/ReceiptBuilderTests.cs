@@ -26,8 +26,14 @@ public sealed class ReceiptBuilderTests
         var order = Order(ConsumptionMode.ToGo, bagelsTaxable: false, tax: 0.53m);
         var payment = new Payment
         {
-            Method = PaymentMethod.Cash, AmountDue = 20.53m, AmountCollected = 20.50m, RoundingAdjustment = 0.03m, TipAmount = 0.50m,
-            CashTendered = 25.00m, ChangeGiven = 4.00m, StaffName = "Ana",
+            Method = PaymentMethod.Cash,
+            AmountDue = 20.53m,
+            AmountCollected = 20.50m,
+            RoundingAdjustment = 0.03m,
+            TipAmount = 0.50m,
+            CashTendered = 25.00m,
+            ChangeGiven = 4.00m,
+            StaffName = "Ana",
         };
 
         var document = ReceiptBuilder.Sale("MAN1-2026-000123", Shop, order, Lines(bagelsTaxable: false), payment, "NY sales tax", At);
@@ -43,7 +49,12 @@ public sealed class ReceiptBuilderTests
         var order = Order(ConsumptionMode.DineIn, bagelsTaxable: true, tax: 1.78m);
         var payment = new Payment
         {
-            Method = PaymentMethod.Card, AmountDue = 21.78m, AmountCollected = 21.78m, TipAmount = 3.92m, CardBrand = "visa", CardLast4 = "4242",
+            Method = PaymentMethod.Card,
+            AmountDue = 21.78m,
+            AmountCollected = 21.78m,
+            TipAmount = 3.92m,
+            CardBrand = "visa",
+            CardLast4 = "4242",
             PspReference = "pi_123",
         };
 
@@ -65,7 +76,12 @@ public sealed class ReceiptBuilderTests
         var payment = new Payment { Method = PaymentMethod.Card, AmountCollected = 20.53m, CardBrand = "visa", CardLast4 = "4242", PspReference = "pi_9" };
         var refund = new Refund
         {
-            Method = PaymentMethod.Card, Amount = 6.53m, TaxRefunded = 0.53m, Reason = "Cold", PspRefundId = "re_1", StaffName = "Mia",
+            Method = PaymentMethod.Card,
+            Amount = 6.53m,
+            TaxRefunded = 0.53m,
+            Reason = "Cold",
+            PspRefundId = "re_1",
+            StaffName = "Mia",
         };
 
         var d = ReceiptBuilder.ForRefund(

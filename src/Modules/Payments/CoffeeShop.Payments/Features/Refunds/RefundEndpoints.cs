@@ -1,8 +1,8 @@
-using CoffeeShop.Payments.Features.Receipts;
 using System.Security.Claims;
 using CoffeeShop.Ordering.Contracts;
 using CoffeeShop.Payments.Features.CardPayments;
 using CoffeeShop.Payments.Features.Drawers;
+using CoffeeShop.Payments.Features.Receipts;
 using CoffeeShop.Payments.Providers;
 using CoffeeShop.Security;
 using Microsoft.AspNetCore.Builder;
