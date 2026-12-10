@@ -7,16 +7,12 @@ builder.AddServiceDefaults();
 var app = builder.Build();
 app.MapDefaultEndpoints();
 
-app.Use(async (context, next) =>
-{
-    context.Response.Headers.XContentTypeOptions = "nosniff";
-    context.Response.Headers["Referrer-Policy"] = "no-referrer";
-    context.Response.Headers.XFrameOptions = "DENY";
-    await next();
-});
+app.UseSecurityHeaders();   // nosniff, no-referrer, no framing, Permissions-Policy, HSTS (ServiceDefaults)
 
-app.MapGet("/client-config.json", (IConfiguration configuration) =>
+app.MapGet("/client-config.json", (IConfiguration configuration, HttpContext context) =>
 {
+    // Never cached (a stale API address or client id would break the PWA); ResponseCache metadata alone sets nothing.
+    context.Response.Headers.CacheControl = "no-store";
     var admin = configuration.GetSection("Admin");
     return Results.Json(new
     {
@@ -30,7 +26,7 @@ app.MapGet("/client-config.json", (IConfiguration configuration) =>
             scope = admin["Auth:Scope"],
         },
     });
-}).WithMetadata(new Microsoft.AspNetCore.Mvc.ResponseCacheAttribute { NoStore = true, Location = Microsoft.AspNetCore.Mvc.ResponseCacheLocation.None });
+});
 
 app.MapStaticAssets();
 app.MapFallbackToFile("index.html");

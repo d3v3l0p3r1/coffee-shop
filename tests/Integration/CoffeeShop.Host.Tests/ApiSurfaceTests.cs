@@ -197,7 +197,29 @@ public sealed class ApiSurfaceTests
         Assert.Equal("kept", seen["X-Other"]);
         Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal("no-referrer", response.Headers.GetValues("Referrer-Policy").Single());
+        Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
+        Assert.Contains("camera=()", response.Headers.GetValues("Permissions-Policy").Single(), StringComparison.Ordinal);
         Assert.False(response.Headers.Contains("Server"));
+        Assert.False(response.Headers.Contains("Strict-Transport-Security"));   // Development (localhost): no HSTS
+    }
+
+    [Fact]
+    public async Task Hsts_and_the_security_headers_are_on_every_response_outside_development_even_errors()
+    {
+        using var host = TestHosts.Create((Microsoft.Extensions.Hosting.SecurityHeadersExtensions.HstsSetting, "true"));
+        using var client = host.CreateClient();
+
+        using var health = await client.GetAsync("/alive", caller: null);
+        using var denied = await client.GetAsync("/api/catalog/staff", caller: null);
+
+        foreach (var response in new[] { health, denied })
+        {
+            Assert.Equal("max-age=31536000; includeSubDomains", response.Headers.GetValues("Strict-Transport-Security").Single());
+            Assert.Equal("frame-ancestors 'none'", response.Headers.GetValues("Content-Security-Policy").Single());
+            Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
     }
 
     [Fact]

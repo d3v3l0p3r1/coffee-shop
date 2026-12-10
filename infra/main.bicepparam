@@ -9,6 +9,8 @@ param postgresAdminPrincipalType = 'User'
 // First provision: a public placeholder (no /alive, /health). T12 deploys the real image by digest.
 param hostImage = readEnvironmentVariable('COFFEESHOP_HOST_IMAGE', 'mcr.microsoft.com/dotnet/samples:aspnetapp')
 param enableProbes = bool(readEnvironmentVariable('COFFEESHOP_ENABLE_PROBES', 'false'))
+param posImage = readEnvironmentVariable('COFFEESHOP_POS_IMAGE', 'mcr.microsoft.com/dotnet/samples:aspnetapp')
+param adminImage = readEnvironmentVariable('COFFEESHOP_ADMIN_IMAGE', 'mcr.microsoft.com/dotnet/samples:aspnetapp')
 
 // Opening hours (T17 will make them per store): up 30 min before opening, down 30 min after closing.
 param timeZone = 'America/New_York'
@@ -16,6 +18,8 @@ param scaleUpCron = '30 6 * * *'
 param scaleDownCron = '30 21 * * *'
 
 param customDomain = readEnvironmentVariable('COFFEESHOP_DOMAIN', '')
+param posDomain = readEnvironmentVariable('COFFEESHOP_POS_DOMAIN', '')
+param adminDomain = readEnvironmentVariable('COFFEESHOP_ADMIN_DOMAIN', '')
 param bindCertificate = bool(readEnvironmentVariable('COFFEESHOP_BIND_CERTIFICATE', 'false'))
 
 param budgetStartDate = '2026-12-01'
@@ -24,8 +28,10 @@ param budgetAmount = 100
 // Staff sign-in (T14): values printed by infra/entra/setup-entra.sh.
 param entraApiClientId = readEnvironmentVariable('COFFEESHOP_ENTRA_API_CLIENT_ID', '')
 param entraStoreIdClaim = readEnvironmentVariable('COFFEESHOP_ENTRA_STORE_CLAIM', 'store_id')
+param entraPosClientId = readEnvironmentVariable('COFFEESHOP_ENTRA_POS_CLIENT_ID', '')
+param entraAdminClientId = readEnvironmentVariable('COFFEESHOP_ENTRA_ADMIN_CLIENT_ID', '')
 
-// CORS origins of the PWAs (T15), comma-separated, e.g. https://pos.myshop.com,https://admin.myshop.com
+// CORS origins of the PWAs (T15), comma-separated. Empty (the usual case): the two PWA apps' own origins.
 param pwaOrigins = empty(readEnvironmentVariable('COFFEESHOP_PWA_ORIGINS', '')) ? [] : split(readEnvironmentVariable('COFFEESHOP_PWA_ORIGINS', ''), ',')
 
 // Alerts (T31): SMS to the on-call phone (US number, digits only) and a Teams channel webhook; empty = off.

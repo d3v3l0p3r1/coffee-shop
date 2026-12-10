@@ -35,6 +35,7 @@ Defined in Bicep ([[infra/README|infra]]: `infra/modules/alerts.bicep`, the dash
 | `alert-coffeeshop-consumer-lag` | `messaging.consumer.lag_seconds` > 60 (5 min) | 2 | yes | Kafka consumer stuck |
 | `alert-coffeeshop-outbox-stuck` | `outbox.oldest_age_seconds` > 60 (5 min) | 2 | yes | Kafka consumer stuck |
 | `alert-coffeeshop-host-5xx` | 5xx > 2% of requests over 5 min, at least 20 requests | 2 | yes | Rollback |
+| `alert-coffeeshop-auth-spike` | more than 30 requests refused with 401, 403 or 429 in 5 min (T32: a broken client or someone probing) | 3 | yes | Security incident |
 | `alert-coffeeshop-postgres-cpu` | CPU > 80% average over 15 min | 3 | no | Restore Postgres (slow database) |
 | `alert-coffeeshop-psp-refund-or-reconciliation` | `payments.refunds_failed` or `payments.reconciliation_mismatches` > 0 (15 min) | 3 | no | PSP down |
 | `alert-coffeeshop-log-cap-80` | Log Analytics ingestion > 80% of the 0.15 GB daily cap | 2 | no | lower sampling (see [[infra/README\|infra]]) |
@@ -53,6 +54,7 @@ Each alert fires from a deliberate fault in the Azure environment, and the e-mai
 | Host 5xx | Stop the Postgres server for 5 minutes while the POS is used (also tests availability) |
 | Availability | Deactivate the live revision for 10 minutes |
 | Postgres CPU | `SELECT count(*) FROM generate_series(1, 1e9);` in three sessions for 15 minutes |
+| Refused requests | `infra/scripts/check-edge.sh` with `--burst` (it exceeds the PIN-session limit) or 40 calls without a token |
 | Refund / reconciliation | With the fake PSP: refund an order line priced at `x.13` (the fake bank declines it) |
 
 Afterwards undo the fault (role assignments come back with the next Bicep run).
