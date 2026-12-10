@@ -4,6 +4,7 @@ using CoffeeShop.Payments.Features.Drawers;
 using CoffeeShop.Payments.Features.Orders;
 using CoffeeShop.Payments.Features.Receipts;
 using CoffeeShop.Payments.Features.Refunds;
+using CoffeeShop.Payments.Features.SalesTax;
 using CoffeeShop.Payments.Features.Stores;
 using CoffeeShop.Payments.Features.Terminals;
 using CoffeeShop.Persistence;
@@ -39,6 +40,8 @@ internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> opti
     public DbSet<ReceiptCounter> ReceiptCounters => Set<ReceiptCounter>();
 
     public DbSet<DayClose> DayCloses => Set<DayClose>();
+
+    public DbSet<SalesTaxSignoff> SalesTaxSignoffs => Set<SalesTaxSignoff>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
@@ -168,6 +171,13 @@ internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> opti
             // One Z report in force per store and day; reopened versions stay as history.
             close.HasIndex(x => new { x.StoreId, x.BusinessDate }, "ix_day_closes_store_id_business_date_closed").IsUnique()
                 .HasFilter("status = 'Closed'");
+        });
+
+        modelBuilder.Entity<SalesTaxSignoff>(signoff =>
+        {
+            signoff.Property(x => x.Id).ValueGeneratedNever();
+            signoff.Property(x => x.Note).HasMaxLength(1000);
+            signoff.HasIndex(x => new { x.StoreId, x.From, x.To });
         });
     }
 }

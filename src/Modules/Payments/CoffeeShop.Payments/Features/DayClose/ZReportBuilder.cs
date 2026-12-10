@@ -1,3 +1,5 @@
+using System.Text.Json;
+using CoffeeShop.Messaging;
 using CoffeeShop.Ordering.Contracts;
 using CoffeeShop.Payments.Features.CardPayments;
 using CoffeeShop.Payments.Features.Drawers;
@@ -44,7 +46,8 @@ internal static class ZReportBuilder
             sold.Sum(o => o.TaxableSubtotal),
             sold.Sum(o => o.ExemptSubtotal),
             sold.Sum(o => o.TaxTotal),
-            sold.Sum(o => o.Total));
+            sold.Sum(o => o.Total),
+            Categories(sold));
 
         var payments = paid.Values.ToList();
         var byMethod = Methods(payments, p => p.Method, p => p.AmountCollected, p => p.TipAmount);
@@ -123,6 +126,16 @@ internal static class ZReportBuilder
         var ourTotal = ours.Sum(p => p.AmountCollected + p.TipAmount);
         return new ZPsp(true, null, ourTotal, pspTotal, pspTotal - ourTotal, unmatched);
     }
+
+    // The same split as Ordering's totals: taxable = Σ line total of taxed lines, exempt = the rest.
+    private static List<ZCategory> Categories(IEnumerable<OrderSnapshot> orders) =>
+    [
+        .. orders
+            .SelectMany(o => JsonSerializer.Deserialize<List<OrderLine>>(o.Lines, EventSerialization.Options) ?? [])
+            .GroupBy(l => l.TaxCategory)
+            .OrderBy(g => g.Key)
+            .Select(g => new ZCategory(g.Key.ToString(), g.Where(l => l.Taxable).Sum(l => l.LineTotal), g.Where(l => !l.Taxable).Sum(l => l.LineTotal))),
+    ];
 
     private static ZTips Tips(IReadOnlyList<Payment> payments, IReadOnlyList<Refund> refunds, ZReportInput input)
     {

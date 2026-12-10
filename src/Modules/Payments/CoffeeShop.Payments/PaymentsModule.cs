@@ -10,6 +10,7 @@ using CoffeeShop.Payments.Features.Drawers;
 using CoffeeShop.Payments.Features.Orders;
 using CoffeeShop.Payments.Features.Receipts;
 using CoffeeShop.Payments.Features.Refunds;
+using CoffeeShop.Payments.Features.SalesTax;
 using CoffeeShop.Payments.Features.Stores;
 using CoffeeShop.Payments.Features.Terminals;
 using CoffeeShop.Payments.Providers;
@@ -23,7 +24,7 @@ using Stripe;
 
 namespace CoffeeShop.Payments;
 
-/// <summary>Payments module: card payments on the store's readers (T23), cash (T24), refunds (T25), receipts (T26), day close (T27). Owns the <c>payments</c> schema.</summary>
+/// <summary>Payments module: card payments on the store's readers (T23), cash (T24), refunds (T25), receipts (T26), day close (T27), sales tax report (T28). Owns the <c>payments</c> schema.</summary>
 public sealed class PaymentsModule : IModule
 {
     /// <summary>Module name: route prefix, schema and consumer group.</summary>
@@ -70,6 +71,7 @@ public sealed class PaymentsModule : IModule
         app.MapRefunds();
         app.MapReceipts();
         app.MapDayCloses();
+        app.MapSalesTax();
     }
 
     // Receipts (T26): blob storage when Storage:BlobEndpoint is set, else a local folder; ACS email when Email:Endpoint

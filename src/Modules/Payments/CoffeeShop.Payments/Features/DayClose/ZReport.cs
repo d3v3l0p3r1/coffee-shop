@@ -24,9 +24,16 @@ internal sealed record ZReport(
     ZPsp Psp,
     decimal NetTaxDue);
 
-/// <summary>Gross = Σ line gross before discounts; net = taxable + exempt; total = net + tax.</summary>
+/// <summary>
+/// Gross = Σ line gross before discounts; net = taxable + exempt; total = net + tax. <c>ByCategory</c> (T28): net sales
+/// per tax category, taxable and exempt; null in reports closed before T28.
+/// </summary>
 internal sealed record ZSales(
-    int OrdersCount, decimal GrossSales, decimal Discounts, decimal NetSales, decimal TaxableSales, decimal ExemptSales, decimal TaxCollected, decimal TotalWithTax);
+    int OrdersCount, decimal GrossSales, decimal Discounts, decimal NetSales, decimal TaxableSales, decimal ExemptSales, decimal TaxCollected, decimal TotalWithTax,
+    IReadOnlyList<ZCategory>? ByCategory = null);
+
+/// <summary>Net sales (after discounts) of one tax category, split by whether the line was taxed (it depends on for here / to go).</summary>
+internal sealed record ZCategory(string TaxCategory, decimal Taxable, decimal Exempt);
 
 /// <summary>Per method: payments (or refunds), the order money, the tips and both together.</summary>
 internal sealed record ZMethod(string Method, int Count, decimal Amount, decimal Tips, decimal Total);

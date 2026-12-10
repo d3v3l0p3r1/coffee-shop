@@ -152,6 +152,25 @@ public sealed class AdminApi(HttpClient http)
     public Task<byte[]> GetTipsCsvAsync(DateOnly from, DateOnly to, CancellationToken ct = default) =>
         GetBytesAsync($"api/payments/exports/tips?from={Day(from)}&to={Day(to)}&format=csv", ct);
 
+    // Sales tax report (Payments, T28)
+
+    private const string SalesTax = "api/payments/reports/sales-tax";
+
+    /// <summary>Manager: the period's figures from the closed Z reports.</summary>
+    public Task<SalesTaxReport> GetSalesTaxAsync(DateOnly from, DateOnly to, CancellationToken ct = default) =>
+        GetAsync<SalesTaxReport>($"{SalesTax}?from={Day(from)}&to={Day(to)}", ct);
+
+    /// <summary>The same report as <c>csv</c> or <c>pdf</c>.</summary>
+    public Task<byte[]> GetSalesTaxFileAsync(DateOnly from, DateOnly to, string format, CancellationToken ct = default) =>
+        GetBytesAsync($"{SalesTax}?from={Day(from)}&to={Day(to)}&format={format}", ct);
+
+    public Task<List<SalesTaxSignoff>> GetSalesTaxSignoffsAsync(DateOnly from, DateOnly to, CancellationToken ct = default) =>
+        GetAsync<List<SalesTaxSignoff>>($"{SalesTax}/signoffs?from={Day(from)}&to={Day(to)}", ct);
+
+    /// <summary>Owner: records the accountant's review of the period.</summary>
+    public Task<SalesTaxSignoff> SignOffSalesTaxAsync(SalesTaxSignoffRequest body, CancellationToken ct = default) =>
+        SendAsync<SalesTaxSignoff>(HttpMethod.Post, $"{SalesTax}/signoffs", body, ct);
+
     private static string Day(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private async Task<byte[]> GetBytesAsync(string path, CancellationToken ct)
