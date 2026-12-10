@@ -20,4 +20,4 @@ Static host of the [[src/Web/CoffeeShop.Pos/README|POS PWA]] (T20 design choice:
 | `Pos:Auth:StoreId` | Manhattan id | Development mode: the device's store |
 | `Pos:Auth:Authority`, `ClientId`, `Scope` | | Entra mode: the PWA's app registration and the API scope |
 
-Locally the AppHost sets these (resource `pos`). Azure hosting (container app, custom domain) is not set up yet: no infra change in T20.
+Locally the AppHost sets these (resource `pos`). In Azure (T32) it is the container app `ca-coffeeshop-pos` (image `coffeeshop/pos`, `pos.<domain>`), whose settings the Bicep sets from the API's host name and the Entra registration; the Deploy workflow updates its image after the API's traffic switch. Every response carries the shared security headers and HSTS (`UseSecurityHeaders`); `client-config.json` is sent with `Cache-Control: no-store`.

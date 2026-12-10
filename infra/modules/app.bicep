@@ -1,6 +1,7 @@
-// One container app per deployable: today only CoffeeShop.Host (it also serves the PWAs). Reusable for an
-// extracted module (T44) through the parameters. Scale: 1 replica during opening hours (KEDA cron), 0 at night,
-// HTTP requests still wake it; max 1 replica (SignalR without backplane, T40).
+// One container app per deployable: CoffeeShop.Host (the API) and the static hosts of the two PWAs (POS/KDS and
+// back office, T32); reusable for an extracted module (T44). Scale: the API keeps 1 replica during opening hours
+// (KEDA cron) and 0 at night; the PWA hosts scale on HTTP only (tablets run the cached PWA). HTTP requests always
+// wake an app; max 1 replica (SignalR without backplane, T40).
 param location string
 param tags object
 param name string
@@ -14,12 +15,17 @@ param cpu string = '0.5'
 param memory string = '1Gi'
 param targetPort int = 8080
 param enableProbes bool = true
+@description('Keep one replica warm in opening hours (cron rule). Off: scale on HTTP only.')
+param warmDuringOpeningHours bool = true
 @description('IANA time zone of the opening hours.')
-param timeZone string
+param timeZone string = 'America/New_York'
 @description('Cron (minute hour * * days) when the app must be up: 30 min before opening.')
-param scaleUpCron string
+param scaleUpCron string = '30 6 * * *'
 @description('Cron when it may scale to zero: 30 min after closing.')
-param scaleDownCron string
+param scaleDownCron string = '30 21 * * *'
+@description('Multiple: the deploy workflow starts a candidate revision with 0% traffic (the API). Single: a new image replaces the old one.')
+@allowed([ 'Multiple', 'Single' ])
+param revisionsMode string = 'Multiple'
 @description('Custom domain, e.g. app.example.com. Empty: none.')
 param customDomain string = ''
 @description('Second run, after the DNS records exist and the managed certificate was issued: bind it (SNI).')
@@ -41,7 +47,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
     environmentId: environmentId
     workloadProfileName: 'Consumption'
     configuration: {
-      activeRevisionsMode: 'Multiple' // T12 deploys a new revision with 0% traffic first
+      activeRevisionsMode: revisionsMode // the API: T12 deploys a new revision with 0% traffic first
       ingress: {
         external: true
         targetPort: targetPort
@@ -69,7 +75,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
       scale: {
         minReplicas: 0
         maxReplicas: 1
-        rules: [
+        rules: concat(warmDuringOpeningHours ? [
           {
             name: 'opening-hours'
             custom: {
@@ -77,8 +83,9 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
               metadata: { timezone: timeZone, start: scaleUpCron, end: scaleDownCron, desiredReplicas: '1' }
             }
           }
+        ] : [], [
           { name: 'http', http: { metadata: { concurrentRequests: '50' } } }
-        ]
+        ])
       }
     }
   }

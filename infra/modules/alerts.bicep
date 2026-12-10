@@ -73,6 +73,17 @@ var logAlerts = [
     quiet: true
   }
   {
+    name: 'alert-coffeeshop-auth-spike'
+    displayName: 'Many refused requests (401, 403, 429) in 5 minutes'
+    description: 'More than 30 requests refused for sign-in, role or rate limit in 5 min: a broken client or someone probing (T32, instead of a WAF). Runbook: ${runbooks}/security-incident-and-breach-notification.md'
+    severity: 3
+    frequency: 'PT5M'
+    window: 'PT5M'
+    threshold: 30
+    query: 'AppRequests | where ResultCode in ("401", "403", "429") | summarize value = count()'
+    quiet: true
+  }
+  {
     name: 'alert-coffeeshop-psp-refund-or-reconciliation'
     displayName: 'A card refund failed or a day closed with PSP differences'
     description: 'payments.refunds_failed or payments.reconciliation_mismatches > 0 (T25, T27). Runbook: ${runbooks}/psp-down.md (section Refund failed or totals differ)'
@@ -230,7 +241,7 @@ resource availabilityAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = {
   }
 }
 
-// At night the host is scaled to zero: its availability, lag, outbox, 5xx and payment alerts would only be noise.
+// At night the host is scaled to zero: its availability, lag, outbox, 5xx, refused-request and payment alerts would only be noise.
 // DLQ, Postgres, PSP refund/reconciliation, budget and log-cap alerts still notify.
 var quietRules = concat([ availabilityAlert.name ], map(filter(logAlerts, r => r.quiet), r => r.name))
 

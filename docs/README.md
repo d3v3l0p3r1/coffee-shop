@@ -18,7 +18,8 @@ Plan, task specs, decisions and operational docs. Back to [[CLAUDE|agent guide]]
 | `routes.md` | [[docs/routes\|Route table]] | every public path, its owner and access; the YARP map for T44 |
 | `adr/` | [[docs/adr/README\|ADRs]] | architecture decision records (T01) |
 | `diagrams/` | [[docs/diagrams/README\|Diagrams]] | Mermaid diagrams |
-| `runbooks/` | [[docs/runbooks/README\|Runbooks]] | operational procedures (T31) |
+| `runbooks/` | [[docs/runbooks/README\|Runbooks]] | operational procedures, alerts (T31) |
+| `go-live/` | [[docs/go-live/README\|Go-live hardening]] | production settings, domains, approval gate, WAF stand-ins, cost, and the [[docs/go-live/security-checklist\|security checklist]] (T32) |
 | `ux/` | [[docs/ux/README\|UX]] | POS and KDS wireframes (T03) |
 | `assets/` | [[docs/assets/README\|Assets]] | images, including the project icon in `assets/brand/` |
 

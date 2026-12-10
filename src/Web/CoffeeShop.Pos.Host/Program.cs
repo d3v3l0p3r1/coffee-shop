@@ -7,16 +7,12 @@ builder.AddServiceDefaults();
 var app = builder.Build();
 app.MapDefaultEndpoints();
 
-app.Use(async (context, next) =>
-{
-    // The PWA shell and its settings must never be stale; the fingerprinted files cache forever (MapStaticAssets).
-    context.Response.Headers.XContentTypeOptions = "nosniff";
-    context.Response.Headers["Referrer-Policy"] = "no-referrer";
-    await next();
-});
+app.UseSecurityHeaders();   // nosniff, no-referrer, no framing, Permissions-Policy, HSTS (ServiceDefaults)
 
-app.MapGet("/client-config.json", (IConfiguration configuration) =>
+app.MapGet("/client-config.json", (IConfiguration configuration, HttpContext context) =>
 {
+    // Never cached (a stale API address or client id would break the PWA); ResponseCache metadata alone sets nothing.
+    context.Response.Headers.CacheControl = "no-store";
     var pos = configuration.GetSection("Pos");
     return Results.Json(new
     {
@@ -31,7 +27,7 @@ app.MapGet("/client-config.json", (IConfiguration configuration) =>
             scope = pos["Auth:Scope"],
         },
     });
-}).WithMetadata(new Microsoft.AspNetCore.Mvc.ResponseCacheAttribute { NoStore = true, Location = Microsoft.AspNetCore.Mvc.ResponseCacheLocation.None });
+});
 
 app.MapStaticAssets();
 app.MapFallbackToFile("index.html");

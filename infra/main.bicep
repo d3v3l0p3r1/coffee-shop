@@ -18,8 +18,15 @@ param enableProbes bool = true
 param timeZone string = 'America/New_York'
 param scaleUpCron string = '30 6 * * *'
 param scaleDownCron string = '30 21 * * *'
+@description('Custom domains (T32): the API (app.<domain>), the POS/KDS PWA (pos.<domain>) and the back office (admin.<domain>). Empty: the Container Apps host names.')
 param customDomain string = ''
+param posDomain string = ''
+param adminDomain string = ''
+@description('Second run, once the DNS records exist and the managed certificates were issued: bind them (SNI).')
 param bindCertificate bool = false
+@description('PWA images (T32), e.g. <registry>/coffeeshop/pos@sha256:... . The first run may use the public placeholder.')
+param posImage string = hostImage
+param adminImage string = hostImage
 @description('Turn off only if Event Hubs Standard rejects the idempotent producer (T08 open point).')
 param kafkaIdempotence bool = true
 @description('First day of the month the budget starts, yyyy-MM-01. Keep it fixed so re-runs are no-ops.')
@@ -30,8 +37,11 @@ param deployBudget bool = true
 param entraApiAudience string = 'api://coffeeshop-api'
 param entraApiClientId string = ''
 param entraStoreIdClaim string = 'store_id'
-@description('PWA origins allowed by CORS (T15), e.g. https://pos.myshop.com. Empty until the PWAs exist (T20, T22, T37).')
+@description('PWA origins allowed by CORS (T15). Empty: the two PWA container apps below (their custom domains when set).')
 param pwaOrigins array = []
+@description('Entra client ids of the SPAs coffeeshop-pos and coffeeshop-admin (printed by infra/entra/setup-entra.sh).')
+param entraPosClientId string = ''
+param entraAdminClientId string = ''
 @description('Alerts (T31): on-call mobile for SMS (US digits) and a Teams Workflows webhook URL; empty turns each off.')
 param oncallPhone string = ''
 @secure()
@@ -65,9 +75,20 @@ module pgAdminIdentity 'modules/identity.bicep' = {
   params: { location: location, tags: tags, name: 'id-coffeeshop-pgadmin' }
 }
 
+// The PWA hosts only serve static files: their identity can pull images and nothing else.
+module webIdentity 'modules/identity.bicep' = {
+  name: 'identity-web'
+  params: { location: location, tags: tags, name: 'id-coffeeshop-web' }
+}
+
 module acr 'modules/acr.bicep' = {
   name: 'acr'
-  params: { location: location, tags: tags, name: 'acrcoffeeshop${suffix}', pullPrincipalId: identity.outputs.principalId }
+  params: {
+    location: location
+    tags: tags
+    name: 'acrcoffeeshop${suffix}'
+    pullPrincipalIds: [ identity.outputs.principalId, webIdentity.outputs.principalId ]
+  }
 }
 
 module eventHubs 'modules/eventhubs.bicep' = {
@@ -129,8 +150,17 @@ var entraEnv = concat([
 ], empty(entraApiClientId) ? [] : [
   { name: 'Security__Entra__Audiences__1', value: entraApiClientId }
 ])
+// Public host names (T32): custom domains when set, else <app>.<environment default domain>.
+var apiHost = empty(customDomain) ? 'ca-coffeeshop-host.${environment.outputs.defaultDomain}' : customDomain
+var posHost = empty(posDomain) ? 'ca-coffeeshop-pos.${environment.outputs.defaultDomain}' : posDomain
+var adminHost = empty(adminDomain) ? 'ca-coffeeshop-admin.${environment.outputs.defaultDomain}' : adminDomain
+
 // API surface (T15): trust X-Forwarded-* only from the Container Apps environment's subnet; CORS for the PWAs.
-var corsEnv = [for (origin, i) in pwaOrigins: { name: 'Api__AllowedOrigins__${i}', value: origin }]
+var configuredCorsEnv = [for (origin, i) in pwaOrigins: { name: 'Api__AllowedOrigins__${i}', value: origin }]
+var corsEnv = empty(pwaOrigins) ? [
+  { name: 'Api__AllowedOrigins__0', value: 'https://${posHost}' }
+  { name: 'Api__AllowedOrigins__1', value: 'https://${adminHost}' }
+] : configuredCorsEnv
 var apiEnv = concat([
   { name: 'Api__KnownNetworks__0', value: network.outputs.acaSubnetPrefix }
 ], corsEnv)
@@ -168,6 +198,45 @@ module hostApp 'modules/app.bicep' = {
     bindCertificate: bindCertificate
   }
 }
+
+// The PWAs (T32): static hosts with their own origins (the Entra SPA redirect URIs and the API's CORS list name them).
+// They scale on HTTP only; the tablets run the PWA from its service-worker cache.
+var pwaAuth = [
+  { name: 'Auth__Mode', value: 'Entra' }
+  { name: 'Auth__Authority', value: '${az.environment().authentication.loginEndpoint}${tenant().tenantId}' }
+  { name: 'Auth__Scope', value: '${entraApiAudience}/access' }
+]
+var pwas = [
+  { name: 'ca-coffeeshop-pos', section: 'Pos', image: posImage, domain: posDomain, clientId: entraPosClientId }
+  { name: 'ca-coffeeshop-admin', section: 'Admin', image: adminImage, domain: adminDomain, clientId: entraAdminClientId }
+]
+
+module pwaApps 'modules/app.bicep' = [for pwa in pwas: {
+  name: 'app-${pwa.section}'
+  params: {
+    location: location
+    tags: tags
+    name: pwa.name
+    environmentId: environment.outputs.id
+    identityId: webIdentity.outputs.id
+    identityClientId: webIdentity.outputs.clientId
+    registryServer: acr.outputs.loginServer
+    image: pwa.image
+    cpu: '0.25'
+    memory: '0.5Gi'
+    env: concat([
+      { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
+      { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: monitoring.outputs.appInsightsConnectionString }
+      { name: '${pwa.section}__ApiBaseUrl', value: 'https://${apiHost}/' }
+      { name: '${pwa.section}__Auth__ClientId', value: pwa.clientId }
+    ], map(pwaAuth, e => { name: '${pwa.section}__${e.name}', value: e.value }))
+    enableProbes: enableProbes
+    warmDuringOpeningHours: false
+    revisionsMode: 'Single'
+    customDomain: pwa.domain
+    bindCertificate: bindCertificate
+  }
+}]
 
 module migrateJob 'modules/job.bicep' = {
   name: 'job-migrate'
@@ -246,6 +315,10 @@ module budget 'modules/budget.bicep' = if (deployBudget) {
 }
 
 output hostFqdn string = hostApp.outputs.fqdn
+output posFqdn string = pwaApps[0].outputs.fqdn
+output adminFqdn string = pwaApps[1].outputs.fqdn
+output posCustomDomainVerificationId string = pwaApps[0].outputs.customDomainVerificationId
+output adminCustomDomainVerificationId string = pwaApps[1].outputs.customDomainVerificationId
 output customDomainVerificationId string = hostApp.outputs.customDomainVerificationId
 output registry string = acr.outputs.loginServer
 output postgresServer string = postgres.outputs.name

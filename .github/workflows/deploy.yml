@@ -1,7 +1,8 @@
 name: Deploy
 
-# Merge to main → one host image → migrations job → new revision with 0% traffic → smoke test on its own URL →
-# traffic switch (automatic before go-live, owner approval in environment `prod` after). Plan §14, task T12.
+# Merge to main → host and PWA images → migrations job → new host revision with 0% traffic → smoke test on its own
+# URL → traffic switch (automatic before go-live, owner approval in environment `prod` after) → the two PWA apps
+# (POS/KDS, back office) get their new images. Plan §14, tasks T12 and T32.
 # GitHub signs in to Azure with OIDC; the only settings are repository variables (no cloud secrets):
 #   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, AZURE_RESOURCE_GROUP, ACR_NAME, GO_LIVE
 # Setup: infra/scripts/setup-github-oidc.sh. Rollback: docs/runbooks/rollback.md.
@@ -39,6 +40,8 @@ jobs:
     outputs:
       image: ${{ steps.push.outputs.image }}
       suffix: ${{ steps.push.outputs.suffix }}
+      pos: ${{ steps.pwas.outputs.pos }}
+      admin: ${{ steps.pwas.outputs.admin }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -60,13 +63,27 @@ jobs:
           echo "image=$registry/coffeeshop/host@$digest" >> "$GITHUB_OUTPUT"
           echo "suffix=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           echo "Image: \`$registry/coffeeshop/host@$digest\` (tag \`${GITHUB_SHA}\`)" >> "$GITHUB_STEP_SUMMARY"
-      - name: Scan the image (fail on fixable Critical)
+      - name: Build and push the PWA images (POS/KDS, back office)
+        id: pwas
+        run: |
+          registry="${{ vars.ACR_NAME }}.azurecr.io"
+          for app in pos admin; do
+            project="src/Web/CoffeeShop.${app^}.Host"
+            dotnet publish "$project" -c Release -t:PublishContainer \
+              -p:ContainerRegistry="$registry" -p:ContainerImageTags="${GITHUB_SHA}"
+            digest=$(az acr repository show --name "${{ vars.ACR_NAME }}" --image "coffeeshop/$app:${GITHUB_SHA}" --query digest -o tsv)
+            echo "$app=$registry/coffeeshop/$app@$digest" >> "$GITHUB_OUTPUT"
+            echo "PWA image: \`$registry/coffeeshop/$app@$digest\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Scan the images (fail on fixable Critical)
         env:
-          IMAGE: ${{ steps.push.outputs.image }}
+          IMAGES: ${{ steps.push.outputs.image }} ${{ steps.pwas.outputs.pos }} ${{ steps.pwas.outputs.admin }}
         run: |
           # Trivy in a container, using the registry login from `az acr login`.
-          docker run --rm -v "$HOME/.docker/config.json:/root/.docker/config.json:ro" aquasec/trivy:latest \
-            image --severity CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$IMAGE"
+          for image in $IMAGES; do
+            docker run --rm -v "$HOME/.docker/config.json:/root/.docker/config.json:ro" aquasec/trivy:latest \
+              image --severity CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$image"
+          done
 
   migrate:
     needs: image
@@ -174,6 +191,40 @@ jobs:
           az containerapp ingress traffic set -n "$APP" -g "$RG" --revision-weight "$REVISION=100" -o none
           az containerapp revision label add -n "$APP" -g "$RG" --revision "$PREVIOUS" --label previous --yes -o none || true
           echo "Live: \`$REVISION\`. Previous \`$PREVIOUS\` stays active for 24 h for rollback (docs/runbooks/rollback.md)." >> "$GITHUB_STEP_SUMMARY"
+
+  pwas:
+    # After the API switch (and so after the owner's approval once GO_LIVE=true): the PWAs may call new endpoints.
+    # Single-revision apps: a new image replaces the old one; the tablets pick it up through the service worker.
+    needs: [image, promote]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy the PWA images and check them
+        env:
+          POS: ${{ needs.image.outputs.pos }}
+          ADMIN: ${{ needs.image.outputs.admin }}
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt
+          for pair in "ca-coffeeshop-pos=$POS" "ca-coffeeshop-admin=$ADMIN"; do
+            app=${pair%%=*}; image=${pair#*=}
+            az containerapp update -n "$app" -g "$RG" --image "$image" -o none
+            fqdn=$(az containerapp show -n "$app" -g "$RG" --query properties.configuration.ingress.fqdn -o tsv)
+            for path in /health /client-config.json; do
+              ok=
+              for _ in $(seq 1 18); do
+                code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://$fqdn$path" || true)
+                [ "$code" = 200 ] && { ok=1; break; }
+                sleep 10
+              done
+              [ -n "$ok" ] || { echo "::error::https://$fqdn$path returned $code"; exit 1; }
+            done
+            echo "\`$app\`: \`$image\`" >> "$GITHUB_STEP_SUMMARY"
+          done
 
   deactivate-old-revisions:
     if: vars.AZURE_CLIENT_ID != '' && github.event_name == 'schedule'

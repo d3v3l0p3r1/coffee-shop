@@ -56,7 +56,6 @@ internal static class ApiSurface
         builder.Services.AddOptions<ApiOptions>().BindConfiguration(ApiOptions.SectionName);
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
-            kestrel.AddServerHeader = false;
             kestrel.Limits.MaxRequestBodySize = LargestBody;   // the per-request limit below is lower by default
         });
 
@@ -119,7 +118,7 @@ internal static class ApiSurface
         return app;
     }
 
-    // Internal headers are set by our own components only, never by callers; security headers on every response.
+    // Internal headers are set by our own components only, never by callers. Security headers: UseSecurityHeaders.
     private static Task HeaderHygiene(HttpContext context, RequestDelegate next)
     {
         foreach (var name in context.Request.Headers.Keys.Where(k => k.StartsWith("X-Internal-", StringComparison.OrdinalIgnoreCase)).ToList())
@@ -127,15 +126,6 @@ internal static class ApiSurface
             context.Request.Headers.Remove(name);
         }
 
-        context.Response.OnStarting(() =>
-        {
-            var headers = context.Response.Headers;
-            headers.XContentTypeOptions = "nosniff";
-            headers["Referrer-Policy"] = "no-referrer";
-            headers.Remove("Server");
-            headers.Remove("X-Powered-By");
-            return Task.CompletedTask;
-        });
         return next(context);
     }
 

@@ -18,14 +18,14 @@ Layout: `main.bicep` + `main.bicepparam` (entry point), [[infra/modules/README|m
 |---|---|
 | `monitoring` | Log Analytics (30 d, 0.15 GB/day cap, alert at 80%), Application Insights, action group `ag-coffeeshop-owner` (e-mail; SMS to the on-call phone and a Teams webhook when set) |
 | `network` | VNet 10.10.0.0/16, subnets `aca` (/23) and `pg` (/27, delegated), private DNS zone for Postgres |
-| `identity` | `id-coffeeshop-host` (the app) and `id-coffeeshop-pgadmin` (database bootstrap only) |
+| `identity` | `id-coffeeshop-host` (the app), `id-coffeeshop-web` (the PWA hosts: pull images only) and `id-coffeeshop-pgadmin` (database bootstrap only) |
 | `acr` | Registry Basic, no admin user, AcrPull for the host identity |
 | `eventhubs` | Standard 1 TU, no auto-inflate, local auth off, TLS 1.2; the topics and consumer groups of `topics.json`; Data Sender + Receiver for the host |
 | `postgres` | Flexible Server B1ms, PG 17, 32 GB, 35-day backups, private access only, Entra auth only, database `coffeeshop` |
 | `keyvault` | Standard, RBAC, purge protection; Secrets User + Crypto User for the host. Key `staff-token-signing` comes from `scripts/create-staff-token-key.sh` (not Bicep, so re-runs add no key version) |
 | `storage` | StorageV2 LRS, shared keys off; `menu-images`, `receipts` (lifecycle: Cool after 30 days, Archive after 365, deleted after 7 years), `exports`; Blob Data Contributor for the host |
 | `containerapps-env` | Consumption environment in the VNet |
-| `app` | `ca-coffeeshop-host`: 0.5 vCPU / 1 GiB, external ingress, probes `/alive` + `/health`, multiple revisions, 0–1 replicas with a KEDA cron rule for opening hours |
+| `app` | `ca-coffeeshop-host`: 0.5 vCPU / 1 GiB, external ingress, probes `/alive` + `/health`, multiple revisions, 0–1 replicas with a KEDA cron rule for opening hours. T32: `ca-coffeeshop-pos` and `ca-coffeeshop-admin` (the PWA hosts): 0.25 vCPU / 0.5 GiB, single revision, 0–1 replicas on HTTP only, identity `id-coffeeshop-web` with AcrPull only; their settings (API address, Entra authority, client id, scope) come from the Bicep |
 | `job` | `job-coffeeshop-migrate` (`migrate`) and `job-coffeeshop-pg-bootstrap` (`bootstrap-db`), manual |
 | `comms` | Communication Services + Azure-managed email domain (receipts, T26); the host has "Communication and Email Service Owner" and gets `Email__Sender` from the `senderAddress` output |
 | `budget` | Subscription budget $100/month: 50/80/100% actual, 100% forecast |
@@ -56,7 +56,7 @@ az containerapp job start -n job-coffeeshop-pg-bootstrap -g rg-coffeeshop-prod  
 az containerapp job start -n job-coffeeshop-migrate -g rg-coffeeshop-prod        # T12 does this on every deploy
 ```
 
-CORS origins of the PWAs (T15): `export COFFEESHOP_PWA_ORIGINS=https://pos.<domain>,https://admin.<domain>` before `create`.
+CORS origins of the PWAs (T15): by default the two PWA apps' own origins (their custom domains when set); `COFFEESHOP_PWA_ORIGINS` overrides them. PWA images: `COFFEESHOP_POS_IMAGE`, `COFFEESHOP_ADMIN_IMAGE` (placeholder until the first Deploy run, like the host). Their Entra client ids: `COFFEESHOP_ENTRA_POS_CLIENT_ID`, `COFFEESHOP_ENTRA_ADMIN_CLIENT_ID` (printed by `setup-entra.sh`).
 
 Alerts (T31): `export COFFEESHOP_ONCALL_PHONE=2125550123` (US number, digits only) for SMS and `COFFEESHOP_TEAMS_WEBHOOK_URL=<url>` for Teams (in the Teams channel: *Workflows* → "Post to a channel when a webhook request is received", copy the URL; it is a secure parameter, never commit it). Without them alerts go by e-mail only. The availability test calls `https://<custom domain or app FQDN>/health` every `availabilityFrequency` seconds (600). The night mute follows `scaleDownCron` → `scaleUpCron` in `alertTimeZone` (Windows name of `timeZone`, `Eastern Standard Time`). The host trusts `X-Forwarded-*` only from the Container Apps subnet (`Api__KnownNetworks__0`, set from the network module).
 
@@ -64,11 +64,11 @@ Staff sign-in (T14), once: `infra/entra/setup-entra.sh <pos origin> <admin origi
 
 A second `create` with the same parameters changes nothing (`what-if` shows no changes); keep `budgetStartDate` fixed.
 
-### Custom domain (`app.<domain>`)
+### Custom domains (`app.`, `pos.`, `admin.<domain>`)
 
-1. Deploy once with `COFFEESHOP_DOMAIN=app.<domain>`: binds the hostname without a certificate and requests a free managed certificate.
-2. Create the DNS records at the registrar: `CNAME app → <hostFqdn output>` and `TXT asuid.app → <customDomainVerificationId output>`. This is the only manual step.
-3. When the certificate shows *Succeeded* (`az containerapp env certificate list -g rg-coffeeshop-prod -n cae-coffeeshop`), deploy again with `COFFEESHOP_BIND_CERTIFICATE=true` (SNI binding).
+1. Deploy once with `COFFEESHOP_DOMAIN=app.<domain>`, `COFFEESHOP_POS_DOMAIN=pos.<domain>` and `COFFEESHOP_ADMIN_DOMAIN=admin.<domain>`: binds the host names without certificates and requests free managed certificates.
+2. Create the DNS records at the registrar: for each name a `CNAME <name> → <fqdn output>` and `TXT asuid.<name> → <verification id output>` (`hostFqdn`/`customDomainVerificationId`, `posFqdn`/`posCustomDomainVerificationId`, `adminFqdn`/`adminCustomDomainVerificationId`). This is the only manual step.
+3. When the certificates show *Succeeded* (`az containerapp env certificate list -g rg-coffeeshop-prod -n cae-coffeeshop`), deploy again with `COFFEESHOP_BIND_CERTIFICATE=true` (SNI binding). Then run `infra/scripts/check-edge.sh` ([[docs/go-live/README\|go-live]]).
 
 ## Monthly cost estimate (East US 2, list prices, verify in the Azure pricing calculator)
 
@@ -82,12 +82,14 @@ A second `create` with the same parameters changes nothing (`what-if` shows no c
 | Log Analytics / App Insights | under the 5 GB free allowance (daily cap) | 0 |
 | Alerts and availability test (T31) | 5 log alert rules (4 every 5 min, 1 every 15 min), 3 metric alert rules, standard test from 2 locations every 10 min (≈ 8,600 runs) | ≈ 10–15 |
 | VNet, private DNS zone | DNS zone $0.50 | 1 |
-| **Total** | | **≈ 71–84** (target ≤ 80, budget alert at 100) |
+| PWA hosts (T32) | 2 × 0.25 vCPU / 0.5 GiB, scale to zero, awake only while tablets load the PWA | 1–2 |
+| **Total** | | **≈ 72–86** (target ≤ 80, budget alert at 100) |
 
 Not included: Front Door (not used at launch), PgBouncer (not available on the Burstable tier; the app's Npgsql pools are enough for one replica).
 
 ## Differences from the task text
 
+- **T32 PWAs:** the spec puts POS, KDS, back office and API on one host name. The PWAs were built as separate static hosts (T20, T22) with their own Entra SPA redirect URIs and CORS origins, so they run as two small container apps on `pos.` and `admin.<domain>`; the API stays on `app.<domain>`.
 - **T31 alerts:** Postgres CPU is averaged over 15 min, not 10 (metric alert windows are 1, 5, 15, 30 min…). Opening hours for the night mute come from the scale crons, not from each store's `opening_hours` (one shop; per-store hours would need one rule per store). Consumer lag is measured by the host (`messaging.consumer.lag_seconds`), because Event Hubs has no consumer-lag metric. The availability test runs every 10 min, not 5, to keep its cost near $10; set `availabilityFrequency=300` for faster detection. The order-to-ready p50/p95 tile reads the barista's Ready log lines, because Azure Monitor keeps no histogram buckets.
 - **T31 cost:** the alert and test prices above are rough estimates; check them in the pricing calculator before go-live, and lower the availability frequency (900) if the total passes $80.
 

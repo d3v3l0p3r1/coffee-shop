@@ -28,7 +28,7 @@ Coffee shop platform: a **.NET 10 modular monolith** (one deployable, `CoffeeSho
 | Module template | [[templates/README\|templates]] | `dotnet new coffeeshop-module` |
 | Tools | [[tools/DlqReplay/README\|DlqReplay]], [[tools/DevSeed/README\|DevSeed]] | replay dead-lettered messages; demo menu and staff for a local POS |
 | Infrastructure | [[infra/README\|infra]] | Bicep for Azure |
-| Docs | [[docs/README\|docs]] | plan, 44 task specs, decisions, ADRs, runbooks |
+| Docs | [[docs/README\|docs]] | plan, 44 task specs, decisions, ADRs, runbooks, go-live hardening and security checklist |
 
 ## Rules that CI enforces
 

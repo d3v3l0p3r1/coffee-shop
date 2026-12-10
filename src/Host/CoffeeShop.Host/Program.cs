@@ -46,6 +46,7 @@ if (args is ["bootstrap-db", ..])
     return await app.BootstrapDatabaseAsync(args);
 }
 
+app.UseSecurityHeaders();   // nosniff, no-referrer, no framing, Permissions-Policy, HSTS (ServiceDefaults, T32)
 app.UseModuleTags();   // module=<name> on request activities, also for rejected requests
 app.UseExceptionHandler();
 app.UseStatusCodePages();
