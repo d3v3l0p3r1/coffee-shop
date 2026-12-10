@@ -69,8 +69,8 @@ public sealed class ResilienceTests(AspireFixture aspire)
                 using var response = await shop.Pos.PostAsJsonAsync("/api/payments/cash-payments", new { paymentId = PaymentId(orderId), orderId, amountTendered = 20.00m }, Ct);
                 return response.StatusCode == HttpStatusCode.Conflict && response.Headers.RetryAfter is not null ? null : await E2EShop.ReadAsync(response);
             }, Recovery);
-            await shop.OrderAsync(orderId, "Paid");
-            await shop.TicketAsync(orderId, "New");
+            await shop.OrderAsync(orderId, "Paid", Recovery); // each consumer group rejoins in its own time after the outage
+            await shop.TicketAsync(orderId, "New", Recovery);
         }
 
         await AssertExactlyOnceAsync(orders);
@@ -108,8 +108,8 @@ public sealed class ResilienceTests(AspireFixture aspire)
 
         foreach (var orderId in orders)
         {
-            await shop.OrderAsync(orderId, "Paid");
-            await shop.TicketAsync(orderId, "New");
+            await shop.OrderAsync(orderId, "Paid", Recovery); // each consumer group rejoins in its own time after the outage
+            await shop.TicketAsync(orderId, "New", Recovery);
         }
 
         await AssertExactlyOnceAsync(orders);

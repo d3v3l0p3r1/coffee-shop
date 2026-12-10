@@ -82,7 +82,41 @@ internal sealed partial class ModuleConsumer(
     private async Task ConsumeLoop(CancellationToken stoppingToken)
     {
         var topics = handlers.Select(h => h.Descriptor.Topic).Append(RetryHeaders.RetryTopic).Distinct(StringComparer.Ordinal).ToList();
-        using var consumer = clients.CreateConsumer(
+        MessagingTelemetry.Consumers[consumerGroup] = _lag;
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            var watch = new GroupMembershipWatch(clients.Options.ConsumerRejoinTimeout, clock);
+            using var consumer = CreateConsumer(watch);
+            consumer.Subscribe(topics);
+            LogSubscribed(logger, consumerGroup, string.Join(", ", topics));
+
+            var stalled = await RunAsync(consumer, watch, stoppingToken);
+            if (stalled)
+            {
+                // Out of the group too long: leave what is left of the membership and join again with a new client.
+                LogRejoinStalled(logger, consumerGroup, watch.State, clients.Options.ConsumerRejoinTimeout);
+                MessagingTelemetry.ConsumerRestarts.Add(1, Tag("messaging.consumer.group.name", consumerGroup));
+                _paused.Clear(); // the new client starts from the committed offsets and pauses again what is not due
+            }
+            else
+            {
+                // A clean stop is not lag; a loop that died keeps its entry, so its lag grows until the host restarts.
+                MessagingTelemetry.Consumers.TryRemove(consumerGroup, out _);
+            }
+
+            try
+            {
+                consumer.Close();
+            }
+            catch (KafkaException ex) when (stalled)
+            {
+                LogKafkaError(logger, ex, consumerGroup);
+            }
+        }
+    }
+
+    private IConsumer<string, string> CreateConsumer(GroupMembershipWatch watch) =>
+        clients.CreateConsumer(
             new ConsumerConfig
             {
                 GroupId = consumerGroup,
@@ -93,18 +127,25 @@ internal sealed partial class ModuleConsumer(
                 PartitionAssignmentStrategy = PartitionAssignmentStrategy.CooperativeSticky,
                 SessionTimeoutMs = 30_000,
                 MaxPollIntervalMs = 300_000,
+                StatisticsIntervalMs = 10_000, // feeds the membership watch; served on this thread by Consume
             },
             onRevoked: (_, partitions) => partitions.ForEach(p =>
             {
                 _paused.Remove(p);
                 _lag.Forget(p);
-            }));
-        consumer.Subscribe(topics);
-        LogSubscribed(logger, consumerGroup, string.Join(", ", topics));
-        MessagingTelemetry.Consumers[consumerGroup] = _lag;
+            }),
+            onStatistics: watch.Observe);
 
+    /// <summary>Consumes until the host stops (false) or the consumer has been out of its group too long (true).</summary>
+    private async Task<bool> RunAsync(IConsumer<string, string> consumer, GroupMembershipWatch watch, CancellationToken stoppingToken)
+    {
         while (!stoppingToken.IsCancellationRequested)
         {
+            if (watch.Stalled)
+            {
+                return true;
+            }
+
             try
             {
                 ResumeDuePartitions(consumer);
@@ -146,9 +187,7 @@ internal sealed partial class ModuleConsumer(
             }
         }
 
-        // A clean stop is not lag; a loop that died keeps its entry, so its lag grows until the host restarts.
-        MessagingTelemetry.Consumers.TryRemove(consumerGroup, out _);
-        consumer.Close();
+        return false;
     }
 
     /// <summary>Returns whether to commit the offset.</summary>
@@ -335,6 +374,9 @@ internal sealed partial class ModuleConsumer(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Consumer group {Group} subscribed to {Topics}")]
     private static partial void LogSubscribed(ILogger logger, string group, string topics);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Consumer group {Group}: out of the group ({State}) for {Timeout} with a broker up; creating the consumer again")]
+    private static partial void LogRejoinStalled(ILogger logger, string group, string state, TimeSpan timeout);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Consumer group {Group}: topic missing ({Reason}), waiting")]
     private static partial void LogWaitingForTopic(ILogger logger, string group, string reason);

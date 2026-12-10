@@ -32,7 +32,8 @@ internal sealed class KafkaClientFactory(IOptions<KafkaOptions> options, IHostEn
         return builder.Build();
     }
 
-    public IConsumer<string, string> CreateConsumer(ConsumerConfig config, Action<IConsumer<string, string>, List<TopicPartition>>? onRevoked = null)
+    public IConsumer<string, string> CreateConsumer(
+        ConsumerConfig config, Action<IConsumer<string, string>, List<TopicPartition>>? onRevoked = null, Action<string>? onStatistics = null)
     {
         options.Value.Apply(config);
         var builder = new ConsumerBuilder<string, string>(config);
@@ -44,6 +45,11 @@ internal sealed class KafkaClientFactory(IOptions<KafkaOptions> options, IHostEn
         if (onRevoked is not null)
         {
             builder.SetPartitionsRevokedHandler((consumer, partitions) => onRevoked(consumer, [.. partitions.Select(p => p.TopicPartition)]));
+        }
+
+        if (onStatistics is not null)
+        {
+            builder.SetStatisticsHandler((_, json) => onStatistics(json));
         }
 
         return builder.Build();

@@ -19,6 +19,7 @@ How it works: each module writes its events to its own `outbox_messages` table i
    ```
 2. Logs of the host (Application Insights → Logs, `AppTraces`, last 30 min) for that module:
    - `Consumer group … Kafka error, backing off`: broker or auth trouble.
+   - `out of the group (…) … creating the consumer again`: the consumer did not get back into its group after a broker problem and recreated itself (counter `messaging.consumer.restarts`). Once is fine; again and again means the group cannot stabilise (Event Hubs throttling or errors, step 3).
    - `topic missing … waiting`: an event hub was deleted or not created (`infra/topics.json`).
    - `message … failed (attempt …)` again and again: a handler fails on every message (then it goes to retry and DLQ; lag clears).
    - `Outbox relay … failed, retrying in …`: the relay cannot reach Event Hubs or the database.

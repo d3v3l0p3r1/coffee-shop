@@ -222,19 +222,19 @@ internal sealed class E2EShop : IDisposable
         });
     }
 
-    public Task<JsonElement> OrderAsync(Guid orderId, string status) => UntilAsync(async () =>
+    public Task<JsonElement> OrderAsync(Guid orderId, string status, TimeSpan? wait = null) => UntilAsync(async () =>
     {
         var order = await Pos.GetFromJsonAsync<JsonElement>($"/api/ordering/orders/{orderId}", Ct);
         return order.GetProperty("status").GetString() == status ? order : null;
-    });
+    }, wait);
 
-    public Task<JsonElement> TicketAsync(Guid orderId, string? status = null) => UntilAsync(async () =>
+    public Task<JsonElement> TicketAsync(Guid orderId, string? status = null, TimeSpan? wait = null) => UntilAsync(async () =>
     {
         var tickets = await Kds.GetFromJsonAsync<JsonElement>("/api/barista/tickets", Ct);
         return tickets.EnumerateArray()
             .Where(t => t.GetProperty("orderId").GetGuid() == orderId && (status is null || t.GetProperty("status").GetString() == status))
             .Select(t => (JsonElement?)t).FirstOrDefault();
-    });
+    }, wait);
 
     /// <summary>The order's refunds once <paramref name="count"/> of them have settled (Succeeded or Failed).</summary>
     public Task<JsonElement> RefundsAsync(Guid orderId, int count = 1) => UntilAsync(async () =>

@@ -59,6 +59,12 @@ public sealed class KafkaOptions
     /// <summary>Run the modules' event consumers in this process. Default on; module tests without Kafka turn it off.</summary>
     public bool Consumers { get; set; } = true;
 
+    /// <summary>
+    /// A consumer that stays out of its group this long while a broker is reachable is closed and created again
+    /// (<see cref="GroupMembershipWatch"/>). Default 1 minute.
+    /// </summary>
+    public TimeSpan ConsumerRejoinTimeout { get; set; } = TimeSpan.FromMinutes(1);
+
     /// <summary>Fallback poll of the outbox when no in-process commit signals new rows (other replicas). Default 1 s.</summary>
     public TimeSpan OutboxPollInterval { get; set; } = TimeSpan.FromSeconds(1);
 
