@@ -85,6 +85,7 @@ Test helpers in `CoffeeShop.Messaging.Testing`: `db.ShouldHavePublishedAsync<TEv
 
 ActivitySource and Meter `CoffeeShop.Messaging` (picked up by ServiceDefaults' `CoffeeShop.*`). Producer spans inject `traceparent`; consumer spans (`<topic> process`, kind Consumer) continue the trace and carry the messaging semantic-convention tags plus `module`.
 Counters: `messaging.produced`, `messaging.consumed`, `messaging.failures`, `messaging.retry.count`, `messaging.dlq.count`; histogram `messaging.handler.duration`.
+Consumer lag (T31), gauges per running group, tag `module`: `messaging.consumer.lag` (messages behind, from the high watermark Kafka reports with each fetch) and `messaging.consumer.lag_seconds` (how long the group has been behind since it was last caught up on a partition, or since its last successful poll when that is longer: a stuck handler, a dead loop or a broker/auth error all count). Paused retry partitions are not lag. The alert fires above 60 s in opening hours ([[docs/runbooks/kafka-consumer-stuck|runbook]]).
 
 ## DLQ replay
 
@@ -101,6 +102,7 @@ Counters: `messaging.produced`, `messaging.consumed`, `messaging.failures`, `mes
 | `Outbox/OutboxRelay.cs` | `OutboxRelay` per module DbContext, `OutboxRelays` host service: send, cleanup, gauges |
 | `Outbox/Inbox.cs` | runs a handler in a transaction guarded by `processed_messages` |
 | `ModuleConsumer.cs` | one consumer per group: dispatch by `ce_type`, retries, retry topic, DLQ, partition pause |
+| `ConsumerLag.cs` | lag of one group (messages and seconds) for the lag gauges in `MessagingTelemetry.cs` |
 | `RetryHeaders.cs` | `x-target-group`, `x-attempt`, `x-not-before`, `x-error-*` |
 | `KafkaOptions.cs` / `KafkaClientFactory.cs` | config and auth (None, ConnectionString, EntraId) |
 | `TopicCatalog.cs` / `KafkaTopicInitializer.cs` | the 9 topics (7 domain `*.v1` plus `platform.retry.v1`, `platform.dlq.v1`; Event Hubs Standard allows 10); created at startup when `CreateTopics=true` |

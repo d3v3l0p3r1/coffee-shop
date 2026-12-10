@@ -40,4 +40,18 @@ internal static class MessagingTelemetry
             new KeyValuePair<string, object?>("module", o.Key))),
         unit: "s",
         description: "Age of the oldest unsent outbox row");
+
+    /// <summary>Lag of each running consumer group (module), registered by its consume loop.</summary>
+    public static readonly ConcurrentDictionary<string, ConsumerLag> Consumers = new(StringComparer.Ordinal);
+
+    public static readonly ObservableGauge<long> ConsumerLagMessages = Meter.CreateObservableGauge(
+        "messaging.consumer.lag",
+        () => Consumers.Select(c => new Measurement<long>(c.Value.Messages, new KeyValuePair<string, object?>("module", c.Key))),
+        description: "Messages the consumer group is behind");
+
+    public static readonly ObservableGauge<double> ConsumerLagSeconds = Meter.CreateObservableGauge(
+        "messaging.consumer.lag_seconds",
+        () => Consumers.Select(c => new Measurement<double>(c.Value.Seconds, new KeyValuePair<string, object?>("module", c.Key))),
+        unit: "s",
+        description: "How long the consumer group has been behind (or has not polled)");
 }

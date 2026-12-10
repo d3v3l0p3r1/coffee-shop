@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Text.Json;
 using CoffeeShop.Barista.Contracts.Events;
@@ -13,6 +14,7 @@ using CoffeeShop.Security.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Hosting;
 
 namespace CoffeeShop.Ordering.Tests;
@@ -82,6 +84,8 @@ public sealed class OrderApiTests(OrderingApp ordering)
         await ordering.PublishMenuAsync(menu);
         var cashier = await ordering.StaffAsync(menu.StoreId);
         var body = WorkedExample(menu, ConsumptionMode.DineIn, ticketLabel: "Sam");
+        using var createdMetric = new MetricCollector<long>(
+            ordering.App.Services.GetRequiredService<IMeterFactory>(), OrderingMetrics.MeterName, "ordering.orders_created");
 
         var quote = await QuoteAsync(cashier, body);
         using var created = await ordering.SendAsync(cashier, HttpMethod.Post, Orders, body);
@@ -97,6 +101,7 @@ public sealed class OrderApiTests(OrderingApp ordering)
 
         Assert.Equal((21.78m, "Pending", "Sam", "Server"), (order.GetProperty("total").GetDecimal(), order.GetProperty("status").GetString(), order.GetProperty("ticketLabel").GetString(), order.GetProperty("priceSource").GetString()));
         Assert.Equal(order.GetProperty("orderNumber").GetInt32(), (await OrderingApp.ReadAsync(again)).GetProperty("orderNumber").GetInt32());
+        Assert.Equal("Counter", Assert.Single(createdMetric.GetMeasurementSnapshot()).Tags["channel"]); // the replay is not counted
 
         await using var scope = ordering.Scope(menu.StoreId);
         var db = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();

@@ -157,7 +157,8 @@ internal sealed class OrderDesk(
     IEventPublisher events,
     OrderNotifications notifications,
     TimeProvider clock,
-    IOptions<OrderingOptions> options)
+    IOptions<OrderingOptions> options,
+    OrderingMetrics metrics)
 {
     public static IResult NoStore() => TypedResults.Problem(
         "The account has no store: device and staff accounts need the store attribute; owners send X-Store-Id.",
@@ -323,6 +324,7 @@ internal sealed class OrderDesk(
             notifications.Add(order);
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
+            metrics.Created(order);
             return TypedResults.Created($"{OrderEndpoints.Path}/{order.Id}", OrderResponse.From(order));
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })

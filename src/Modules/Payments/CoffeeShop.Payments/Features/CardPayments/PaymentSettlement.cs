@@ -14,7 +14,7 @@ namespace CoffeeShop.Payments.Features.CardPayments;
 /// The caller saves.
 /// </summary>
 internal sealed partial class PaymentSettlement(
-    PaymentsDbContext db, IEventPublisher events, ReceiptService receipts, TimeProvider clock, ILogger<PaymentSettlement> logger)
+    PaymentsDbContext db, IEventPublisher events, ReceiptService receipts, PaymentsMetrics metrics, TimeProvider clock, ILogger<PaymentSettlement> logger)
 {
     /// <summary>Returns true when the payment changed.</summary>
     public async Task<bool> ApplyAsync(Payment payment, PspPayment state, PaymentFailureReason? hint, CancellationToken ct)
@@ -50,6 +50,7 @@ internal sealed partial class PaymentSettlement(
             StoreId = payment.StoreId,
             OccurredAt = payment.CompletedAt.Value,
         });
+        metrics.Failed(payment, reason);
         LogFailed(logger, payment.Id, payment.OrderId, reason);
     }
 
@@ -98,6 +99,7 @@ internal sealed partial class PaymentSettlement(
             StoreId = payment.StoreId,
             OccurredAt = payment.CompletedAt!.Value,
         });
+        metrics.Succeeded(payment);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Payment {PaymentId} for order {OrderId} failed: {Reason}")]

@@ -65,6 +65,7 @@ Handlers (`OrderStateHandlers`) run in the inbox transaction; a concurrent chang
 | `OrderContracts.cs` | request and response records |
 | `OrderEndpoints.cs` | endpoints and `OrderDesk` (shared steps of quote and create: roles, replicas, pricing, number, idempotency) |
 | `OrderEvents.cs` | contract events from an order |
+| `OrderingMetrics.cs` | meter `CoffeeShop.Ordering`: `ordering.orders_created` after the create commits (T31) |
 | `OrderStateHandlers.cs` | `PaymentSucceeded`, `OrderInProgress`, `OrderReady` |
 | `PendingOrderSweeper.cs` | payment timeout and ticket label retention |
 | `OrdersHub.cs` | hub, `OrderStatusChanged`, `MenuChanged`, notifications after commit |

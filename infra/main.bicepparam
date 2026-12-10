@@ -27,3 +27,7 @@ param entraStoreIdClaim = readEnvironmentVariable('COFFEESHOP_ENTRA_STORE_CLAIM'
 
 // CORS origins of the PWAs (T15), comma-separated, e.g. https://pos.myshop.com,https://admin.myshop.com
 param pwaOrigins = empty(readEnvironmentVariable('COFFEESHOP_PWA_ORIGINS', '')) ? [] : split(readEnvironmentVariable('COFFEESHOP_PWA_ORIGINS', ''), ',')
+
+// Alerts (T31): SMS to the on-call phone (US number, digits only) and a Teams channel webhook; empty = off.
+param oncallPhone = readEnvironmentVariable('COFFEESHOP_ONCALL_PHONE', '')
+param teamsWebhookUrl = readEnvironmentVariable('COFFEESHOP_TEAMS_WEBHOOK_URL', '')

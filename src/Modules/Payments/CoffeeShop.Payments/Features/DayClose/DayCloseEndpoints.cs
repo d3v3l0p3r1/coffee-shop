@@ -69,7 +69,7 @@ internal static class DayCloseEndpoints
     /// when the day is already closed. Stores the Z report as it is now; it never changes after.
     /// </summary>
     private static async Task<IResult> CloseAsync(
-        CloseDayRequest body, PaymentsDbContext db, DayCloseService days, ICurrentStore store, ICurrentUser user, TimeProvider clock, CancellationToken ct)
+        CloseDayRequest body, PaymentsDbContext db, DayCloseService days, ICurrentStore store, ICurrentUser user, PaymentsMetrics metrics, TimeProvider clock, CancellationToken ct)
     {
         var storeId = store.StoreId!.Value;
         var date = body.BusinessDate ?? await days.TodayAsync(storeId, ct);
@@ -108,6 +108,7 @@ internal static class DayCloseEndpoints
             return TypedResults.Problem($"{date:yyyy-MM-dd} was closed meanwhile.", statusCode: StatusCodes.Status409Conflict, type: DayClosed);
         }
 
+        metrics.Closed(preview.Report);
         return TypedResults.Created($"{Path}/{close.Id}", DayCloseResponse.From(close));
     }
 

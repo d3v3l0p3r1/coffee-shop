@@ -47,6 +47,7 @@ public sealed class PaymentsModule : IModule
         builder.Services.Configure<PspOptions>(builder.Configuration.GetSection(PspOptions.SectionName));
         builder.AddModuleDbContext<PaymentsDbContext>(Name);
         AddProvider(builder);
+        builder.Services.AddSingleton<PaymentsMetrics>();
         builder.Services.AddScoped<PaymentSettlement>();
         builder.Services.AddScoped<Features.Refunds.RefundService>();
         AddReceipts(builder);

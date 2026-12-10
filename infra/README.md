@@ -16,7 +16,7 @@ Layout: `main.bicep` + `main.bicepparam` (entry point), [[infra/modules/README|m
 
 | Module | Creates |
 |---|---|
-| `monitoring` | Log Analytics (30 d, 0.15 GB/day cap, alert at 80%), Application Insights, owner action group |
+| `monitoring` | Log Analytics (30 d, 0.15 GB/day cap, alert at 80%), Application Insights, action group `ag-coffeeshop-owner` (e-mail; SMS to the on-call phone and a Teams webhook when set) |
 | `network` | VNet 10.10.0.0/16, subnets `aca` (/23) and `pg` (/27, delegated), private DNS zone for Postgres |
 | `identity` | `id-coffeeshop-host` (the app) and `id-coffeeshop-pgadmin` (database bootstrap only) |
 | `acr` | Registry Basic, no admin user, AcrPull for the host identity |
@@ -29,6 +29,8 @@ Layout: `main.bicep` + `main.bicepparam` (entry point), [[infra/modules/README|m
 | `job` | `job-coffeeshop-migrate` (`migrate`) and `job-coffeeshop-pg-bootstrap` (`bootstrap-db`), manual |
 | `comms` | Communication Services + Azure-managed email domain (receipts, T26); the host has "Communication and Email Service Owner" and gets `Email__Sender` from the `senderAddress` output |
 | `budget` | Subscription budget $100/month: 50/80/100% actual, 100% forecast |
+| `workbook` | Azure Workbook *Coffee shop operations* (T31): orders per hour, payment success rate, order-to-ready p50/p95, consumer lag, DLQ, outbox age, errors and 5xx per module, availability, Postgres CPU/connections/storage. Layout in `modules/workbook.json` |
+| `alerts` | T31: five log alerts on the workspace (payment failures, consumer lag, outbox stuck, host 5xx, PSP refund/reconciliation), metric alerts for the DLQ event hub and Postgres CPU, a standard availability test of `/health` from 2 US locations with its alert, and the processing rule that mutes the opening-hours alerts at night. Alert list and fault tests: [[docs/runbooks/README\|runbooks]] |
 
 `topics.json` is the single list of event hubs; `TopologyTests` in [[tests/Integration/README|tests/Integration]] fails when it drifts from `TopicCatalog` in [[src/BuildingBlocks/CoffeeShop.Messaging/README|Messaging]] or from the modules' consumers. The host connects to Postgres with Entra tokens (`PostgresDataSources` in [[src/BuildingBlocks/CoffeeShop.Persistence/README|Persistence]]) and creates its database role with `bootstrap-db` ([[src/Host/CoffeeShop.Host/README|Host]]).
 
@@ -54,7 +56,9 @@ az containerapp job start -n job-coffeeshop-pg-bootstrap -g rg-coffeeshop-prod  
 az containerapp job start -n job-coffeeshop-migrate -g rg-coffeeshop-prod        # T12 does this on every deploy
 ```
 
-CORS origins of the PWAs (T15): `export COFFEESHOP_PWA_ORIGINS=https://pos.<domain>,https://admin.<domain>` before `create`. The host trusts `X-Forwarded-*` only from the Container Apps subnet (`Api__KnownNetworks__0`, set from the network module).
+CORS origins of the PWAs (T15): `export COFFEESHOP_PWA_ORIGINS=https://pos.<domain>,https://admin.<domain>` before `create`.
+
+Alerts (T31): `export COFFEESHOP_ONCALL_PHONE=2125550123` (US number, digits only) for SMS and `COFFEESHOP_TEAMS_WEBHOOK_URL=<url>` for Teams (in the Teams channel: *Workflows* → "Post to a channel when a webhook request is received", copy the URL; it is a secure parameter, never commit it). Without them alerts go by e-mail only. The availability test calls `https://<custom domain or app FQDN>/health` every `availabilityFrequency` seconds (600). The night mute follows `scaleDownCron` → `scaleUpCron` in `alertTimeZone` (Windows name of `timeZone`, `Eastern Standard Time`). The host trusts `X-Forwarded-*` only from the Container Apps subnet (`Api__KnownNetworks__0`, set from the network module).
 
 Staff sign-in (T14), once: `infra/entra/setup-entra.sh <pos origin> <admin origin>` (export the two printed `COFFEESHOP_ENTRA_*` variables before the next `create`, which sets `Security__Entra__*` on the host) and `infra/scripts/create-staff-token-key.sh rg-coffeeshop-prod`. Details in [[infra/entra/README|infra/entra]].
 
@@ -76,12 +80,16 @@ A second `create` with the same parameters changes nothing (`what-if` shows no c
 | Container Registry Basic | | 5 |
 | Key Vault, Storage, Communication Services | low volume | 2–3 |
 | Log Analytics / App Insights | under the 5 GB free allowance (daily cap) | 0 |
+| Alerts and availability test (T31) | 5 log alert rules (4 every 5 min, 1 every 15 min), 3 metric alert rules, standard test from 2 locations every 10 min (≈ 8,600 runs) | ≈ 10–15 |
 | VNet, private DNS zone | DNS zone $0.50 | 1 |
-| **Total** | | **≈ 61–69** (target ≤ 80, budget alert at 100) |
+| **Total** | | **≈ 71–84** (target ≤ 80, budget alert at 100) |
 
 Not included: Front Door (not used at launch), PgBouncer (not available on the Burstable tier; the app's Npgsql pools are enough for one replica).
 
 ## Differences from the task text
+
+- **T31 alerts:** Postgres CPU is averaged over 15 min, not 10 (metric alert windows are 1, 5, 15, 30 min…). Opening hours for the night mute come from the scale crons, not from each store's `opening_hours` (one shop; per-store hours would need one rule per store). Consumer lag is measured by the host (`messaging.consumer.lag_seconds`), because Event Hubs has no consumer-lag metric. The availability test runs every 10 min, not 5, to keep its cost near $10; set `availabilityFrequency=300` for faster detection. The order-to-ready p50/p95 tile reads the barista's Ready log lines, because Azure Monitor keeps no histogram buckets.
+- **T31 cost:** the alert and test prices above are rough estimates; check them in the pricing calculator before go-live, and lower the availability frequency (900) if the total passes $80.
 
 - **PgBouncer:** the built-in PgBouncer is not offered on Burstable servers, so it is off. Revisit with a General Purpose SKU.
 - **Database bootstrap** runs as a Container Apps job inside the VNet with a dedicated Entra admin identity, because the server has no public endpoint; `scripts/pg-bootstrap.sql` holds the same statements.

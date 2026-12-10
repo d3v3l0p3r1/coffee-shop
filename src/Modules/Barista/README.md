@@ -64,7 +64,7 @@ Tickets for the barista display (KDS), task [[docs/plan/tasks/T19-barista-kds-mo
 | Requires queries | none |
 | Consumes | `OrderPlaced`, `OrderCancelled` (`ordering.order-events.v1`) |
 | Publishes | `OrderInProgress`, `OrderReady` on `barista.ticket-events.v1`, key = order id |
-| Metrics | meter `CoffeeShop.Barista`: `barista.order_to_ready_seconds`, `barista.wait_to_start_seconds` (tag `station`) |
+| Metrics | meter `CoffeeShop.Barista`: `barista.order_to_ready_seconds`, `barista.wait_to_start_seconds` (tag `station`); each Ready is also logged with `OrderToReadySeconds`, because Azure Monitor keeps no histogram buckets: the T31 workbook's p50/p95 come from those logs |
 
 The host runs one replica in the MVP: the hub has no backplane yet (T40).
 

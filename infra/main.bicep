@@ -32,13 +32,21 @@ param entraApiClientId string = ''
 param entraStoreIdClaim string = 'store_id'
 @description('PWA origins allowed by CORS (T15), e.g. https://pos.myshop.com. Empty until the PWAs exist (T20, T22, T37).')
 param pwaOrigins array = []
+@description('Alerts (T31): on-call mobile for SMS (US digits) and a Teams Workflows webhook URL; empty turns each off.')
+param oncallPhone string = ''
+@secure()
+param teamsWebhookUrl string = ''
+@description('Windows name of timeZone, used by the alert processing rule that mutes night-time alerts.')
+param alertTimeZone string = 'Eastern Standard Time'
+@allowed([ 300, 600, 900 ])
+param availabilityFrequency int = 600
 
 var tags = { env: 'prod', app: 'coffeeshop', owner: ownerEmail }
 var suffix = take(uniqueString(resourceGroup().id), 6)
 
 module monitoring 'modules/monitoring.bicep' = {
   name: 'monitoring'
-  params: { location: location, tags: tags, alertEmail: ownerEmail }
+  params: { location: location, tags: tags, alertEmail: ownerEmail, oncallPhone: oncallPhone, teamsWebhookUrl: teamsWebhookUrl }
 }
 
 module network 'modules/network.bicep' = {
@@ -199,6 +207,38 @@ module bootstrapJob 'modules/job.bicep' = {
   }
 }
 
+// Dashboard and alerts (T31). Night = from the scale-down cron to the scale-up cron (minute hour * * *).
+var cronTime = [for cron in [ scaleDownCron, scaleUpCron ]: '${padLeft(split(cron, ' ')[1], 2, '0')}:${padLeft(split(cron, ' ')[0], 2, '0')}:00']
+
+module workbook 'modules/workbook.bicep' = {
+  name: 'workbook'
+  params: {
+    location: location
+    tags: tags
+    workspaceId: monitoring.outputs.workspaceId
+    postgresServerId: postgres.outputs.id
+    eventHubsNamespaceId: eventHubs.outputs.id
+  }
+}
+
+module alerts 'modules/alerts.bicep' = {
+  name: 'alerts'
+  params: {
+    location: location
+    tags: tags
+    workspaceId: monitoring.outputs.workspaceId
+    appInsightsId: monitoring.outputs.appInsightsId
+    actionGroupId: monitoring.outputs.actionGroupId
+    postgresServerId: postgres.outputs.id
+    eventHubsNamespaceId: eventHubs.outputs.id
+    hostName: empty(customDomain) ? hostApp.outputs.fqdn : customDomain
+    quietTimeZone: alertTimeZone
+    quietFrom: cronTime[0]
+    quietTo: cronTime[1]
+    availabilityFrequency: availabilityFrequency
+  }
+}
+
 module budget 'modules/budget.bicep' = if (deployBudget) {
   name: 'budget'
   scope: subscription()
@@ -214,3 +254,4 @@ output hostIdentityName string = identity.outputs.name
 output eventHubsBootstrapServers string = eventHubs.outputs.bootstrapServers
 output migrateJob string = migrateJob.outputs.name
 output bootstrapJob string = bootstrapJob.outputs.name
+output workbookId string = workbook.outputs.id

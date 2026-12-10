@@ -30,6 +30,7 @@ public sealed partial class CardPaymentTests(PaymentsApp app)
     public async Task A_tap_pays_the_order_and_publishes_PaymentSucceeded_with_the_card()
     {
         var (storeId, cashier, orderId, terminalId) = await ReadyAsync(9.80m);
+        using var succeededMetric = app.Metric("payments.succeeded");
 
         var paymentId = Guid.CreateVersion7();
         using var started = await app.SendAsync(cashier, HttpMethod.Post, "/api/payments/terminal-payments", new { paymentId, orderId, terminalId });
@@ -38,6 +39,7 @@ public sealed partial class CardPaymentTests(PaymentsApp app)
         Assert.Equal("Processing", (await PaymentsApp.ReadAsync(started)).GetProperty("status").GetString());
         var payment = await app.PaymentAsync(storeId, paymentId, p => p.Status != PaymentStatus.Processing);
         Assert.Equal(PaymentStatus.Succeeded, payment.Status);
+        Assert.Equal("Card", Assert.Single(succeededMetric.GetMeasurementSnapshot()).Tags["method"]);
         Assert.Equal((9.80m, 9.80m, 0m, "visa", "4242"), (payment.AmountDue, payment.AmountCollected, payment.TipAmount, payment.CardBrand, payment.CardLast4));
 
         await using var scope = app.Scope(storeId);
@@ -68,11 +70,14 @@ public sealed partial class CardPaymentTests(PaymentsApp app)
     public async Task A_declined_card_fails_the_payment_and_leaves_the_order_open_for_another_try()
     {
         var (storeId, cashier, orderId, terminalId) = await ReadyAsync(5.13m); // .13: declined
+        using var failedMetric = app.Metric("payments.failed");
 
         var declined = await StartAsync(cashier, orderId, terminalId);
         var payment = await app.PaymentAsync(storeId, declined, p => p.Status != PaymentStatus.Processing);
 
         Assert.Equal((PaymentStatus.Failed, PaymentFailureReason.Declined), (payment.Status, payment.FailureReason));
+        var measured = Assert.Single(failedMetric.GetMeasurementSnapshot());
+        Assert.Equal((1L, "Card", "Declined"), (measured.Value, measured.Tags["method"], measured.Tags["reason"]));
         await using (var scope = app.Scope(storeId))
         {
             var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();

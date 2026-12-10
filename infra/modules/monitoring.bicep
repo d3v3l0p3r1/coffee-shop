@@ -1,7 +1,13 @@
-// Log Analytics (30 days, 0.15 GB/day cap) + workspace-based Application Insights (plan §9.1).
+// Log Analytics (30 days, 0.15 GB/day cap) + workspace-based Application Insights (plan §9.1) and the on-call
+// action group (T31): e-mail, plus SMS and a Teams channel when their parameters are set.
 param location string
 param tags object
 param alertEmail string
+@description('On-call mobile number for SMS (US, digits only, e.g. 2125550123). Empty: no SMS.')
+param oncallPhone string = ''
+@secure()
+@description('Teams channel webhook (a Teams Workflows "When a Teams webhook request is received" URL). Empty: no Teams.')
+param teamsWebhookUrl string = ''
 
 resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: 'log-coffeeshop'
@@ -34,6 +40,8 @@ resource ownerGroup 'Microsoft.Insights/actionGroups@2023-01-01' = {
     groupShortName: 'cs-owner'
     enabled: true
     emailReceivers: [ { name: 'owner', emailAddress: alertEmail, useCommonAlertSchema: true } ]
+    smsReceivers: empty(oncallPhone) ? [] : [ { name: 'oncall-sms', countryCode: '1', phoneNumber: oncallPhone } ]
+    webhookReceivers: empty(teamsWebhookUrl) ? [] : [ { name: 'teams', serviceUri: teamsWebhookUrl, useCommonAlertSchema: true } ]
   }
 }
 
@@ -66,6 +74,7 @@ resource capAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = 
 }
 
 output workspaceId string = logs.id
+output appInsightsId string = appInsights.id
 output workspaceCustomerId string = logs.properties.customerId
 output appInsightsConnectionString string = appInsights.properties.ConnectionString
 output actionGroupId string = ownerGroup.id
