@@ -261,3 +261,62 @@ public sealed record ReceiptPayment(
 
 public sealed record ReceiptRefund(decimal Amount, decimal TaxRefunded, decimal TipRefunded, decimal Total, string Reason);
 
+
+/// <summary>A day close (T27): <c>Status</c> is <c>Closed</c> (the Z report in force) or <c>Superseded</c> (reopened by an owner).</summary>
+public sealed record DayCloseInfo(
+    Guid Id, DateOnly BusinessDate, int Version, string Status, DateTimeOffset ClosedAt, Guid? ClosedBy,
+    DateTimeOffset? ReopenedAt, Guid? ReopenedBy, string? ReopenReason, ZReport Report);
+
+/// <summary>The X report of a day: live figures, what stops the close, and the Z report in force when the day is closed.</summary>
+public sealed record DayPreview(ZReport Report, IReadOnlyList<string> Blockers, DayCloseInfo? Closed);
+
+/// <summary><c>POST /api/payments/day-closes</c>; null = today's business date.</summary>
+public sealed record CloseDayRequest(DateOnly? BusinessDate);
+
+/// <summary><c>POST /api/payments/day-closes/{id}/reopen</c> (owner).</summary>
+public sealed record ReopenDayRequest(string Reason);
+
+/// <summary>The Z report as Payments stores it (mirror of the module's record).</summary>
+public sealed record ZReport(
+    Guid StoreId,
+    string? StoreName,
+    DateOnly BusinessDate,
+    int Version,
+    DateTimeOffset From,
+    DateTimeOffset To,
+    string TimeZone,
+    string Currency,
+    DateTimeOffset GeneratedAt,
+    ZSales Sales,
+    ZPayments Payments,
+    ZTips Tips,
+    ZRefunds Refunds,
+    ZCancellations Cancellations,
+    ZDrawers Drawers,
+    ZPsp Psp,
+    decimal NetTaxDue);
+
+public sealed record ZSales(
+    int OrdersCount, decimal GrossSales, decimal Discounts, decimal NetSales, decimal TaxableSales, decimal ExemptSales, decimal TaxCollected, decimal TotalWithTax);
+
+public sealed record ZMethod(string Method, int Count, decimal Amount, decimal Tips, decimal Total);
+
+public sealed record ZPayments(IReadOnlyList<ZMethod> ByMethod, decimal CardTotal, decimal CashCollected, decimal CashRounding);
+
+public sealed record ZStaffTips(Guid? StaffId, string StaffName, decimal CardTips, decimal CashTips, int OrdersCount, decimal Total);
+
+public sealed record ZTips(decimal CardTips, decimal CashTips, decimal Total, IReadOnlyList<ZStaffTips> ByStaff);
+
+public sealed record ZRefunds(int Count, decimal Amount, decimal TaxRefunded, decimal TipsRefunded, decimal Total, IReadOnlyList<ZMethod> ByMethod, int PendingCount);
+
+public sealed record ZCancellations(int Unpaid, int Paid);
+
+public sealed record ZDrawer(
+    Guid Id, Guid DeviceId, DateTimeOffset OpenedAt, DateTimeOffset? ClosedAt, decimal OpeningFloat, decimal CashSales, decimal CashRefunds,
+    decimal PaidIn, decimal PaidOut, decimal TipOut, decimal Expected, decimal? Counted, decimal? Variance);
+
+public sealed record ZDrawers(IReadOnlyList<ZDrawer> Sessions, decimal Expected, decimal Counted, decimal Variance);
+
+public sealed record ZPsp(bool Checked, string? Error, decimal OurCardTotal, decimal PspCardTotal, decimal Difference, IReadOnlyList<ZPspMismatch> Unmatched);
+
+public sealed record ZPspMismatch(string PspReference, Guid? PaymentId, decimal? Ours, decimal? Psp, string Problem);

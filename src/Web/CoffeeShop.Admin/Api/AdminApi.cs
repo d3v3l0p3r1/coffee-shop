@@ -6,7 +6,7 @@ using CoffeeShop.Web.Shared;
 namespace CoffeeShop.Admin.Api;
 
 /// <summary>
-/// Typed client for the back office: Catalog's admin, store, staff and audit endpoints (T22). Failures are
+/// Typed client for the back office: Catalog's admin, store, staff and audit endpoints (T22), and Payments' day close and tips export (T27). Failures are
 /// <see cref="ApiException"/> with the server's message and field errors (mapped onto the form fields).
 /// </summary>
 public sealed class AdminApi(HttpClient http)
@@ -123,6 +123,42 @@ public sealed class AdminApi(HttpClient http)
         Add("to", query.To?.ToString("O", CultureInfo.InvariantCulture));
         Add("cursor", cursor?.ToString());
         return GetAsync<AuditPage>($"{Catalog}/admin/audit" + (parts.Count > 0 ? "?" + string.Join('&', parts) : ""), ct);
+    }
+
+    // Day close (Payments, T27)
+
+    private const string DayCloses = "api/payments/day-closes";
+
+    /// <summary>Manager: the X report of a day (default today), what stops its close, and the Z report in force.</summary>
+    public Task<DayPreview> GetDayPreviewAsync(DateOnly? businessDate = null, CancellationToken ct = default) =>
+        GetAsync<DayPreview>($"{DayCloses}/preview" + (businessDate is { } d ? $"?businessDate={Day(d)}" : ""), ct);
+
+    /// <summary>Manager: closes the day; 409 with the reasons while drawers are open or a card payment runs.</summary>
+    public Task<DayCloseInfo> CloseDayAsync(DateOnly? businessDate, CancellationToken ct = default) =>
+        SendAsync<DayCloseInfo>(HttpMethod.Post, DayCloses, new CloseDayRequest(businessDate), ct);
+
+    /// <summary>Owner: reopens a closed day; the version is kept as superseded.</summary>
+    public Task<DayCloseInfo> ReopenDayAsync(Guid id, string reason, CancellationToken ct = default) =>
+        SendAsync<DayCloseInfo>(HttpMethod.Post, $"{DayCloses}/{id}/reopen", new ReopenDayRequest(reason), ct);
+
+    /// <summary>Manager: every version of the days in the range, newest first (at most 93 days).</summary>
+    public Task<List<DayCloseInfo>> GetDayClosesAsync(DateOnly from, DateOnly to, CancellationToken ct = default) =>
+        GetAsync<List<DayCloseInfo>>($"{DayCloses}?from={Day(from)}&to={Day(to)}", ct);
+
+    /// <summary>The Z report PDF of a day close.</summary>
+    public Task<byte[]> GetDayClosePdfAsync(Guid id, CancellationToken ct = default) => GetBytesAsync($"{DayCloses}/{id}.pdf", ct);
+
+    /// <summary>Tips per staff and day for payroll, as CSV (UTF-8 with BOM).</summary>
+    public Task<byte[]> GetTipsCsvAsync(DateOnly from, DateOnly to, CancellationToken ct = default) =>
+        GetBytesAsync($"api/payments/exports/tips?from={Day(from)}&to={Day(to)}&format=csv", ct);
+
+    private static string Day(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private async Task<byte[]> GetBytesAsync(string path, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        using var response = await SendRawAsync(request, ct);
+        return await response.Content.ReadAsByteArrayAsync(ct);
     }
 
     private async Task<T> GetAsync<T>(string path, CancellationToken ct)

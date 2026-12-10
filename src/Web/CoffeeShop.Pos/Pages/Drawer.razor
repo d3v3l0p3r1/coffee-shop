@@ -28,6 +28,10 @@
             <MudNumericField T="decimal" @bind-Value="_openingFloat" Label="Opening float" Format="0.00" Min="0" Variant="Variant.Outlined" HideSpinButtons="true" data-test="opening-float" />
             <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="pos-big" OnClick="OpenAsync" data-test="open-drawer">Open drawer</MudButton>
         </MudStack>
+        @if (IsManager)
+        {
+            <MudButton Href="/day-close" Variant="Variant.Outlined" Class="pos-big" Style="align-self:flex-start" data-test="to-day-close">End of day: close the day</MudButton>
+        }
     }
     else
     {
