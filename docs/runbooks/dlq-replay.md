@@ -1,6 +1,8 @@
 # Runbook: replay dead-lettered messages
 
-**When:** the `messaging.dlq.count` alert fires (T31), or a module logged `sent to the dead-letter topic`.
+**When:** the alert *alert-coffeeshop-dlq* fires (any message into the event hub `platform.dlq.v1`, severity 2, T31), or a module logged `sent to the dead-letter topic`.
+
+**Symptoms:** one order, payment or ticket did not move on in one module (for example an order paid but never on the barista display), while everything else works. Workbook tile *Dead-lettered messages per group* shows the module.
 
 ## 1. Find out why
 
@@ -49,3 +51,11 @@ dotnet run --project tools/DlqReplay -- replay --group ordering --from 2026-12-0
 ## 4. Check
 
 `messaging.consumed` for the module goes up and no new DLQ entries appear for the replayed ids (`list --id <id>` shows only the old entry).
+
+## Rollback
+
+A replay only publishes copies; the DLQ keeps the originals. A replay that fails again lands in the DLQ again, nothing else changes. Consumers drop duplicates through the inbox.
+
+## Who to call
+
+On-call developer (the fix usually needs code). See [[docs/runbooks/README#Who to call|contacts]].

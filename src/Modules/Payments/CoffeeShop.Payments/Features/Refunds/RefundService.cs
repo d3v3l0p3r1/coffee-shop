@@ -19,7 +19,7 @@ namespace CoffeeShop.Payments.Features.Refunds;
 /// <see cref="CalculateAsync"/> needs it open, because it holds the payment's row lock while it checks what is left.
 /// </summary>
 internal sealed partial class RefundService(
-    PaymentsDbContext db, IPaymentProvider provider, IEventPublisher events, ReceiptService receipts, TimeProvider clock, ILogger<RefundService> logger)
+    PaymentsDbContext db, IPaymentProvider provider, IEventPublisher events, ReceiptService receipts, PaymentsMetrics metrics, TimeProvider clock, ILogger<RefundService> logger)
 {
     /// <summary>The order's succeeded payment, or null when it is not paid.</summary>
     public Task<Payment?> PaidPaymentAsync(Guid orderId, CancellationToken ct) =>
@@ -97,6 +97,7 @@ internal sealed partial class RefundService(
                     LogFailed(logger, refund.Id, refund.OrderId, state.FailureReason);
                 }
 
+                metrics.RefundFailed();
                 refund.Status = RefundStatus.Failed;
                 refund.FailureMessage = state.FailureReason is { Length: > 200 } long_ ? long_[..200] : state.FailureReason;
                 refund.CompletedAt = clock.GetUtcNow();

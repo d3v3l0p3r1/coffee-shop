@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Net.Http.Json;
 using System.Text.Json;
 using CoffeeShop.Catalog.Contracts;
@@ -22,6 +23,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -64,6 +66,10 @@ public sealed class PaymentsApp : IAsyncLifetime
     internal FakeCatalogQueries Catalog { get; } = new();
 
     internal IStaffTokenService Tokens => App.Services.GetRequiredService<IStaffTokenService>();
+
+    /// <summary>Collects one counter of the host's <c>CoffeeShop.Payments</c> meter from now on (T31).</summary>
+    internal MetricCollector<long> Metric(string name) =>
+        new(App.Services.GetRequiredService<IMeterFactory>(), PaymentsMetrics.MeterName, name);
 
     public async ValueTask InitializeAsync()
     {

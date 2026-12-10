@@ -41,6 +41,7 @@ Errors: 400 validation problem (field per problem), 409 `unavailableItems[]` (it
 | Consumes | `MenuItemChanged`, `MenuItemAvailabilityChanged`, `StoreSettingsChanged` (Catalog); `PaymentSucceeded` (Payments); `OrderInProgress`, `OrderReady` (Barista) |
 | Publishes | `OrderCreated`, `OrderPlaced`, `OrderCancelled`, `OrderCompleted` on `ordering.order-events.v1` |
 | Readiness | health check `ordering-replicas` (tag `ready`) |
+| Metrics | meter `CoffeeShop.Ordering`: `ordering.orders_created` (tag `channel`), once per stored order, not per replay (T31 dashboard) |
 
 `PaymentFailed` needs no handler: the order stays Pending (the POS retries or takes cash) until it is paid, cancelled or times out.
 
@@ -60,7 +61,7 @@ Errors: 400 validation problem (field per problem), 409 `unavailableItems[]` (it
 |---|---|
 | `CoffeeShop.Ordering` | implementation; everything `internal` except `OrderingModule` |
 | `CoffeeShop.Ordering.Contracts` | public surface for other modules (BCL + Messaging.Abstractions only); `Events/OrderEvents.cs`: `OrderCreated`, `OrderPlaced` (with `CustomerId` since T19, for Barista's `OrderReady`), `OrderCancelled`, `OrderCompleted` on `ordering.order-events.v1`; `SharedTypes.cs`: `OrderLine` and the shared enums |
-| `CoffeeShop.Ordering.Tests` | `OrderCalculatorTests` (worked examples, tax matrix, combos, discounts, rounding, rates by date), `OrderStateTests` (state table), `SchemaTests`; integration (Docker): `OrderApiTests` (API, bootstrap, replicas, handlers with duplicates and out-of-order events, sweeper, fake clock), `OrderHubTests` (SignalR client within 1 s) on `OrderingApp` (Postgres container, fake clock, fake snapshot, consumers off) |
+| `CoffeeShop.Ordering.Tests` | `OrderCalculatorTests` (worked examples, tax matrix, combos, discounts, rounding, rates by date), `OrderStateTests` (state table), `SchemaTests`; integration (Docker): `OrderApiTests` (API and the orders-created metric, bootstrap, replicas, handlers with duplicates and out-of-order events, sweeper, fake clock), `OrderHubTests` (SignalR client within 1 s) on `OrderingApp` (Postgres container, fake clock, fake snapshot, consumers off) |
 
 ## Key files
 

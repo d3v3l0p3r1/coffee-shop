@@ -51,6 +51,7 @@ public sealed class OrderingModule : IModule
         services.AddHostedService<ReplicaBootstrap>();
         services.AddHealthChecks().AddCheck<ReplicaHealthCheck>(ReplicaHealthCheck.Name, tags: ["ready"]);
         services.AddScoped<OrderDesk>();
+        services.AddSingleton<OrderingMetrics>();
         services.AddScoped<OrderNotifications>();
         services.AddHostedService<PendingOrderSweeper>();
         services.AddSignalR().AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));

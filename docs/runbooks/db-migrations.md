@@ -31,3 +31,11 @@ az containerapp job logs show -n job-coffeeshop-migrate -g rg-coffeeshop-prod --
 ```
 
 EF applies each migration in a transaction, so a failed migration leaves no half-applied change. Fix forward with a new commit.
+
+## Rollback
+
+Never roll a migration back by hand. The previous revision runs on the expanded schema ([[docs/runbooks/rollback|rollback]]); data damaged by a migration is a fix-forward migration or, as a last resort, a [[docs/runbooks/postgres-pitr-restore|point-in-time restore]].
+
+## Who to call
+
+On-call developer. See [[docs/runbooks/README#Who to call|contacts]].

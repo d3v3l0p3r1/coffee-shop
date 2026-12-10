@@ -128,6 +128,7 @@ public sealed class RefundTests(PaymentsApp app)
         var (scone, muffin) = (Line("Scone", 1, 3.13m, taxable: false), Line("Muffin", 1, 5.10m, taxable: false));
         var orderId = await app.OrderAsync(shop.StoreId, [scone, muffin]);
         await PayByCardAsync(shop, orderId);
+        using var refundsFailed = app.Metric("payments.refunds_failed");
 
         var refundId = Guid.CreateVersion7();
         app.Psp.Unavailable = true;
@@ -151,6 +152,7 @@ public sealed class RefundTests(PaymentsApp app)
         var declined = await RefundAsync(shop.StoreId, refundId, r => r.Status != RefundStatus.Pending);
         Assert.Equal(RefundStatus.Failed, declined.Status);
         Assert.NotNull(declined.FailureMessage);
+        Assert.Single(refundsFailed.GetMeasurementSnapshot());
         await db.ShouldNotHavePublishedAsync<RefundIssued>(orderId.ToString(), Ct);
 
         // A failed refund does not count against what is left.

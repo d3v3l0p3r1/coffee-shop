@@ -62,6 +62,21 @@ public sealed class ConsumerTests(KafkaFixture kafka)
     }
 
     [Fact]
+    public async Task A_running_group_reports_its_lag_and_a_stopped_one_does_not()
+    {
+        var run = NewRun();
+        using var host = Host(run, groups: ["a"]);
+        await host.StartAsync(Ct);
+
+        await PublishAsync(host, new Ping(run, 1) { StoreId = Guid.CreateVersion7() });
+        await Until(() => Handled(host, run).Count == 1);
+
+        await Until(() => MessagingTelemetry.Consumers.TryGetValue($"a-{run}", out var lag) && lag.Messages == 0 && lag.Seconds < 5);
+        await host.StopAsync(Ct);
+        Assert.False(MessagingTelemetry.Consumers.ContainsKey($"a-{run}"));
+    }
+
+    [Fact]
     public async Task Invalid_json_goes_straight_to_the_dlq()
     {
         var run = NewRun();

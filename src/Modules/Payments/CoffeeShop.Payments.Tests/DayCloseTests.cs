@@ -153,6 +153,8 @@ public sealed class DayCloseTests(PaymentsApp app)
         var paid = await app.OrderAsync(shop.StoreId, 8.00m);
         var paymentId = await PayByCardAsync(shop, paid);
         var reference = (await app.PaymentAsync(shop.StoreId, paymentId)).PspReference!;
+        using var mismatches = app.Metric("payments.reconciliation_mismatches");
+        using var failed = app.Metric("payments.failed");
 
         var walksAway = await app.OrderAsync(shop.StoreId, 4.14m); // the fake never answers .14
         var running = Guid.CreateVersion7();
@@ -176,9 +178,12 @@ public sealed class DayCloseTests(PaymentsApp app)
 
         using var refused = await app.SendAsync(shop.Manager, HttpMethod.Post, DayCloses, new { businessDate = date });
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Empty(mismatches.GetMeasurementSnapshot()); // previews and refused closes do not count
         (await app.SendAsync(shop.Cashier, HttpMethod.Post, $"/api/payments/terminal-payments/{running}/cancel")).EnsureSuccessStatusCode();
         using var closed = await app.SendAsync(shop.Manager, HttpMethod.Post, DayCloses, new { businessDate = date });
         Assert.Equal(HttpStatusCode.Created, closed.StatusCode);
+        Assert.Single(mismatches.GetMeasurementSnapshot());
+        Assert.Empty(failed.GetMeasurementSnapshot()); // a cancel on the POS is not a failed payment
     }
 
     private sealed record Shop(Guid StoreId, TestCaller Cashier, TestCaller Approved, TestCaller Manager, Guid CashierStaff, Guid TerminalId);

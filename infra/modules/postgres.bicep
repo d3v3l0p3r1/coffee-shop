@@ -67,3 +67,4 @@ resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-0
 
 output fqdn string = server.properties.fullyQualifiedDomainName
 output name string = server.name
+output id string = server.id

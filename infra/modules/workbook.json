@@ -1,0 +1,380 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "content": {
+        "json": "## Coffee shop: how the systems are doing\nHost telemetry (Application Insights, workspace tables), Postgres and Event Hubs metrics. The host is scaled to zero at night, so charts are empty then. Alerts and runbooks: `docs/runbooks/README.md` in the repository (T31)."
+      },
+      "name": "intro"
+    },
+    {
+      "type": 9,
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "parameters": [
+          {
+            "id": "8d1a3c3e-31f5-4c55-9d7c-6f0a1b2c3d4e",
+            "version": "KqlParameterItem/1.0",
+            "name": "TimeRange",
+            "label": "Time range",
+            "type": 4,
+            "isRequired": true,
+            "value": {
+              "durationMs": 86400000
+            },
+            "typeSettings": {
+              "selectableValues": [
+                {
+                  "durationMs": 3600000
+                },
+                {
+                  "durationMs": 14400000
+                },
+                {
+                  "durationMs": 43200000
+                },
+                {
+                  "durationMs": 86400000
+                },
+                {
+                  "durationMs": 259200000
+                },
+                {
+                  "durationMs": 604800000
+                }
+              ],
+              "allowCustom": true
+            }
+          }
+        ],
+        "style": "pills",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "parameters"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppMetrics | where Name == \"ordering.orders_created\" | summarize Orders = sum(Sum) by bin(TimeGenerated, 1h)",
+        "size": 0,
+        "title": "Orders per hour",
+        "timeContextFromParameter": "TimeRange",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "__WORKSPACE_ID__"
+        ],
+        "visualization": "barchart"
+      },
+      "customWidth": "50",
+      "name": "orders-per-hour"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppMetrics | where Name in (\"payments.succeeded\", \"payments.failed\") | summarize Succeeded = sumif(Sum, Name == \"payments.succeeded\"), Failed = sumif(Sum, Name == \"payments.failed\") by bin(TimeGenerated, 1h) | where Succeeded + Failed > 0 | project TimeGenerated, SuccessRate = round(100.0 * Succeeded / (Succeeded + Failed), 1)",
+        "size": 0,
+        "title": "Payment success rate (%)",
+        "timeContextFromParameter": "TimeRange",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "__WORKSPACE_ID__"
+        ],
+        "visualization": "timechart"
+      },
+      "customWidth": "50",
+      "name": "payment-success"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppTraces | where Properties has \"OrderToReadySeconds\" | extend Seconds = todouble(Properties.OrderToReadySeconds) | where isnotnull(Seconds) | summarize p50 = percentile(Seconds, 50), p95 = percentile(Seconds, 95) by bin(TimeGenerated, 1h)",
+        "size": 0,
+        "title": "Order to ready, p50 and p95 (seconds)",
+        "timeContextFromParameter": "TimeRange",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "__WORKSPACE_ID__"
+        ],
+        "visualization": "timechart"
+      },
+      "customWidth": "50",
+      "name": "order-to-ready"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppMetrics | where Name == \"messaging.consumer.lag_seconds\" | summarize LagSeconds = max(Sum / todouble(max_of(ItemCount, 1))) by Module = tostring(Properties.module), bin(TimeGenerated, 5m)",
+        "size": 0,
+        "title": "Consumer lag per group (seconds behind)",
+        "timeContextFromParameter": "TimeRange",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "__WORKSPACE_ID__"
+        ],
+        "visualization": "timechart"
+      },
+      "customWidth": "50",
+      "name": "consumer-lag"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppMetrics | where Name == \"messaging.dlq.count\" | summarize DeadLettered = sum(Sum) by Group = tostring(Properties[\"messaging.consumer.group.name\"]), bin(TimeGenerated, 1h)",
+        "size": 0,
+        "title": "Dead-lettered messages per group",
+        "timeContextFromParameter": "TimeRange",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "__WORKSPACE_ID__"
+        ],
+        "visualization": "barchart"
+      },
+      "customWidth": "50",
+      "name": "dlq"
+    },
+    {
+      "type": 10,
+      "content": {
+        "version": "MetricsItem/2.0",
+        "size": 0,
+        "chartType": 2,
+        "resourceType": "microsoft.eventhub/namespaces",
+        "metricScope": 0,
+        "resourceIds": [
+          "__EVENTHUBS_ID__"
+        ],
+        "timeContextFromParameter": "TimeRange",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "metrics": [
+          {
+            "namespace": "microsoft.eventhub/namespaces",
+            "metric": "microsoft.eventhub/namespaces--IncomingMessages",
+            "aggregation": 1
+          }
+        ],
+        "title": "Messages into platform.dlq.v1 (Event Hubs)",
+        "gridSettings": {
+          "rowLimit": 10000
+        },
+        "filters": [
+          {
+            "key": "EntityName",
+            "operator": 0,
+            "values": [
+              "platform.dlq.v1"
+            ]
+          }
+        ]
+      },
+      "customWidth": "50",
+      "name": "dlq-incoming"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppMetrics | where Name == \"outbox.oldest_age_seconds\" | summarize OldestSeconds = max(Sum / todouble(max_of(ItemCount, 1))) by Module = tostring(Properties.module), bin(TimeGenerated, 5m)",
+        "size": 0,
+        "title": "Outbox oldest unsent event (seconds)",
+        "timeContextFromParameter": "TimeRange",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "__WORKSPACE_ID__"
+        ],
+        "visualization": "timechart"
+      },
+      "customWidth": "50",
+      "name": "outbox-age"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "let requests = AppRequests | extend Module = coalesce(extract(@\"/api/([^/?]+)\", 1, Url), \"other\") | summarize Requests = count(), Failed = countif(Success == false) by Module; let exceptions = AppExceptions | join kind=inner (AppRequests | project OperationId, Url) on OperationId | extend Module = coalesce(extract(@\"/api/([^/?]+)\", 1, Url), \"other\") | summarize Exceptions = count() by Module; requests | join kind=leftouter exceptions on Module | project Module, Requests, Failed, ErrorRatePercent = round(100.0 * Failed / Requests, 2), Exceptions = coalesce(Exceptions, 0) | order by ErrorRatePercent desc",
+        "size": 0,
+        "title": "Error rate per module (requests and exceptions)",
+        "timeContextFromParameter": "TimeRange",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "__WORKSPACE_ID__"
+        ],
+        "visualization": "table"
+      },
+      "customWidth": "50",
+      "name": "errors-per-module"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppRequests | where toint(ResultCode) >= 500 | extend Module = coalesce(extract(@\"/api/([^/?]+)\", 1, Url), \"other\") | summarize Errors = count() by Module, bin(TimeGenerated, 15m)",
+        "size": 0,
+        "title": "Host 5xx by module",
+        "timeContextFromParameter": "TimeRange",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "__WORKSPACE_ID__"
+        ],
+        "visualization": "barchart"
+      },
+      "customWidth": "50",
+      "name": "host-5xx"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppAvailabilityResults | summarize Availability = round(100.0 * countif(Success == true) / count(), 1) by Location, bin(TimeGenerated, 1h)",
+        "size": 0,
+        "title": "Availability of /health (%)",
+        "timeContextFromParameter": "TimeRange",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "crossComponentResources": [
+          "__WORKSPACE_ID__"
+        ],
+        "visualization": "timechart"
+      },
+      "customWidth": "50",
+      "name": "availability"
+    },
+    {
+      "type": 10,
+      "content": {
+        "version": "MetricsItem/2.0",
+        "size": 0,
+        "chartType": 2,
+        "resourceType": "microsoft.dbforpostgresql/flexibleservers",
+        "metricScope": 0,
+        "resourceIds": [
+          "__POSTGRES_ID__"
+        ],
+        "timeContextFromParameter": "TimeRange",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "metrics": [
+          {
+            "namespace": "microsoft.dbforpostgresql/flexibleservers",
+            "metric": "microsoft.dbforpostgresql/flexibleservers--cpu_percent",
+            "aggregation": 4
+          }
+        ],
+        "title": "Postgres CPU (%)",
+        "gridSettings": {
+          "rowLimit": 10000
+        }
+      },
+      "customWidth": "33",
+      "name": "pg-cpu"
+    },
+    {
+      "type": 10,
+      "content": {
+        "version": "MetricsItem/2.0",
+        "size": 0,
+        "chartType": 2,
+        "resourceType": "microsoft.dbforpostgresql/flexibleservers",
+        "metricScope": 0,
+        "resourceIds": [
+          "__POSTGRES_ID__"
+        ],
+        "timeContextFromParameter": "TimeRange",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "metrics": [
+          {
+            "namespace": "microsoft.dbforpostgresql/flexibleservers",
+            "metric": "microsoft.dbforpostgresql/flexibleservers--active_connections",
+            "aggregation": 3
+          }
+        ],
+        "title": "Postgres connections",
+        "gridSettings": {
+          "rowLimit": 10000
+        }
+      },
+      "customWidth": "33",
+      "name": "pg-connections"
+    },
+    {
+      "type": 10,
+      "content": {
+        "version": "MetricsItem/2.0",
+        "size": 0,
+        "chartType": 2,
+        "resourceType": "microsoft.dbforpostgresql/flexibleservers",
+        "metricScope": 0,
+        "resourceIds": [
+          "__POSTGRES_ID__"
+        ],
+        "timeContextFromParameter": "TimeRange",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "metrics": [
+          {
+            "namespace": "microsoft.dbforpostgresql/flexibleservers",
+            "metric": "microsoft.dbforpostgresql/flexibleservers--storage_percent",
+            "aggregation": 3
+          }
+        ],
+        "title": "Postgres storage used (%)",
+        "gridSettings": {
+          "rowLimit": 10000
+        }
+      },
+      "customWidth": "33",
+      "name": "pg-storage"
+    }
+  ],
+  "fallbackResourceIds": [
+    "__WORKSPACE_ID__"
+  ],
+  "$schema": "https://github.com/Microsoft/Application-Insights-Workbooks/blob/master/schema/workbook.json"
+}

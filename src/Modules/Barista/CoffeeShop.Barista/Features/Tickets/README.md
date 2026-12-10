@@ -29,7 +29,7 @@ Indexes: `(store_id, status, received_at)` for the list, `received_at` for the p
 | `TicketEndpoints.cs` | the API; `TicketDesk` runs start/ready/recall (load, change, publish to the outbox, save; retried on an `xmin` conflict, so a double tap gives one event) |
 | `KdsHub.cs` | hub, `TicketNotifications` (collected per scope, sent after commit) and its interceptor |
 | `TicketHousekeeping.cs` | background job: Ready → Done after `ReadyToDone` (`TicketRemoved`), deletes tickets older than `Retention` |
-| `BaristaMetrics.cs` | the SLA histograms, recorded once per station of the ticket |
+| `BaristaMetrics.cs` | the SLA histograms, recorded once per station of the ticket, and a log line per Ready with `OrderToReadySeconds` (p50/p95 in the T31 workbook) |
 
 ## Undo
 

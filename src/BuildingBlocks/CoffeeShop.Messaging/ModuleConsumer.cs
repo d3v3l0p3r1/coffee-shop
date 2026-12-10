@@ -72,6 +72,7 @@ internal sealed partial class ModuleConsumer(
 
     private readonly Dictionary<string, HandlerRegistration> _byType = handlers.ToDictionary(h => h.Descriptor.Type, StringComparer.Ordinal);
     private readonly Dictionary<TopicPartition, DateTimeOffset> _paused = [];
+    private readonly ConsumerLag _lag = new(clock);
 
     public string ConsumerGroup => consumerGroup;
 
@@ -93,9 +94,14 @@ internal sealed partial class ModuleConsumer(
                 SessionTimeoutMs = 30_000,
                 MaxPollIntervalMs = 300_000,
             },
-            onRevoked: (_, partitions) => partitions.ForEach(p => _paused.Remove(p)));
+            onRevoked: (_, partitions) => partitions.ForEach(p =>
+            {
+                _paused.Remove(p);
+                _lag.Forget(p);
+            }));
         consumer.Subscribe(topics);
         LogSubscribed(logger, consumerGroup, string.Join(", ", topics));
+        MessagingTelemetry.Consumers[consumerGroup] = _lag;
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -103,14 +109,23 @@ internal sealed partial class ModuleConsumer(
             {
                 ResumeDuePartitions(consumer);
                 var result = consumer.Consume(TimeSpan.FromMilliseconds(500));
-                if (result is null || result.IsPartitionEOF)
+                _lag.Polled(); // only a poll that worked: a group that cannot fetch (auth, broker down) lags
+                if (result is null)
                 {
+                    _lag.Idle();
+                    continue;
+                }
+
+                if (result.IsPartitionEOF)
+                {
+                    _lag.Forget(result.TopicPartition);
                     continue;
                 }
 
                 if (await ProcessAsync(consumer, result, stoppingToken))
                 {
                     consumer.Commit(result);
+                    _lag.Consumed(result.TopicPartition, result.Offset.Value, consumer.GetWatermarkOffsets(result.TopicPartition).High.Value);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -131,6 +146,8 @@ internal sealed partial class ModuleConsumer(
             }
         }
 
+        // A clean stop is not lag; a loop that died keeps its entry, so its lag grows until the host restarts.
+        MessagingTelemetry.Consumers.TryRemove(consumerGroup, out _);
         consumer.Close();
     }
 
@@ -154,6 +171,7 @@ internal sealed partial class ModuleConsumer(
                 consumer.Pause([result.TopicPartition]);
                 consumer.Seek(result.TopicPartitionOffset);
                 _paused[result.TopicPartition] = notBefore;
+                _lag.Forget(result.TopicPartition);
                 return false;
             }
 
