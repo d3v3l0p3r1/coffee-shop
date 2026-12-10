@@ -1,0 +1,55 @@
+name: Nightly
+
+# The heavy suites (T33): the Playwright UI tests of the POS, barista display and back office on a tablet viewport
+# against the whole local system (AppHost on Docker), every night and on demand before a release. The end-to-end API
+# scenarios run on every PR (pr.yml, integration); load and the manual resilience checks are run by hand before
+# go-live and before each major release (tests/Load/README.md).
+on:
+  schedule:
+    - cron: "0 7 * * *" # 02:00 / 03:00 in New York, outside opening hours
+  workflow_dispatch:
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+
+jobs:
+  ui:
+    name: playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - run: dotnet build tests/E2E/CoffeeShop.Pos.E2ETests -c Release
+      - name: Install Chromium (Android tablets; add WebKit here if the shop picks iPads)
+        run: pwsh tests/E2E/CoffeeShop.Pos.E2ETests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+      - name: Playwright UI tests
+        run: |
+          dotnet test --project tests/E2E/CoffeeShop.Pos.E2ETests -c Release --no-build \
+            --results-directory "$GITHUB_WORKSPACE/TestResults/ui" --report-trx
+      - uses: dorny/test-reporter@v2
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright test results
+          path: TestResults/ui/*.trx
+          reporter: dotnet-trx
+          fail-on-empty: true

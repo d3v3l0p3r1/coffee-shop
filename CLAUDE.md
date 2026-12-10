@@ -24,7 +24,7 @@ Coffee shop platform: a **.NET 10 modular monolith** (one deployable, `CoffeeSho
 | Building blocks | [[src/BuildingBlocks/README\|BuildingBlocks]] | Modularity, Messaging, Messaging.Abstractions (event envelope), Persistence (incl. audit log), Security (staff sign-in, roles, policies) |
 | Modules | [[src/Modules/README\|Modules]] | Catalog, Ordering, Payments, Barista, Inventory, Loyalty, Notifications |
 | Web | [[src/Web/README\|Web]] | Blazor WebAssembly PWAs (MudBlazor): counter POS and barista display, back office, shared API client |
-| Tests | [[tests/README\|tests]] | architecture rules, event contract tests, host and Aspire integration tests, PWA bUnit and Playwright tests |
+| Tests | [[tests/README\|tests]] | architecture rules, event contract tests, host and Aspire integration tests (incl. the end-to-end counter scenarios and resilience checks), PWA bUnit and Playwright tests, k6 load test |
 | Module template | [[templates/README\|templates]] | `dotnet new coffeeshop-module` |
 | Tools | [[tools/DlqReplay/README\|DlqReplay]], [[tools/DevSeed/README\|DevSeed]] | replay dead-lettered messages; demo menu and staff for a local POS |
 | Infrastructure | [[infra/README\|infra]] | Bicep for Azure |
@@ -47,7 +47,7 @@ dotnet format CoffeeShop.slnx --verify-no-changes
 aspire run                                           # or: dotnet run --project src/AppHost/CoffeeShop.AppHost (needs Docker)
 ```
 
-CI (`.github/workflows/pr.yml`) runs on every PR: `build` (Release + format), `unit` (architecture and module tests, coverage), `integration` and `contracts` for what changed (`.github/scripts/plan-tests.sh`), `infra` (Bicep build and lint when `infra/` changed), `deps` (vulnerable packages), `commits` (conventional PR title), optional `codeql`. Details in the [[README|root README]]. Tests that need Docker carry `[Trait("Category", "Integration")]`. `deploy.yml` ships every merge to `main` to Azure (image, migrate job, candidate revision, smoke test, traffic switch; see [[infra/README|infra]]). `.github/` also holds the Claude Code workflows, Dependabot config, CODEOWNERS (building blocks, `.Contracts`, `infra/` and `.github/` need the owner) and the PR template. `.mcp.json` configures the SharpLens MCP server for C# navigation.
+CI (`.github/workflows/pr.yml`) runs on every PR: `build` (Release + format), `unit` (architecture and module tests, coverage), `integration` and `contracts` for what changed (`.github/scripts/plan-tests.sh`), `infra` (Bicep build and lint when `infra/` changed), `deps` (vulnerable packages), `commits` (conventional PR title), optional `codeql`. Details in the [[README|root README]]. Tests that need Docker carry `[Trait("Category", "Integration")]`. `nightly.yml` runs the Playwright UI suite every night. `deploy.yml` ships every merge to `main` to Azure (image, migrate job, candidate revision, smoke test, traffic switch; see [[infra/README|infra]]). `.github/` also holds the Claude Code workflows, Dependabot config, CODEOWNERS (building blocks, `.Contracts`, `infra/` and `.github/` need the owner) and the PR template. `.mcp.json` configures the SharpLens MCP server for C# navigation.
 
 ## Working on a task
 
