@@ -202,6 +202,71 @@ namespace CoffeeShop.Payments.Persistence.Migrations
                     b.ToTable("psp_webhook_events", "payments");
                 });
 
+            modelBuilder.Entity("CoffeeShop.Payments.Features.DayClose.DayClose", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("BusinessDate")
+                        .HasColumnType("date")
+                        .HasColumnName("business_date");
+
+                    b.Property<DateTimeOffset>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<Guid?>("ClosedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("closed_by");
+
+                    b.Property<string>("Document")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("document");
+
+                    b.Property<string>("ReopenReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("reopen_reason");
+
+                    b.Property<DateTimeOffset?>("ReopenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reopened_at");
+
+                    b.Property<Guid?>("ReopenedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reopened_by");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("store_id");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_day_closes");
+
+                    b.HasIndex("StoreId", "BusinessDate", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_day_closes_store_id_business_date_version");
+
+                    b.HasIndex(new[] { "StoreId", "BusinessDate" }, "ix_day_closes_store_id_business_date_closed")
+                        .IsUnique()
+                        .HasDatabaseName("ix_day_closes_store_id_business_date")
+                        .HasFilter("status = 'Closed'");
+
+                    b.ToTable("day_closes", "payments");
+                });
+
             modelBuilder.Entity("CoffeeShop.Payments.Features.Drawers.CashMovement", b =>
                 {
                     b.Property<Guid>("Id")

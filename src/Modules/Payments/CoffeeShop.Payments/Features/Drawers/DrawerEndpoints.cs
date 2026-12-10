@@ -1,3 +1,4 @@
+using CoffeeShop.Payments.Features.DayClose;
 using CoffeeShop.Persistence;
 using CoffeeShop.Security;
 using Microsoft.AspNetCore.Builder;
@@ -217,7 +218,7 @@ internal static class DrawerEndpoints
     /// Opens a closed drawer again to enter paper sales of that day (T24); it must be counted again. Refused while its device
     /// has another open drawer.
     /// </summary>
-    private static async Task<IResult> ReopenAsync(Guid id, PaymentsDbContext db, CancellationToken ct)
+    private static async Task<IResult> ReopenAsync(Guid id, PaymentsDbContext db, DayCloseService days, CancellationToken ct)
     {
         if (await db.DrawerSessions.SingleOrDefaultAsync(s => s.Id == id, ct) is not { } session)
         {
@@ -227,6 +228,13 @@ internal static class DrawerEndpoints
         if (session.IsOpen)
         {
             return TypedResults.Ok(await ResponseAsync(db, session, ct));
+        }
+
+        var date = (await days.StoreAsync(session.StoreId, ct)).BusinessDate(session.OpenedAt);
+        if (await days.IsClosedAsync(date, ct))
+        {
+            return TypedResults.Problem(
+                $"{date:yyyy-MM-dd} is closed; an owner reopens the day first.", statusCode: StatusCodes.Status409Conflict, type: DayCloseEndpoints.DayClosed);
         }
 
         session.ClosedAt = null;
