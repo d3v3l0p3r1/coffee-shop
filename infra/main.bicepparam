@@ -5,6 +5,8 @@ param ownerEmail = readEnvironmentVariable('COFFEESHOP_OWNER_EMAIL', 'owner@exam
 param postgresAdminObjectId = readEnvironmentVariable('COFFEESHOP_PG_ADMIN_OBJECT_ID', '00000000-0000-0000-0000-000000000000')
 param postgresAdminPrincipalName = readEnvironmentVariable('COFFEESHOP_PG_ADMIN_NAME', 'owner@example.com')
 param postgresAdminPrincipalType = 'User'
+// After a point-in-time restore (runbook postgres-pitr-restore): the restored server's name. Empty: the original.
+param postgresServerName = readEnvironmentVariable('COFFEESHOP_PG_SERVER_NAME', '')
 
 // First provision: a public placeholder (no /alive, /health). T12 deploys the real image by digest.
 param hostImage = readEnvironmentVariable('COFFEESHOP_HOST_IMAGE', 'mcr.microsoft.com/dotnet/samples:aspnetapp')

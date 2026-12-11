@@ -27,6 +27,8 @@ param bindCertificate bool = false
 @description('PWA images (T32), e.g. <registry>/coffeeshop/pos@sha256:... . The first run may use the public placeholder.')
 param posImage string = hostImage
 param adminImage string = hostImage
+@description('PostgreSQL server name. Empty: psql-coffeeshop-<suffix>. After a point-in-time restore (T34), the restored server, so a deployment keeps the host on it.')
+param postgresServerName string = ''
 @description('Turn off only if Event Hubs Standard rejects the idempotent producer (T08 open point).')
 param kafkaIdempotence bool = true
 @description('First day of the month the budget starts, yyyy-MM-01. Keep it fixed so re-runs are no-ops.')
@@ -101,7 +103,7 @@ module postgres 'modules/postgres.bicep' = {
   params: {
     location: location
     tags: tags
-    name: 'psql-coffeeshop-${suffix}'
+    name: empty(postgresServerName) ? 'psql-coffeeshop-${suffix}' : postgresServerName
     subnetId: network.outputs.pgSubnetId
     privateDnsZoneId: network.outputs.pgDnsZoneId
     adminObjectId: postgresAdminObjectId

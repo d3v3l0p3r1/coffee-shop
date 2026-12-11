@@ -48,6 +48,8 @@ public static class MessagingExtensions
         services.AddHostedService<OutboxRelays>();
         services.TryAddSingleton(sp => new DeadLetterReplayer(
             sp.GetRequiredService<KafkaClientFactory>(), sp.GetRequiredService<IKafkaProducer>(), sp.GetRequiredService<ILogger<DeadLetterReplayer>>()));
+        services.TryAddSingleton(sp => new ConsumerGroupRewinder(
+            sp.GetRequiredService<KafkaClientFactory>(), sp.GetServices<HandlerRegistration>(), sp.GetRequiredService<ILogger<ConsumerGroupRewinder>>()));
         services.AddHostedService<KafkaTopicInitializer>();
         services.TryAddSingleton<KafkaHealthCheck>();
         services.TryAddSingleton(sp => new ConsumerTopology(sp.GetServices<HandlerRegistration>()));

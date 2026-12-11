@@ -10,7 +10,7 @@ aliases:
 
 # Go-live hardening
 
-How the one Azure environment from [[infra/README|T11]] is made ready to serve the shop (task [[docs/plan/tasks/T32-go-live-hardening|T32]], plan §9, §10, §14, §16). Everything below is either in the Bicep or a check to run once before go-live (T35). The security checklist the owner signs is [[docs/go-live/security-checklist|security checklist]]. Back to [[docs/README|docs]].
+How the one Azure environment from [[infra/README|T11]] is made ready to serve the shop (task [[docs/plan/tasks/T32-go-live-hardening|T32]], plan §9, §10, §14, §16). Everything below is either in the Bicep or a check to run once before go-live (T35). The security checklist the owner signs is [[docs/go-live/security-checklist|security checklist]]. Data retention and backups (T34): [[docs/go-live/data-retention|data retention]], with the monthly [[docs/go-live/restore-drills|restore drills]]. Back to [[docs/README|docs]].
 
 ## 1. Production settings (acceptance criterion 1)
 

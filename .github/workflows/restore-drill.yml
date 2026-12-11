@@ -1,0 +1,49 @@
+name: Restore drill reminder
+
+# T34: the monthly restore test. On the first Monday of every month this opens a GitHub issue with the drill
+# checklist (docs/runbooks/postgres-pitr-restore.md, "Monthly restore drill"), assigned to the repository owner.
+# Cron cannot say "first Monday", so it runs on days 1 to 7 and only acts on the Monday. Nothing touches Azure.
+on:
+  schedule:
+    - cron: "0 14 1-7 * *" # 09:00 / 10:00 in New York
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  open-issue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Open the drill issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          if [ "$MANUAL" != "true" ] && [ "$(date -u +%u)" != "1" ]; then
+            echo "Not the first Monday of the month."
+            exit 0
+          fi
+
+          title="Monthly restore drill $(date -u +%Y-%m)"
+          open=$(gh api "repos/$REPO/issues?state=open&per_page=100" --jq "[.[] | select(.title == \"$title\")] | length")
+          if [ "$open" != "0" ]; then
+            echo "Already open: $title"
+            exit 0
+          fi
+
+          cat > body.md <<'EOF'
+          The monthly restore test (T34). Procedure: `docs/runbooks/postgres-pitr-restore.md`, section *Monthly restore drill*. About 1 hour; it can run during opening hours, since the drill only reads.
+
+          - [ ] Pick T in the last 24 hours; note the row count of `payments.payments` with `created_at <= T`
+          - [ ] Restore the server to T as `<server>-drill-<yyyymm>`; note how long until it is ready (target: under 1 hour)
+          - [ ] Dry run of the one-module restore against it: `infra/scripts/restore-module.sh payments <drill server>`; the restored row count matches
+          - [ ] Retention jobs logged in the last 7 days (query in `docs/go-live/data-retention.md`)
+          - [ ] Delete the drill server
+          - [ ] Add a row to `docs/go-live/restore-drills.md` and close this issue
+          EOF
+
+          gh api "repos/$REPO/issues" -f title="$title" -F body=@body.md -f "assignees[]=$OWNER" --jq .html_url

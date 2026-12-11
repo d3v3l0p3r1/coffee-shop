@@ -80,7 +80,7 @@ dotnet format CoffeeShop.slnx --verify-no-changes
 
 A change to one module runs that module's tests, the tests of modules that reference its `.Contracts`, the host tests and the AppHost end-to-end scenarios; a change to `BuildingBlocks`, `Host`, `AppHost`, build files or the workflow runs everything. Mark tests that need Docker with `[Trait("Category", "Integration")]`.
 
-`.github/workflows/nightly.yml` runs the Playwright UI suite (`tests/E2E`) every night at 07:00 UTC and on demand before a release. Load and the manual resilience checks run by hand before go-live: [tests/Load/README.md](tests/Load/README.md).
+`.github/workflows/nightly.yml` runs the Playwright UI suite (`tests/E2E`) every night at 07:00 UTC and on demand before a release. Load and the manual resilience checks run by hand before go-live: [tests/Load/README.md](tests/Load/README.md). `.github/workflows/restore-drill.yml` opens the monthly restore-drill issue on the first Monday of each month ([docs/go-live/restore-drills.md](docs/go-live/restore-drills.md)).
 
 Branch protection (repo settings): require `build`, `unit`, `integration`, `contracts`, `deps`, `commits` (skipped jobs count as passed); enable secret scanning and push protection.
 

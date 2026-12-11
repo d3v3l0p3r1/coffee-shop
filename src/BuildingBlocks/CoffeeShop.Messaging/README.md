@@ -93,6 +93,10 @@ Consumer lag (T31), gauges per running group, tag `module`: `messaging.consumer.
 
 [[tools/DlqReplay/README|tools/DlqReplay]] (`DeadLetterReplayer`). See [[docs/runbooks/dlq-replay|DLQ replay runbook]].
 
+## Rewinding a consumer group (T34)
+
+`ConsumerGroupRewinder.RewindAsync(group, time, ct)` commits, for every partition of the group's topics and `platform.retry.v1`, the offset of the first message at or after `time`, where that is behind the committed offset. Used by `CoffeeShop.Host restore-module --rewind-consumers-to` after a module's schema was restored to that time: the module handles again what it got since, and its inbox drops what it still knows. Kafka refuses the commit while the group has members, so the host must be stopped. Retention messages of the outbox relay start with `Retention:` ([[docs/go-live/data-retention|data retention]]).
+
 ## Key files
 
 | File | Role |
@@ -113,5 +117,6 @@ Consumer lag (T31), gauges per running group, tag `module`: `messaging.consumer.
 | `SnapshotReader.cs` | `ISnapshotReader`, `SnapshotMessage`: read a compacted topic to its current end (T18) |
 | `MessagingTelemetry.cs` | ActivitySource and Meter |
 | `DeadLetterReplayer.cs` | list and replay DLQ messages by filter |
+| `ConsumerGroupRewinder.cs` | T34: moves a module's consumer group back to a time on all its topics (only back, never forward; group must be empty), after `restore-module` |
 
 Tests: `CoffeeShop.Messaging.Tests` in [[tests/Integration/README|tests/Integration]] (Docker). Test helpers for modules: [[src/BuildingBlocks/CoffeeShop.Messaging.Testing/README|Messaging.Testing]].
