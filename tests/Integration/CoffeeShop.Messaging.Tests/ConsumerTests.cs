@@ -110,6 +110,38 @@ public sealed class ConsumerTests(KafkaFixture kafka)
     }
 
     [Fact]
+    public async Task A_rewound_group_handles_again_only_what_came_after_the_time()
+    {
+        var run = NewRun();
+        DateTimeOffset restoreTime;
+        using (var first = Host(run, groups: ["a"]))
+        {
+            await first.StartAsync(Ct);
+            await PublishAsync(first, new Ping(run, 1) { StoreId = Guid.CreateVersion7() });
+            await PublishAsync(first, new Ping(run, 2) { StoreId = Guid.CreateVersion7() });
+            await Until(() => Handled(first, run).Count == 2);
+            await Task.Delay(TimeSpan.FromSeconds(1.5), Ct);
+            restoreTime = DateTimeOffset.UtcNow;
+            await Task.Delay(TimeSpan.FromSeconds(1.5), Ct);
+            await PublishAsync(first, new Ping(run, 3) { StoreId = Guid.CreateVersion7() });
+            await Until(() => Handled(first, run).Count == 3);
+            await first.StopAsync(Ct);
+
+            var moved = await first.Services.GetRequiredService<ConsumerGroupRewinder>().RewindAsync($"a-{run}", restoreTime, Ct);
+            Assert.Contains(moved, m => m.Topic == "barista.ticket-events.v1" && m.From == m.To + 1);
+            Assert.DoesNotContain(moved, m => m.From <= m.To); // only back, never forward
+            await Assert.ThrowsAsync<InvalidOperationException>(() => first.Services.GetRequiredService<ConsumerGroupRewinder>().RewindAsync("nobody", restoreTime, Ct));
+        }
+
+        using var second = Host(run, groups: ["a"]);
+        await second.StartAsync(Ct);
+        await Until(() => Handled(second, run).Count == 1);
+        await Task.Delay(TimeSpan.FromSeconds(2), Ct);
+        Assert.Equal([3], Handled(second, run).Select(h => h.Event.Number));
+        await second.StopAsync(Ct);
+    }
+
+    [Fact]
     public async Task A_message_whose_handler_was_interrupted_is_delivered_again()
     {
         var run = NewRun();

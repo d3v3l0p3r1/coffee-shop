@@ -28,7 +28,7 @@ Coffee shop platform: a **.NET 10 modular monolith** (one deployable, `CoffeeSho
 | Module template | [[templates/README\|templates]] | `dotnet new coffeeshop-module` |
 | Tools | [[tools/DlqReplay/README\|DlqReplay]], [[tools/DevSeed/README\|DevSeed]] | replay dead-lettered messages; demo menu and staff for a local POS |
 | Infrastructure | [[infra/README\|infra]] | Bicep for Azure |
-| Docs | [[docs/README\|docs]] | plan, 44 task specs, decisions, ADRs, runbooks, go-live hardening and security checklist |
+| Docs | [[docs/README\|docs]] | plan, 44 task specs, decisions, ADRs, runbooks, go-live hardening, security checklist, data retention and restore drills |
 
 ## Rules that CI enforces
 
@@ -47,7 +47,7 @@ dotnet format CoffeeShop.slnx --verify-no-changes
 aspire run                                           # or: dotnet run --project src/AppHost/CoffeeShop.AppHost (needs Docker)
 ```
 
-CI (`.github/workflows/pr.yml`) runs on every PR: `build` (Release + format), `unit` (architecture and module tests, coverage), `integration` and `contracts` for what changed (`.github/scripts/plan-tests.sh`), `infra` (Bicep build and lint when `infra/` changed), `deps` (vulnerable packages), `commits` (conventional PR title), optional `codeql`. Details in the [[README|root README]]. Tests that need Docker carry `[Trait("Category", "Integration")]`. `nightly.yml` runs the Playwright UI suite every night. `deploy.yml` ships every merge to `main` to Azure (image, migrate job, candidate revision, smoke test, traffic switch; see [[infra/README|infra]]). `.github/` also holds the Claude Code workflows, Dependabot config, CODEOWNERS (building blocks, `.Contracts`, `infra/` and `.github/` need the owner) and the PR template. `.mcp.json` configures the SharpLens MCP server for C# navigation.
+CI (`.github/workflows/pr.yml`) runs on every PR: `build` (Release + format), `unit` (architecture and module tests, coverage), `integration` and `contracts` for what changed (`.github/scripts/plan-tests.sh`), `infra` (Bicep build and lint when `infra/` changed), `deps` (vulnerable packages), `commits` (conventional PR title), optional `codeql`. Details in the [[README|root README]]. Tests that need Docker carry `[Trait("Category", "Integration")]`. `nightly.yml` runs the Playwright UI suite every night; `restore-drill.yml` opens the monthly restore-drill issue. `deploy.yml` ships every merge to `main` to Azure (image, migrate job, candidate revision, smoke test, traffic switch; see [[infra/README|infra]]). `.github/` also holds the Claude Code workflows, Dependabot config, CODEOWNERS (building blocks, `.Contracts`, `infra/` and `.github/` need the owner) and the PR template. `.mcp.json` configures the SharpLens MCP server for C# navigation.
 
 ## Working on a task
 

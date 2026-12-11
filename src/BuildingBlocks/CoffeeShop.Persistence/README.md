@@ -23,6 +23,7 @@ Shared EF Core + Npgsql setup so every module follows the data rules (plan §8.4
 | `OutboxMessage`, `ProcessedMessage` | `outbox_messages` and `processed_messages` in every module schema (T09). Written by `IEventPublisher` and the inbox in `CoffeeShop.Messaging`, not by hand. |
 | `OutboxSignal` | Wakes the module's outbox relay when a transaction that wrote outbox rows commits. |
 | `MigrationRunner` | Behind `CoffeeShop.Host migrate [--module <name>]`. After a module's migrations it runs the module's `IModuleDataSeed`s. |
+| `ModuleRestore` (T34) | `RestoreAsync(source, target, schema, apply, …)`: replaces one module schema's rows in the target with the source's (a PITR-restored server), in one transaction: the target rows are first copied to `<schema>_pre_restore_<yyyyMMddHHmm>`, the tables truncated and filled with binary `COPY` in foreign-key order, sequences set; row counts checked after. Refuses different migration histories and self-referencing tables. Returns a `RestoreReport` (row counts per table). Behind `CoffeeShop.Host restore-module`. |
 | `IModuleDataSeed` | Idempotent reference data written by `migrate` through module code (audited, events via the outbox), e.g. Catalog's first store (T17). Register as a singleton. |
 | `PostgresDataSources` | Builds every Npgsql data source. With `Postgres:EntraAuth=true` (Azure) the password is an Entra ID token of the managed identity (`AZURE_CLIENT_ID`), refreshed before it expires; the connection string carries no password (T11). |
 

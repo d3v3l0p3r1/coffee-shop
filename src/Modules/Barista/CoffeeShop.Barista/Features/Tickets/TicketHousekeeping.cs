@@ -65,9 +65,14 @@ internal sealed partial class TicketHousekeeping(
 
         var purgeBefore = now - options.Value.Retention;
         var purged = await db.Tickets.IgnoreQueryFilters().Where(t => t.ReceivedAt < purgeBefore).ExecuteDeleteAsync(ct);
-        if (done > 0 || purged > 0)
+        if (done > 0)
         {
-            LogRound(logger, done, purged);
+            LogDone(logger, done);
+        }
+
+        if (purged > 0)
+        {
+            LogPurged(logger, purged, options.Value.Retention); // retention evidence (T34): Information, so it reaches Log Analytics
         }
 
         return (done, purged);
@@ -85,8 +90,11 @@ internal sealed partial class TicketHousekeeping(
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Ticket housekeeping: {Done} done, {Purged} deleted")]
-    private static partial void LogRound(ILogger logger, int done, int purged);
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Ticket housekeeping: {Done} done")]
+    private static partial void LogDone(ILogger logger, int done);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Retention: deleted {Count} barista tickets older than {Retention}")]
+    private static partial void LogPurged(ILogger logger, int count, TimeSpan retention);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Ticket housekeeping failed")]
     private static partial void LogFailed(ILogger logger, Exception exception);

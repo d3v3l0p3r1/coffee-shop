@@ -184,7 +184,7 @@ internal sealed partial class OutboxRelay(
     [LoggerMessage(Level = LogLevel.Error, Message = "Outbox relay {Schema} failed, retrying in {Backoff}")]
     private static partial void LogRelayError(ILogger logger, Exception exception, string schema, TimeSpan backoff);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Outbox relay {Schema}: deleted {Count} old outbox/inbox rows")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Retention: outbox relay {Schema} deleted {Count} old outbox/inbox rows")]
     private static partial void LogCleaned(ILogger logger, string schema, int count);
 }
 

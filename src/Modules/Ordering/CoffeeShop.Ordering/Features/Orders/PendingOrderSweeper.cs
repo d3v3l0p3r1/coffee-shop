@@ -54,9 +54,13 @@ internal sealed partial class PendingOrderSweeper(
             }
 
             var labelCutoff = now - options.Value.TicketLabelRetention;
-            await db.Orders.IgnoreQueryFilters()
+            var erased = await db.Orders.IgnoreQueryFilters()
                 .Where(o => o.TicketLabel != null && o.CreatedAt < labelCutoff)
                 .ExecuteUpdateAsync(s => s.SetProperty(o => o.TicketLabel, (string?)null), ct);
+            if (erased > 0)
+            {
+                LogLabelsErased(logger, erased, options.Value.TicketLabelRetention); // retention evidence (T34)
+            }
         }
 
         if (cancelled > 0)
@@ -105,6 +109,9 @@ internal sealed partial class PendingOrderSweeper(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Cancelled {Count} unpaid orders after the payment timeout")]
     private static partial void LogCancelled(ILogger logger, int count);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Retention: erased {Count} ticket labels older than {Retention}")]
+    private static partial void LogLabelsErased(ILogger logger, int count, TimeSpan retention);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Pending order sweep failed")]
     private static partial void LogFailed(ILogger logger, Exception exception);

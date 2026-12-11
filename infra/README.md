@@ -26,7 +26,7 @@ Layout: `main.bicep` + `main.bicepparam` (entry point), [[infra/modules/README|m
 | `storage` | StorageV2 LRS, shared keys off; `menu-images`, `receipts` (lifecycle: Cool after 30 days, Archive after 365, deleted after 7 years), `exports`; Blob Data Contributor for the host |
 | `containerapps-env` | Consumption environment in the VNet |
 | `app` | `ca-coffeeshop-host`: 0.5 vCPU / 1 GiB, external ingress, probes `/alive` + `/health`, multiple revisions, 0–1 replicas with a KEDA cron rule for opening hours. T32: `ca-coffeeshop-pos` and `ca-coffeeshop-admin` (the PWA hosts): 0.25 vCPU / 0.5 GiB, single revision, 0–1 replicas on HTTP only, identity `id-coffeeshop-web` with AcrPull only; their settings (API address, Entra authority, client id, scope) come from the Bicep |
-| `job` | `job-coffeeshop-migrate` (`migrate`) and `job-coffeeshop-pg-bootstrap` (`bootstrap-db`), manual |
+| `job` | `job-coffeeshop-migrate` (`migrate`; `scripts/restore-module.sh` starts it with `restore-module`, T34) and `job-coffeeshop-pg-bootstrap` (`bootstrap-db`), manual |
 | `comms` | Communication Services + Azure-managed email domain (receipts, T26); the host has "Communication and Email Service Owner" and gets `Email__Sender` from the `senderAddress` output |
 | `budget` | Subscription budget $100/month: 50/80/100% actual, 100% forecast |
 | `workbook` | Azure Workbook *Coffee shop operations* (T31): orders per hour, payment success rate, order-to-ready p50/p95, consumer lag, DLQ, outbox age, errors and 5xx per module, availability, Postgres CPU/connections/storage. Layout in `modules/workbook.json` |
@@ -55,6 +55,8 @@ az deployment group create -g rg-coffeeshop-prod -p infra/main.bicepparam
 az containerapp job start -n job-coffeeshop-pg-bootstrap -g rg-coffeeshop-prod   # once: host role + grants
 az containerapp job start -n job-coffeeshop-migrate -g rg-coffeeshop-prod        # T12 does this on every deploy
 ```
+
+After a point-in-time restore of Postgres (T34) set `COFFEESHOP_PG_SERVER_NAME` to the restored server before any deployment (parameter `postgresServerName`; empty means `psql-coffeeshop-<suffix>`), see [[docs/runbooks/postgres-pitr-restore|PITR runbook]].
 
 CORS origins of the PWAs (T15): by default the two PWA apps' own origins (their custom domains when set); `COFFEESHOP_PWA_ORIGINS` overrides them. PWA images: `COFFEESHOP_POS_IMAGE`, `COFFEESHOP_ADMIN_IMAGE` (placeholder until the first Deploy run, like the host). Their Entra client ids: `COFFEESHOP_ENTRA_POS_CLIENT_ID`, `COFFEESHOP_ENTRA_ADMIN_CLIENT_ID` (printed by `setup-entra.sh`).
 
