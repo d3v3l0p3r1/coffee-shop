@@ -11,7 +11,8 @@ namespace CoffeeShop.Pos.E2ETests;
 /// The counter POS in a browser against the real local system (T20 acceptance 6): PIN, the for here / to go step,
 /// an item with modifiers, the server's quote, creating and paying the order (card on the fake reader), the ticket on
 /// the barista display within 2 s, and status updates pushed to the orders list. Cash (T24): rounded down to the
-/// nickel, the drawer opened from the tender screen, the change, and the drawer's expected cash.
+/// nickel, the drawer opened from the tender screen, the change, and the drawer's expected cash. Refunds (T25, T33): a
+/// cashier cannot refund; a manager signing in on the register with their PIN refunds the card.
 /// </summary>
 [Trait("Category", "E2E")]
 public sealed class PosTests(PosApp pos)
@@ -109,6 +110,39 @@ public sealed class PosTests(PosApp pos)
         await page.ClickAsync("[data-test=receipt-none]");
         await page.ClickAsync("[data-test=nav-drawer]");
         await Expect(page.Locator("[data-test=drawer-expected]")).ToHaveTextAsync("103.80");
+    }
+
+    [Fact]
+    public async Task A_cashier_cannot_refund_and_a_manager_signing_in_with_a_pin_refunds_the_card()
+    {
+        var page = await pos.NewTabletAsync();
+        await SignInAsync(page, "Alex", "1234");
+        await page.ClickAsync("[data-test=mode-to-go]");
+        await page.ClickAsync("[data-test='item-Americano']");
+        await page.ClickAsync("[data-test='size-S']");
+        await page.ClickAsync("[data-test=modifier-add]");
+        await Expect(page.Locator("[data-test=total]")).ToHaveTextAsync("3.81");
+        await page.ClickAsync("[data-test=pay-card]");
+        await Expect(page.Locator("[data-test=paid]")).ToContainTextAsync("paid");
+        var number = int.Parse((await page.TextContentAsync("[data-test=paid]"))!.Split('#', ' ')[2], System.Globalization.CultureInfo.InvariantCulture);
+        await page.ClickAsync("[data-test=receipt-none]");
+
+        // A cashier sees no Refund button, and the refund screen asks for a manager.
+        await page.ClickAsync("[data-test=nav-orders]");
+        var row = page.Locator($"[data-test='order-{number}']");
+        await Expect(row.Locator("[data-test=order-status]")).ToHaveTextAsync("Paid");
+        await Expect(row.Locator("[data-test=order-refund]")).ToHaveCountAsync(0);
+
+        // The manager signs in on the same register with their PIN and refunds the whole order to the card.
+        await page.ClickAsync("[data-test=lock]");
+        await SignInAsync(page, "Morgan", PosDemo.Staff.Single(s => s.Name == "Morgan").Pin);
+        await page.ClickAsync("[data-test=nav-orders]");
+        await row.Locator("[data-test=order-refund]").ClickAsync();
+        await Expect(page.Locator("[data-test=refund-page]")).ToContainTextAsync($"#{number}");
+        await page.Locator("input[data-test=refund-reason], [data-test=refund-reason] input").First.FillAsync("Customer changed their mind");
+        await Expect(page.Locator("[data-test=refund-submit]")).ToContainTextAsync("3.81");
+        await page.ClickAsync("[data-test=refund-submit]");
+        await Expect(page.Locator("[data-test=refund-result]")).ToContainTextAsync("3.81");
     }
 
     [Fact]

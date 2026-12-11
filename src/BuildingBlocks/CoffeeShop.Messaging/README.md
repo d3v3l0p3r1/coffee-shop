@@ -70,6 +70,7 @@ Test helpers in `CoffeeShop.Messaging.Testing`: `db.ShouldHavePublishedAsync<TEv
 | `CreateTopics` | `false` | Development: create every `TopicCatalog` topic at startup. The AppHost sets it. |
 | `OutboxRelay` | `true` | Run the outbox relays in this process. |
 | `Consumers` | `true` | Run the module consumers in this process. Module tests without Kafka set `false` and drive handlers through `HandlerHarness`. |
+| `ConsumerRejoinTimeout` | `1m` | A consumer out of its group this long while a broker is up is closed and created again (see below). |
 | `OutboxPollInterval`, `OutboxBatchSize` | `1s`, `100` | Fallback poll and rows per relay transaction. |
 | `OutboxRetention`, `InboxRetention` | `7d`, `30d` | Cleanup of sent outbox rows and inbox rows. |
 
@@ -79,12 +80,13 @@ Test helpers in `CoffeeShop.Messaging.Testing`: `db.ShouldHavePublishedAsync<TEv
 - Per message: unknown `ce_type` → commit and skip. Invalid JSON or `NonRetryableException` → `platform.dlq.v1` at once. Other failures → in-process retries → `platform.retry.v1` (`x-target-group`, `x-attempt`, `x-not-before`, origin headers) → DLQ after the last round, with `x-error-type` and `x-error-message` (1 KB max).
 - A retry message that is not yet due pauses its partition and is read again when due; the consumer keeps handling its other partitions.
 - The offset is committed only after the handler finished or the message was handed to retry/DLQ, so a crash re-delivers.
+- Group membership watch (T33): each consumer reads its own librdkafka statistics every 10 s (`GroupMembershipWatch`). If it is not a steady member (`cgrp.state` `up`, `join_state` `steady`, partitions or not) for `ConsumerRejoinTimeout` while a broker is up, the loop logs `out of the group (…) … creating the consumer again`, counts `messaging.consumer.restarts`, closes the client and subscribes with a new one from the committed offsets. Why: after a broker freeze the coordinator can reload its groups while a member is between JoinGroup and SyncGroup, and librdkafka then sometimes never finishes the join; the consumer kept polling and got nothing (the Kafka-outage test in [[tests/Integration/CoffeeShop.AppHost.Tests/Scenarios/README|Scenarios]] caught it).
 - Each handler runs in its own DI scope through the inbox; `MessageContext` is also available from the scoped `MessageContextAccessor`, and the scope's current store is the event's store.
 
 ## Telemetry
 
 ActivitySource and Meter `CoffeeShop.Messaging` (picked up by ServiceDefaults' `CoffeeShop.*`). Producer spans inject `traceparent`; consumer spans (`<topic> process`, kind Consumer) continue the trace and carry the messaging semantic-convention tags plus `module`.
-Counters: `messaging.produced`, `messaging.consumed`, `messaging.failures`, `messaging.retry.count`, `messaging.dlq.count`; histogram `messaging.handler.duration`.
+Counters: `messaging.produced`, `messaging.consumed`, `messaging.failures`, `messaging.retry.count`, `messaging.dlq.count`, `messaging.consumer.restarts`; histogram `messaging.handler.duration`.
 Consumer lag (T31), gauges per running group, tag `module`: `messaging.consumer.lag` (messages behind, from the high watermark Kafka reports with each fetch) and `messaging.consumer.lag_seconds` (how long the group has been behind since it was last caught up on a partition, or since its last successful poll when that is longer: a stuck handler, a dead loop or a broker/auth error all count). Paused retry partitions are not lag. The alert fires above 60 s in opening hours ([[docs/runbooks/kafka-consumer-stuck|runbook]]).
 
 ## DLQ replay
@@ -102,6 +104,7 @@ Consumer lag (T31), gauges per running group, tag `module`: `messaging.consumer.
 | `Outbox/OutboxRelay.cs` | `OutboxRelay` per module DbContext, `OutboxRelays` host service: send, cleanup, gauges |
 | `Outbox/Inbox.cs` | runs a handler in a transaction guarded by `processed_messages` |
 | `ModuleConsumer.cs` | one consumer per group: dispatch by `ce_type`, retries, retry topic, DLQ, partition pause |
+| `GroupMembershipWatch.cs` | notices a consumer that stays out of its group (from the client statistics) |
 | `ConsumerLag.cs` | lag of one group (messages and seconds) for the lag gauges in `MessagingTelemetry.cs` |
 | `RetryHeaders.cs` | `x-target-group`, `x-attempt`, `x-not-before`, `x-error-*` |
 | `KafkaOptions.cs` / `KafkaClientFactory.cs` | config and auth (None, ConnectionString, EntraId) |

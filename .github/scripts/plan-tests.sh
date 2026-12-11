@@ -8,6 +8,8 @@
 #   - BuildingBlocks, Host, AppHost, ServiceDefaults, tests/Integration, build files or this workflow → everything.
 #   - A module change → that module's tests, the tests of every module that references its .Contracts,
 #     and the host tests (the host composes all modules). Other modules' tests do not run.
+#   - Any other code change under src/ (a module, the PWAs) → also the end-to-end suite on the AppHost (T33:
+#     the 7 counter scenarios and the Kafka-outage and host-kill checks, about 5 minutes).
 #   - Docs-only changes → no integration tests.
 set -euo pipefail
 
@@ -45,6 +47,11 @@ else
   if [[ -n "$modules" ]] || grep -q '^infra/topics\.json$' <<< "$changed"; then
     projects+=$'\n'"tests/Integration/CoffeeShop.Host.Tests/CoffeeShop.Host.Tests.csproj"
   fi
+fi
+
+# T33: end-to-end scenarios on every code change in src/ (README notes alone do not count)
+if grep -E '^src/' <<< "$changed" | grep -qvE '\.md$'; then
+  projects+=$'\n'"tests/Integration/CoffeeShop.AppHost.Tests/CoffeeShop.AppHost.Tests.csproj"
 fi
 
 projects=$(grep -v '^$' <<< "$projects" | sort -u | tr '\n' ' ' | sed 's/ $//' || true)

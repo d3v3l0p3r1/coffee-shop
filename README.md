@@ -28,8 +28,9 @@ src/
     CoffeeShop.<Name>.Tests/
 tests/Contracts/                   event schemas (schemas/*.json) + compatibility and round-trip tests
 tests/Architecture/                module rules (run on every PR) + a deliberately broken fixture module
-tests/Integration/                 host, persistence and Kafka messaging tests (Testcontainers) and the Aspire smoke test
-tests/Web/, tests/E2E/             PWA bUnit tests (CI) and Playwright tests against Aspire (local, T33 adds CI)
+tests/Integration/                 host, persistence and Kafka messaging tests (Testcontainers) and the Aspire end-to-end scenarios
+tests/Web/, tests/E2E/             PWA bUnit tests (CI) and Playwright tests against Aspire (nightly)
+tests/Load/                        k6 load test and the resilience runbook (before go-live and major releases)
 templates/module/                  `dotnet new coffeeshop-module` template
 tools/DlqReplay/                   list / replay platform.dlq.v1 (docs/runbooks/dlq-replay.md)
 tools/DevSeed/                     demo menu and staff for a local POS
@@ -71,13 +72,15 @@ dotnet format CoffeeShop.slnx --verify-no-changes
 |---|---|---|
 | `build` | Release build (warnings are errors) + `dotnet format --verify-no-changes` | always |
 | `unit` | architecture tests + module tests without `Category=Integration`; TRX results and a coverage summary (not blocking) | always |
-| `integration` | `tests/Integration/*` and module tests with `Category=Integration` (Testcontainers) | only for what changed, see `.github/scripts/plan-tests.sh` |
+| `integration` | `tests/Integration/*` and module tests with `Category=Integration` (Testcontainers); the AppHost end-to-end scenarios (T33) | only for what changed, see `.github/scripts/plan-tests.sh`; the end-to-end scenarios on any code change in `src/` |
 | `contracts` | event schema compatibility (`tests/Contracts`) | a `.Contracts` project, `Messaging.Abstractions` or `tests/Contracts` changed |
 | `deps` | `dotnet list package --vulnerable --include-transitive`; fails on High/Critical | always |
 | `commits` | PR title is a conventional commit (squash merges use it) | always |
 | `codeql` | CodeQL for C# | when the repository variable `CODE_SCANNING=true` (private repos need GitHub Code Security) |
 
-A change to one module runs that module's tests, the tests of modules that reference its `.Contracts`, and the host tests; a change to `BuildingBlocks`, `Host`, `AppHost`, build files or the workflow runs everything. Mark tests that need Docker with `[Trait("Category", "Integration")]`.
+A change to one module runs that module's tests, the tests of modules that reference its `.Contracts`, the host tests and the AppHost end-to-end scenarios; a change to `BuildingBlocks`, `Host`, `AppHost`, build files or the workflow runs everything. Mark tests that need Docker with `[Trait("Category", "Integration")]`.
+
+`.github/workflows/nightly.yml` runs the Playwright UI suite (`tests/E2E`) every night at 07:00 UTC and on demand before a release. Load and the manual resilience checks run by hand before go-live: [tests/Load/README.md](tests/Load/README.md).
 
 Branch protection (repo settings): require `build`, `unit`, `integration`, `contracts`, `deps`, `commits` (skipped jobs count as passed); enable secret scanning and push protection.
 

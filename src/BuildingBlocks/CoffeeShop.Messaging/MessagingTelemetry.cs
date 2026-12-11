@@ -23,6 +23,9 @@ internal static class MessagingTelemetry
 
     public static readonly Counter<long> DeadLettered = Meter.CreateCounter<long>("messaging.dlq.count", description: "Messages sent to the dead-letter topic");
 
+    public static readonly Counter<long> ConsumerRestarts = Meter.CreateCounter<long>(
+        "messaging.consumer.restarts", description: "Consumers created again because they stayed out of their group");
+
     public static readonly Histogram<double> HandlerDuration = Meter.CreateHistogram<double>("messaging.handler.duration", unit: "ms", description: "Handler duration");
 
     /// <summary>Last observed outbox backlog per module (schema), refreshed by each relay.</summary>
