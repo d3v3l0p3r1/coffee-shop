@@ -128,7 +128,8 @@ public sealed class ConsumerTests(KafkaFixture kafka)
             await first.StopAsync(Ct);
 
             var moved = await first.Services.GetRequiredService<ConsumerGroupRewinder>().RewindAsync($"a-{run}", restoreTime, Ct);
-            Assert.Contains(moved, m => m.Topic == "barista.ticket-events.v1" && m.From == m.To + 1);
+            // Back by ping 3 at least; other tests publish to the same topic in parallel, so maybe by more.
+            Assert.Contains(moved, m => m.Topic == "barista.ticket-events.v1" && m.From > m.To);
             Assert.DoesNotContain(moved, m => m.From <= m.To); // only back, never forward
             await Assert.ThrowsAsync<InvalidOperationException>(() => first.Services.GetRequiredService<ConsumerGroupRewinder>().RewindAsync("nobody", restoreTime, Ct));
         }
