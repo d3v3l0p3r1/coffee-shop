@@ -31,6 +31,12 @@ public static class CoffeeShopPolicies
     /// <summary>PosDevice, KdsDevice.</summary>
     public const string Device = nameof(Device);
 
+    /// <summary>A signed-in customer (T36).</summary>
+    public const string Customer = nameof(Customer);
+
+    /// <summary>A customer for themselves, or a Cashier (Manager, Owner) at the counter for a customer they looked up (T36).</summary>
+    public const string CustomerOrCashier = nameof(CustomerOrCashier);
+
     /// <summary>PosDevice, KdsDevice, Manager, Owner, Admin: read models both the shop devices and managers need (the menu).</summary>
     public const string DeviceOrManager = nameof(DeviceOrManager);
 
@@ -50,6 +56,8 @@ public static class CoffeeShopPolicies
         [Manager] = [CoffeeShopRoles.Manager, CoffeeShopRoles.Owner, CoffeeShopRoles.Admin],
         [Owner] = [CoffeeShopRoles.Owner, CoffeeShopRoles.Admin],
         [Device] = [CoffeeShopRoles.PosDevice, CoffeeShopRoles.KdsDevice],
+        [Customer] = [CoffeeShopRoles.Customer],
+        [CustomerOrCashier] = [CoffeeShopRoles.Customer, CoffeeShopRoles.Cashier, CoffeeShopRoles.Manager, CoffeeShopRoles.Owner],
         [DeviceOrManager] = [CoffeeShopRoles.PosDevice, CoffeeShopRoles.KdsDevice, CoffeeShopRoles.Manager, CoffeeShopRoles.Owner, CoffeeShopRoles.Admin],
     };
 

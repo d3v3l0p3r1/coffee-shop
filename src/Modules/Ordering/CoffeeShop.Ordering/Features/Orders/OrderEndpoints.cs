@@ -158,7 +158,8 @@ internal sealed class OrderDesk(
     OrderNotifications notifications,
     TimeProvider clock,
     IOptions<OrderingOptions> options,
-    OrderingMetrics metrics)
+    OrderingMetrics metrics,
+    IServiceProvider services)
 {
     public static IResult NoStore() => TypedResults.Problem(
         "The account has no store: device and staff accounts need the store attribute; owners send X-Store-Id.",
@@ -206,6 +207,12 @@ internal sealed class OrderDesk(
             return Fail(TypedResults.Problem("Discounts and paper-slip orders need a manager (role or override token).", statusCode: StatusCodes.Status403Forbidden));
         }
 
+        var (redemption, rewardError) = await LoyaltyRewards.CheckAsync(services, body, storeId, now, ct);
+        if (rewardError is not null)
+        {
+            return Fail(rewardError);
+        }
+
         if (await ReplicaStore.StoreAsync(db, storeId, ct) is not { } store)
         {
             return Fail(TypedResults.Problem("The store's settings have not reached Ordering yet.", statusCode: StatusCodes.Status409Conflict));
@@ -224,6 +231,18 @@ internal sealed class OrderDesk(
         }
 
         var result = OrderCalculator.Price(input, menu, store, businessDate);
+        if (redemption is not null && result.Order is { } plain)
+        {
+            // The reward is a discount like any other; pricing again keeps tax and rounding in one place.
+            var (rewarded, misfit) = LoyaltyRewards.Apply(input, plain, redemption);
+            if (misfit is not null)
+            {
+                return Fail(misfit);
+            }
+
+            result = OrderCalculator.Price(rewarded!, menu, store, businessDate);
+        }
+
         if (result.StoreProblem is { } problem)
         {
             return Fail(TypedResults.Problem(problem, statusCode: StatusCodes.Status409Conflict));
@@ -280,6 +299,7 @@ internal sealed class OrderDesk(
                 BusinessDate = priced.BusinessDate,
                 ConsumptionMode = body.ConsumptionMode,
                 CustomerId = body.CustomerId,
+                LoyaltyRedemptionId = body.LoyaltyRedemptionId,
                 TicketLabel = string.IsNullOrWhiteSpace(body.TicketLabel) ? null : body.TicketLabel.Trim(),
                 Subtotal = priced.Subtotal,
                 DiscountTotal = priced.DiscountTotal,

@@ -24,6 +24,9 @@ public static class CoffeeShopAuthentication
     /// <summary>JWT bearer scheme that validates Entra ID access tokens for <c>coffeeshop-api</c>.</summary>
     public const string EntraScheme = "Entra";
 
+    /// <summary>JWT bearer scheme that validates customer access tokens from the customer tenant (External ID, T36).</summary>
+    public const string CustomerScheme = "Customers";
+
     /// <summary>
     /// SignalR hubs (<c>/hubs/*</c>): browsers cannot set headers on a WebSocket, so the tokens may come as query
     /// parameters <c>access_token</c>, <c>staff_token</c> and <c>override_token</c> there, and only there.
@@ -48,7 +51,9 @@ public static class CoffeeShopAuthentication
         builder.Services.AddHttpContextAccessor();
         builder.Services.TryAddScoped<ICurrentUser, HttpCurrentUser>();
 
-        var entra = builder.Configuration.GetSection(SecurityOptions.SectionName).Get<SecurityOptions>()?.Entra ?? new EntraOptions();
+        var security = builder.Configuration.GetSection(SecurityOptions.SectionName).Get<SecurityOptions>() ?? new SecurityOptions();
+        var entra = security.Entra;
+        var customers = security.Customers;
         builder.Services
             .AddAuthentication(Scheme)
             .AddJwtBearer(EntraScheme, options =>
@@ -74,6 +79,17 @@ public static class CoffeeShopAuthentication
                         return Task.CompletedTask;
                     },
                 };
+            })
+            .AddJwtBearer(CustomerScheme, options =>
+            {
+                options.MapInboundClaims = false;
+                if (customers.Authority.Length > 0)
+                {
+                    options.Authority = customers.Authority;
+                }
+
+                options.TokenValidationParameters.ValidAudiences = customers.Audiences;
+                options.TokenValidationParameters.NameClaimType = CoffeeShopClaims.ObjectId;
             })
             .AddScheme<AuthenticationSchemeOptions, CoffeeShopAuthenticationHandler>(Scheme, configureOptions: null);
 

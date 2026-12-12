@@ -18,7 +18,7 @@ namespace CoffeeShop.Ordering.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("ordering")
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -99,6 +99,10 @@ namespace CoffeeShop.Ordering.Persistence.Migrations
                     b.Property<DateTimeOffset?>("InProgressAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("in_progress_at");
+
+                    b.Property<Guid?>("LoyaltyRedemptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("loyalty_redemption_id");
 
                     b.Property<int>("OrderNumber")
                         .HasColumnType("integer")

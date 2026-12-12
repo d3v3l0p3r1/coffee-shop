@@ -31,6 +31,9 @@ public interface ICurrentUser
     /// <summary>Manager who approved this request with an override token.</summary>
     Guid? OverrideStaffId { get; }
 
+    /// <summary>A customer from the customer tenant (T36); <see cref="UserObjectId"/> is their External ID object id.</summary>
+    bool IsCustomer => Roles.Contains(CoffeeShopRoles.Customer);
+
     /// <summary>The id recorded as actor: <see cref="StaffId"/>, else <see cref="UserObjectId"/>.</summary>
     string? ActorId => (StaffId ?? UserObjectId)?.ToString();
 

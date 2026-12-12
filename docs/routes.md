@@ -21,7 +21,7 @@ Every public path of `CoffeeShop.Host` and who owns it (task [[docs/plan/tasks/T
 | `/api/barista/**` | [[src/Modules/Barista/README\|Barista]] | signed in | |
 | `/hubs/kds` | Barista | signed in | SignalR (T19) |
 | `/api/inventory/**` | [[src/Modules/Inventory/README\|Inventory]] | signed in | |
-| `/api/loyalty/**` | [[src/Modules/Loyalty/README\|Loyalty]] | signed in | phase 2, off by default |
+| `/api/loyalty/**` | [[src/Modules/Loyalty/README\|Loyalty]] | signed in: customers (`/me`, rewards), cashiers (lookup, redeem), managers (`/admin/rewards`) | phase 2, off by default; customer tokens from Entra External ID (T36) |
 | `/api/notifications/**` | [[src/Modules/Notifications/README\|Notifications]] | signed in | phase 2, off by default |
 | `/api/<module>/_ping` | each enabled module | anonymous | deployment smoke test (T12) |
 | `/bff/pos/bootstrap` | host (composition) | role Device | menu, store, roster, server time from `ICatalogQueries`; ETag, 304 when unchanged |

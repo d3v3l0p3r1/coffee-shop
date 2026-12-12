@@ -12,5 +12,6 @@
     <ProjectReference Include="..\..\Catalog\CoffeeShop.Catalog.Contracts\CoffeeShop.Catalog.Contracts.csproj" />
     <ProjectReference Include="..\..\Payments\CoffeeShop.Payments.Contracts\CoffeeShop.Payments.Contracts.csproj" />
     <ProjectReference Include="..\..\Barista\CoffeeShop.Barista.Contracts\CoffeeShop.Barista.Contracts.csproj" />
+    <ProjectReference Include="..\..\Loyalty\CoffeeShop.Loyalty.Contracts\CoffeeShop.Loyalty.Contracts.csproj" />
   </ItemGroup>
 </Project>

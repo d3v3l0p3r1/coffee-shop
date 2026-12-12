@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using CoffeeShop.Catalog.Contracts.Events;
+using CoffeeShop.Loyalty.Contracts;
 using CoffeeShop.Messaging;
 using CoffeeShop.Messaging.Testing;
 using CoffeeShop.Modularity;
@@ -52,6 +53,9 @@ public sealed class OrderingApp : IAsyncLifetime
 
     internal FakeSnapshotReader Snapshot { get; } = new();
 
+    /// <summary>Stands in for the Loyalty module's query interface (T36): tests put redemptions in it.</summary>
+    internal FakeLoyaltyQueries Loyalty { get; } = new();
+
     internal IStaffTokenService Tokens => App.Services.GetRequiredService<IStaffTokenService>();
 
     public async ValueTask InitializeAsync()
@@ -70,6 +74,7 @@ public sealed class OrderingApp : IAsyncLifetime
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton<TimeProvider>(Clock);
         builder.Services.AddSingleton<ISnapshotReader>(Snapshot);
+        builder.Services.AddSingleton<ILoyaltyQueries>(Loyalty);
         builder.AddKafkaMessaging();
         builder.AddCoffeeShopAuthentication();
         builder.Services.UseFakeEntra();
@@ -186,4 +191,19 @@ internal sealed class FakeSnapshotReader : ISnapshotReader
 
         return _messages.Count;
     }
+}
+
+/// <summary>An in-memory <see cref="ILoyaltyQueries"/>: the redemptions a test adds.</summary>
+internal sealed class FakeLoyaltyQueries : ILoyaltyQueries
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, RedemptionDto> _redemptions = new();
+
+    public RedemptionDto Add(RedemptionDto redemption) => _redemptions[redemption.Id] = redemption;
+
+    public Task<RedemptionDto?> GetRedemptionAsync(Guid redemptionId, CancellationToken cancellationToken) =>
+        Task.FromResult(_redemptions.GetValueOrDefault(redemptionId));
+
+    public Task<ContactDto?> GetCustomerContactAsync(Guid customerId, CancellationToken cancellationToken) => Task.FromResult<ContactDto?>(null);
+
+    public Task<ContactDto?> GetGuestContactAsync(Guid orderId, CancellationToken cancellationToken) => Task.FromResult<ContactDto?>(null);
 }

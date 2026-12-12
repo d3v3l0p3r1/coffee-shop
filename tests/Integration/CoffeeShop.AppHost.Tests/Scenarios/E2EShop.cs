@@ -20,6 +20,8 @@ internal sealed class E2EShop : IDisposable
     public const decimal OpeningFloat = 100.00m;
     public const string Pin = "4821";
 
+    private static readonly string[] CustomerRoles = ["Customer"];
+
     /// <summary>Prices picked for the fake PSP's magic cents: Flat white to go totals 5.18 (an 18 % tip), Cortado 4.13 (declined).</summary>
     public static readonly IReadOnlyDictionary<string, decimal> Menu = new Dictionary<string, decimal>
     {
@@ -173,9 +175,18 @@ internal sealed class E2EShop : IDisposable
     /// Places an order once Ordering's copy of the menu and the store's tax rate have arrived over Kafka (the quote
     /// answers 409 or 503 until then, and a quote without the rate would be untaxed).
     /// </summary>
-    public async Task<JsonElement> PlaceAsync(string mode, params object[] lines)
+    public Task<JsonElement> PlaceAsync(string mode, params object[] lines) => PlaceAsync(customerId: null, mode, lines);
+
+    /// <summary>Places an order for a loyalty customer the register looked up (T36).</summary>
+    public Task<JsonElement> PlaceAsync(Guid? customerId, string mode, params object[] lines) => PlaceAsync(customerId, null, mode, lines);
+
+    /// <summary>Places an order for a loyalty customer with a reward they reserved (T36).</summary>
+    public Task<JsonElement> PlaceWithRewardAsync(Guid customerId, Guid loyaltyRedemptionId, string mode, params object[] lines) =>
+        PlaceAsync(customerId, loyaltyRedemptionId, mode, lines);
+
+    private async Task<JsonElement> PlaceAsync(Guid? customerId, Guid? loyaltyRedemptionId, string mode, object[] lines)
     {
-        var body = new { orderId = Guid.CreateVersion7(), consumptionMode = mode, lines };
+        var body = new { orderId = Guid.CreateVersion7(), consumptionMode = mode, customerId, lines, loyaltyRedemptionId };
         await UntilAsync(async () =>
         {
             using var response = await Pos.PostAsJsonAsync("/api/ordering/orders/quote", body, Ct);
@@ -278,6 +289,14 @@ internal sealed class E2EShop : IDisposable
 
             await Task.Delay(200, Ct);
         }
+    }
+
+    /// <summary>A customer signed in to the customer app (the development issuer's token with the role Customer; no store).</summary>
+    public async Task<HttpClient> CustomerAsync()
+    {
+        var client = App.CreateHttpClient("host");
+        Authorize(client, await TokenAsync(client, CustomerRoles, objectId: null)); // the store in it is ignored for customers
+        return client;
     }
 
     private async Task<string> TokenAsync(HttpClient client, string[] roles, Guid? objectId)

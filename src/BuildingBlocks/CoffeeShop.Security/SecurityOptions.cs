@@ -8,6 +8,24 @@ public sealed class SecurityOptions
     public EntraOptions Entra { get; set; } = new();
 
     public StaffTokenOptions StaffToken { get; set; } = new();
+
+    public CustomerIdentityOptions Customers { get; set; } = new();
+}
+
+/// <summary>
+/// <c>Security:Customers</c>: access tokens of customers from the customer tenant (Entra External ID, T36), validated by
+/// the scheme <c>Customers</c>. Such a caller gets the role <c>Customer</c> only, whatever the token says.
+/// </summary>
+public sealed class CustomerIdentityOptions
+{
+    /// <summary>
+    /// Authority of the customer tenant, <c>https://&lt;subdomain&gt;.ciamlogin.com/&lt;tenant id&gt;/v2.0</c>. Empty: customer
+    /// tokens are not accepted (local runs use the development issuer; tests a fake issuer).
+    /// </summary>
+    public string Authority { get; set; } = string.Empty;
+
+    /// <summary>Accepted audiences: the client id (and application id URI) of <c>coffeeshop-customer-api</c> in the customer tenant.</summary>
+    public string[] Audiences { get; set; } = ["api://coffeeshop-customer-api"];
 }
 
 /// <summary><c>Security:Entra</c>: validation of Entra ID access tokens for <c>coffeeshop-api</c>.</summary>

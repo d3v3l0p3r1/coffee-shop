@@ -1,18 +1,24 @@
+using System.Text.Json.Serialization;
+using CoffeeShop.Loyalty.Contracts;
+using CoffeeShop.Loyalty.Features.Customers;
+using CoffeeShop.Loyalty.Features.Points;
+using CoffeeShop.Loyalty.Features.Rewards;
 using CoffeeShop.Messaging;
 using CoffeeShop.Modularity;
 using CoffeeShop.Ordering.Contracts.Events;
+using CoffeeShop.Payments.Contracts.Events;
 using CoffeeShop.Persistence;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 namespace CoffeeShop.Loyalty;
 
 /// <summary>
-/// Loyalty module: customer points. Phase 2 (T36), so it is switched off by default
-/// (<c>Modules:Loyalty:Enabled=false</c>). Owns the <c>loyalty</c> schema.
+/// Loyalty module (T36): customer profiles (the only personal data in the system), points earned on completed orders
+/// and taken back on refunds, rewards and their redemption at the counter or in the customer app. Phase 2, so switched
+/// off by default (<c>Modules:Loyalty:Enabled</c>). Owns the <c>loyalty</c> schema.
 /// </summary>
 public sealed class LoyaltyModule : IModule
 {
@@ -25,43 +31,31 @@ public sealed class LoyaltyModule : IModule
     public bool EnabledByDefault => false;
 
     /// <inheritdoc />
+    public IReadOnlyCollection<Type> ProvidedQueries => [typeof(ILoyaltyQueries)];
+
+    /// <inheritdoc />
     public void Register(IHostApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.Services.Configure<LoyaltyOptions>(builder.Configuration.GetSection("Modules:Loyalty"));
+        var services = builder.Services;
+        services.Configure<JsonOptions>(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+        services.Configure<LoyaltyOptions>(builder.Configuration.GetSection(LoyaltyOptions.SectionName));
         builder.AddModuleDbContext<LoyaltyDbContext>(Name);
-        builder.AddModuleConsumer(Name, c => c.AddEventHandler<OrderCompleted, OrderCompletedHandler>());
+        builder.AddModuleConsumer(Name, c => c
+            .AddEventHandler<OrderCompleted, PointsHandlers>()
+            .AddEventHandler<RefundIssued, PointsHandlers>()
+            .AddEventHandler<OrderCreated, PointsHandlers>()
+            .AddEventHandler<OrderPlaced, PointsHandlers>()
+            .AddEventHandler<OrderCancelled, PointsHandlers>());
+        services.AddScoped<ILoyaltyQueries, LoyaltyQueries>();
+        services.AddHostedService<LoyaltyHousekeeping>();
     }
 
     /// <inheritdoc />
     public void Map(WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        var loyalty = app.MapGroup($"/api/{Name}").WithTags(Name);
-        loyalty.MapGet("/{customerId}", GetAccount);
-        loyalty.MapPost("/{customerId}/redeem", Redeem);
-    }
-
-    private static async Task<IResult> GetAccount(string customerId, LoyaltyDbContext db, CancellationToken ct) =>
-        await db.Accounts.FindAsync([customerId], ct) is { } account ? TypedResults.Ok(account) : TypedResults.NotFound();
-
-    private static async Task<IResult> Redeem(string customerId, RedeemRequest request, LoyaltyDbContext db, CancellationToken ct)
-    {
-        if (await db.Accounts.FindAsync([customerId], ct) is not { } account)
-        {
-            return TypedResults.NotFound();
-        }
-
-        if (request.Points <= 0 || request.Points > account.Points)
-        {
-            return TypedResults.BadRequest("Not enough points.");
-        }
-
-        account.Points -= request.Points;
-        account.Transactions.Add(new PointsTransaction { Points = -request.Points, Reason = request.Reward });
-        await db.SaveChangesAsync(ct); // xmin concurrency token: a concurrent redeem fails instead of overspending.
-        return TypedResults.Ok(account);
+        app.MapCustomers();
+        app.MapRewards();
     }
 }
-
-internal sealed record RedeemRequest(int Points, string Reward);

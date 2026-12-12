@@ -13,6 +13,9 @@ public static class CoffeeShopRoles
     public const string PosDevice = nameof(PosDevice);
     public const string KdsDevice = nameof(KdsDevice);
 
+    /// <summary>A customer signed in with the customer tenant (Entra External ID, T36). Never combined with a staff role.</summary>
+    public const string Customer = nameof(Customer);
+
     /// <summary>Roles a staff profile (and so a staff token) can have.</summary>
     public static IReadOnlyList<string> Staff { get; } = [Cashier, Barista, Manager, Owner];
 

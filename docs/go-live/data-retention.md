@@ -14,25 +14,29 @@ How long each kind of data is kept, what removes it, and how to see that it ran 
 | Kafka / Event Hubs events | every topic | 7 days (snapshot topics: compacted) | topic retention, `infra/topics.json` | Event Hubs entity settings |
 | Stock ledger | `inventory` schema | 7 years | none (module deferred, D2) | |
 | Staff profiles (name, role, PIN hash) | `catalog` schema | while employed; deactivated afterwards, the name stays on 7-year sales and tips records | back office: deactivate | |
-| Loyalty personal data | `loyalty` schema | until a deletion request, or 24 months without activity **(design choice, owner to confirm)** | T36 (module off until then) | |
+| Loyalty personal data (first name, email, phone, card code, consent) | `loyalty.customers` | until the customer deletes their profile, or 24 months without activity (owner decision 2026-12-12); the random customer id and the anonymous points ledger stay | `DELETE /api/loyalty/me` and `LoyaltyHousekeeping` (T36), `Modules:Loyalty:InactivityErasure` | log `Retention: erased personal data of {Count} loyalty customers inactive for …` |
+| Guest contacts of online orders (email or phone, no account) | `loyalty.guest_contacts` | 30 days | `LoyaltyHousekeeping` (T36), `Modules:Loyalty:GuestContactRetention` | log `Retention: deleted {Count} guest contacts older than …` |
 | Logs and traces | Log Analytics | 30 days | workspace retention (`modules/monitoring.bicep`) | |
 | Postgres backups (PITR) | Azure | 35 days, locally redundant | `backupRetentionDays: 35` (`modules/postgres.bicep`) | `az postgres flexible-server show --query backup` |
 | Key Vault deleted secrets | Key Vault | 90 days soft delete | `modules/keyvault.bicep` | |
+
+Erased loyalty data stays in the Postgres backups until they age out (35 days); a restore older than an erasure must erase again (run housekeeping, and repeat any deletion requests received since the restore point).
 
 Card data never reaches us: Stripe Terminal keeps it; we store the PSP's ids, brand and last four digits only.
 
 ## Check the jobs run in Prod
 
-The three jobs log at Information only when they removed something, so on a normal day each shows up. Log Analytics, last 7 days:
+The jobs log at Information only when they removed something, so on a normal day each shows up. Log Analytics, last 7 days:
 
 ```kusto
 AppTraces
 | where TimeGenerated > ago(7d) and Message startswith "Retention:"
-| extend job = case(Message has "barista tickets", "barista tickets", Message has "ticket labels", "ticket labels", "outbox/inbox")
+| extend job = case(Message has "barista tickets", "barista tickets", Message has "ticket labels", "ticket labels",
+    Message has "loyalty customers", "loyalty erasure", Message has "guest contacts", "guest contacts", "outbox/inbox")
 | summarize runs = count(), last = max(TimeGenerated) by job
 ```
 
-Expected once the shop has traded long enough: ticket labels every trading day from day 3, barista tickets and outbox/inbox rows every day from day 8. Paste the result into the drill log once after go-live (acceptance criterion 3).
+Expected once the shop has traded long enough: ticket labels every trading day from day 3, barista tickets and outbox/inbox rows every day from day 8. Paste the result into the drill log once after go-live (acceptance criterion 3). The loyalty lines (T36) appear only once Loyalty is on: guest contacts from day 31 of online ordering, the 24-month erasure not before two years after launch.
 
 ## Backups
 

@@ -13,7 +13,8 @@ internal sealed record OrderLineRequest(
 
 /// <summary>
 /// Body of <c>POST /orders</c> and <c>POST /orders/quote</c>. Client prices are never read. <c>RecordedAt</c> marks a
-/// paper-slip order entered after an outage (Manager, at most 72 h back).
+/// paper-slip order entered after an outage (Manager, at most 72 h back). <c>LoyaltyRedemptionId</c> (T36) applies a reward
+/// the customer reserved in the Loyalty module; it needs <c>CustomerId</c> of the same customer and no manager.
 /// </summary>
 internal sealed record CreateOrderRequest(
     Guid OrderId,
@@ -22,7 +23,8 @@ internal sealed record CreateOrderRequest(
     Guid? CustomerId,
     List<OrderLineRequest>? Lines,
     DiscountRequest? OrderDiscount,
-    DateTimeOffset? RecordedAt)
+    DateTimeOffset? RecordedAt,
+    Guid? LoyaltyRedemptionId = null)
 {
     public const int MaxTicketLabel = 20;
 
@@ -106,7 +108,8 @@ internal sealed record OrderResponse(
     DateTimeOffset? InProgressAt,
     DateTimeOffset? CompletedAt,
     DateTimeOffset? CancelledAt,
-    OrderCancelReason? CancelReason)
+    OrderCancelReason? CancelReason,
+    Guid? LoyaltyRedemptionId)
 {
     public static OrderResponse From(Order o) => new(
         o.Id, o.OrderNumber, o.BusinessDate, o.Channel, o.ConsumptionMode, o.Status, o.CustomerId, o.TicketLabel,
@@ -114,7 +117,7 @@ internal sealed record OrderResponse(
             l.Id, l.MenuItemId, l.Name, l.SizeCode, l.Quantity, l.UnitPrice, l.ModifierList, l.LineDiscount, l.LineTotal,
             l.TaxCategory, l.Taxable, l.ComboId, l.Station, l.Notes))],
         o.Subtotal, o.DiscountTotal, o.TaxableSubtotal, o.ExemptSubtotal, o.TaxRate, o.TaxTotal, o.Total, o.Currency, o.Covered,
-        o.PriceSource, o.RecordedAt, o.CreatedByStaffId, o.CreatedAt, o.PaidAt, o.InProgressAt, o.CompletedAt, o.CancelledAt, o.CancelReason);
+        o.PriceSource, o.RecordedAt, o.CreatedByStaffId, o.CreatedAt, o.PaidAt, o.InProgressAt, o.CompletedAt, o.CancelledAt, o.CancelReason, o.LoyaltyRedemptionId);
 }
 
 /// <summary>Summary row of <c>GET /orders</c>.</summary>

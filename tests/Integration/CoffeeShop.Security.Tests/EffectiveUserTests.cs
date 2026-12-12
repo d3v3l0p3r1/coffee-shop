@@ -222,6 +222,63 @@ public sealed class EffectiveUserTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Customer_token_gives_the_customer_role_only_and_no_store()
+    {
+        var customer = TestCaller.Customer();
+
+        var me = await WhoAmIAsync(customer, storeHeader: StoreA);
+
+        Assert.Equal(customer.ObjectId, me.UserObjectId);
+        Assert.Equal([CoffeeShopRoles.Customer], me.Roles);
+        Assert.Null(me.StoreId);
+        Assert.Null(me.ScopeStoreId);
+        Assert.False(me.IsDevice);
+        Assert.Equal(HttpStatusCode.OK, await StatusAsync(customer, CoffeeShopPolicies.Customer));
+        Assert.Equal(HttpStatusCode.OK, await StatusAsync(customer, CoffeeShopPolicies.CustomerOrCashier));
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(customer, CoffeeShopPolicies.Cashier));
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(customer, CoffeeShopPolicies.Manager));
+    }
+
+    [Fact]
+    public async Task Roles_in_a_customer_token_are_ignored()
+    {
+        var objectId = Guid.CreateVersion7();
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/policy/{CoffeeShopPolicies.Owner}");
+        request.Headers.Authorization = new("Bearer", TestIdentity.CreateCustomerToken(objectId, [CoffeeShopRoles.Owner, CoffeeShopRoles.Admin]));
+
+        using var response = await _client.SendAsync(request, Ct);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Staff_policies_reject_a_customer_even_with_a_staff_token()
+    {
+        var device = TestCaller.Device(StoreA);
+        var cashier = await device.WithStaffAsync(Tokens, Guid.CreateVersion7(), CoffeeShopRoles.Cashier, Ct);
+        var customer = TestCaller.Customer() with { StaffToken = cashier.StaffToken };
+
+        var me = await WhoAmIAsync(customer);
+
+        Assert.Equal([CoffeeShopRoles.Customer], me.Roles);
+        Assert.Null(me.StaffId);
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(customer, CoffeeShopPolicies.Cashier));
+    }
+
+    [Fact]
+    public async Task Staff_policies_never_accept_the_customer_role()
+    {
+        var staffPolicies = CoffeeShopPolicies.Roles.Where(p => p.Key is not (CoffeeShopPolicies.Customer or CoffeeShopPolicies.CustomerOrCashier));
+        Assert.All(staffPolicies, p => Assert.DoesNotContain(CoffeeShopRoles.Customer, p.Value));
+
+        // A staff-tenant token (dev issuer) that claims Customer next to Owner gets the customer role only.
+        var mixed = TestCaller.User(CoffeeShopRoles.Owner, StoreA) with { Roles = [CoffeeShopRoles.Owner, CoffeeShopRoles.Customer] };
+        var me = await WhoAmIAsync(mixed);
+        Assert.Equal([CoffeeShopRoles.Customer], me.Roles);
+        Assert.Null(me.StoreId);
+    }
+
     private async Task<HttpStatusCode> StatusAsync(TestCaller caller, string policy)
     {
         using var request = caller.Authorize(new HttpRequestMessage(HttpMethod.Get, $"/policy/{policy}"));

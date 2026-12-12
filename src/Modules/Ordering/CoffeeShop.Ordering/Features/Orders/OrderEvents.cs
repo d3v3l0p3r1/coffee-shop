@@ -10,7 +10,7 @@ internal static class OrderEvents
         events.Publish(o.Id.ToString(), new OrderCreated(
             o.Id, o.OrderNumber, o.Channel, o.ConsumptionMode, o.CustomerId, o.ContractLines(),
             o.Subtotal, o.DiscountTotal, o.TaxableSubtotal, o.ExemptSubtotal, o.TaxRate, o.TaxTotal, o.Total, o.Currency,
-            o.CreatedByStaffId, LoyaltyRedemptionId: null)
+            o.CreatedByStaffId, o.LoyaltyRedemptionId)
         { StoreId = o.StoreId, OccurredAt = o.CreatedAt });
 
     /// <summary>Publishes what <paramref name="transition"/> means: OrderPlaced, OrderCompleted or OrderCancelled.</summary>
@@ -22,7 +22,7 @@ internal static class OrderEvents
             case Transition.Paid:
                 events.Publish(key, new OrderPlaced(
                     o.Id, o.OrderNumber, o.Channel, o.ConsumptionMode, o.TicketLabel, o.ContractLines(), o.PaidAt ?? at,
-                    LoyaltyRedemptionId: null, PickupAt: null, o.CustomerId)
+                    o.LoyaltyRedemptionId, PickupAt: null, o.CustomerId)
                 { StoreId = o.StoreId, OccurredAt = at });
                 break;
             case Transition.Completed:

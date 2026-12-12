@@ -45,7 +45,7 @@ guest_contacts (id pk, order_id unique, email null, phone null, expires_at)   --
 | GET | `/me/balance`, `/me/history` | Customer |
 | GET | `/me/export` (JSON of all personal data) | Customer |
 | DELETE | `/me` → hard delete PII, keep anonymised ledger rows (customer_id kept as random id, status `Erased`) | Customer |
-| GET | `/customers/lookup?phone=` or by QR code from the customer app | Cashier |
+| POST | `/customers/lookup` with `{ phone }` or `{ code }` (QR from the customer app); a body instead of `?phone=` keeps the number out of request logs | Cashier |
 | POST | `/rewards/{id}/redeem` | Customer or Cashier (for a looked-up customer) |
 | CRUD | `/admin/rewards` | Manager |
 | — | `ILoyaltyQueries.GetRedemptionAsync(id)`, `ILoyaltyQueries.GetContactAsync(customerId or orderId)` in `CoffeeShop.Loyalty.Contracts` | in-process query interface for Ordering and Notifications (becomes an internal HTTP API with managed identity auth if Loyalty is extracted) |
@@ -61,4 +61,5 @@ Publishes `PointsEarned`, `PointsReversed`, `RewardRedeemed`. Consumes `OrderCom
 5. No PII in any event, log or other module schema (scan test).
 
 ## Open points
-- Points rule (before or after tax), expiry policy, inactivity deletion period — owner decision.
+- ~~Points rule (before or after tax), expiry policy, inactivity deletion period — owner decision.~~ Decided 2026-12-12: before tax, no expiry, 24 months (defaults in `LoyaltyOptions`, [[docs/decisions|decision log]] item 9).
+- Built: see [[src/Modules/Loyalty/README|Loyalty]]. Not yet run against a real External ID tenant (Azure not deployed); Google and Apple sign-in need their developer console apps.
