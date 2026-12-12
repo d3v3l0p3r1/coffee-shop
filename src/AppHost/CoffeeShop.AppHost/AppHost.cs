@@ -24,6 +24,7 @@ var database = postgres.AddDatabase("coffeeshop");
 var migrate = builder.AddProject<Projects.CoffeeShop_Host>("migrate", launchProfileName: null)
     .WithArgs("migrate")
     .WithEnvironment("DOTNET_ENVIRONMENT", "Development")
+    .WithEnvironment("Modules__Loyalty__Enabled", "true")   // phase 2 (T36): on locally, off in Azure until the owner switches it on
     .WithReference(database)
     .WaitFor(database);
 
@@ -36,6 +37,7 @@ var host = builder.AddProject<Projects.CoffeeShop_Host>("host")
     .WithEnvironment("Kafka__CreateTopics", "true")   // local only: Bicep creates the event hubs in Azure
     .WithEnvironment("Security__DevelopmentIssuer__Enabled", "true")   // local only: POST /dev/token stands in for Entra ID
     .WithEnvironment("Psp__Provider", "Fake")             // card payments on a pretend reader: tap after 2 s, magic totals .13 decline, .14 timeout, .18 tip
+    .WithEnvironment("Modules__Loyalty__Enabled", "true")
     .WaitFor(kafka)
     .WaitFor(database)
     .WaitForCompletion(migrate)

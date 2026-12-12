@@ -49,7 +49,10 @@ public sealed class MigrateCommandTests : IAsyncLifetime
         _ = host.Services;
 
         Assert.Equal(0, await MigrationRunner.MigrateAsync(host.Services, NullLogger.Instance, "loyalty", Ct));
-        Assert.Contains("loyalty.accounts", await TablesAsync());
+        var tables = await TablesAsync();
+        Assert.Contains("loyalty.customers", tables);
+        Assert.Contains("loyalty.points_ledger", tables);
+        Assert.DoesNotContain("loyalty.accounts", tables); // the scaffold's table, dropped by the Customers migration (T36)
     }
 
     private async Task<List<string>> ModuleSchemasAsync() =>

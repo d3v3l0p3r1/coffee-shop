@@ -34,7 +34,14 @@ internal sealed class CoffeeShopAuthenticationHandler(
         var entra = await Context.AuthenticateAsync(CoffeeShopAuthentication.EntraScheme);
         if (!entra.Succeeded)
         {
-            return entra.None ? AuthenticateResult.NoResult() : AuthenticateResult.Fail(entra.Failure!);
+            if (entra.None)
+            {
+                return AuthenticateResult.NoResult();
+            }
+
+            // Not a staff-tenant token: perhaps a customer's (T36).
+            var customer = await Context.AuthenticateAsync(CoffeeShopAuthentication.CustomerScheme);
+            return customer.Succeeded ? Customer(customer.Principal) : AuthenticateResult.Fail(entra.Failure!);
         }
 
         var source = entra.Principal;
@@ -44,6 +51,11 @@ internal sealed class CoffeeShopAuthenticationHandler(
         }
 
         var entraRoles = source.FindAll(CoffeeShopClaims.Role).Select(c => c.Value).Distinct().ToList();
+        if (entraRoles.Contains(CoffeeShopRoles.Customer))
+        {
+            return Customer(source); // the development issuer's customer tokens; never staff rights as well
+        }
+
         var storeId = StoreFrom(source, entraRoles);
         var roles = entraRoles;
         var claims = new List<Claim> { new(CoffeeShopClaims.ObjectId, objectId.ToString()) };
@@ -71,6 +83,19 @@ internal sealed class CoffeeShopAuthenticationHandler(
         }
 
         claims.AddRange(roles.Select(r => new Claim(CoffeeShopClaims.Role, r)));
+        var identity = new ClaimsIdentity(claims, Scheme.Name, CoffeeShopClaims.ObjectId, CoffeeShopClaims.Role);
+        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
+    }
+
+    /// <summary>A customer: object id and the role <c>Customer</c>, nothing else from the token (no store, no other role).</summary>
+    private AuthenticateResult Customer(ClaimsPrincipal source)
+    {
+        if (!Guid.TryParse(source.FindFirst(CoffeeShopClaims.ObjectId)?.Value, out var objectId))
+        {
+            return AuthenticateResult.Fail("The access token has no object id (oid).");
+        }
+
+        Claim[] claims = [new(CoffeeShopClaims.ObjectId, objectId.ToString()), new(CoffeeShopClaims.Role, CoffeeShopRoles.Customer)];
         var identity = new ClaimsIdentity(claims, Scheme.Name, CoffeeShopClaims.ObjectId, CoffeeShopClaims.Role);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
     }

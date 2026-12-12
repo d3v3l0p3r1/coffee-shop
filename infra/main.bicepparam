@@ -33,6 +33,11 @@ param entraStoreIdClaim = readEnvironmentVariable('COFFEESHOP_ENTRA_STORE_CLAIM'
 param entraPosClientId = readEnvironmentVariable('COFFEESHOP_ENTRA_POS_CLIENT_ID', '')
 param entraAdminClientId = readEnvironmentVariable('COFFEESHOP_ENTRA_ADMIN_CLIENT_ID', '')
 
+// Loyalty and customer sign-in (T36): off until the owner switches it on; values printed by infra/entra/setup-customers.sh.
+param enableLoyalty = bool(readEnvironmentVariable('COFFEESHOP_ENABLE_LOYALTY', 'false'))
+param customerAuthority = readEnvironmentVariable('COFFEESHOP_CUSTOMER_AUTHORITY', '')
+param customerApiAudience = readEnvironmentVariable('COFFEESHOP_CUSTOMER_API_AUDIENCE', 'api://coffeeshop-customer-api')
+
 // CORS origins of the PWAs (T15), comma-separated. Empty (the usual case): the two PWA apps' own origins.
 param pwaOrigins = empty(readEnvironmentVariable('COFFEESHOP_PWA_ORIGINS', '')) ? [] : split(readEnvironmentVariable('COFFEESHOP_PWA_ORIGINS', ''), ',')
 

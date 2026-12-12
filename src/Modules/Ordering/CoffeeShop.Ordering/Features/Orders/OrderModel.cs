@@ -70,6 +70,9 @@ internal sealed class Order : IStoreScoped, IAggregateRoot
     public ConsumptionMode ConsumptionMode { get; set; }
     public OrderStatus Status { get; set; } = OrderStatus.Pending;
     public Guid? CustomerId { get; set; }
+
+    /// <summary>The loyalty reward applied to this order (T36); Loyalty confirms it on <c>OrderPlaced</c>.</summary>
+    public Guid? LoyaltyRedemptionId { get; set; }
     public string? TicketLabel { get; set; }
     public decimal Subtotal { get; set; }
     public decimal DiscountTotal { get; set; }

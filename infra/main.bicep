@@ -39,6 +39,10 @@ param deployBudget bool = true
 param entraApiAudience string = 'api://coffeeshop-api'
 param entraApiClientId string = ''
 param entraStoreIdClaim string = 'store_id'
+@description('Loyalty and customer sign-in (T36): switch the Loyalty module on, and the customer tenant (Entra External ID) authority, e.g. https://<subdomain>.ciamlogin.com/<tenant id>/v2.0, and API audience (printed by infra/entra/setup-customers.sh). Empty authority: customer tokens are refused.')
+param enableLoyalty bool = false
+param customerAuthority string = ''
+param customerApiAudience string = 'api://coffeeshop-customer-api'
 @description('PWA origins allowed by CORS (T15). Empty: the two PWA container apps below (their custom domains when set).')
 param pwaOrigins array = []
 @description('Entra client ids of the SPAs coffeeshop-pos and coffeeshop-admin (printed by infra/entra/setup-entra.sh).')
@@ -166,7 +170,13 @@ var corsEnv = empty(pwaOrigins) ? [
 var apiEnv = concat([
   { name: 'Api__KnownNetworks__0', value: network.outputs.acaSubnetPrefix }
 ], corsEnv)
-var hostEnv = concat(entraEnv, apiEnv, [
+var customerEnv = concat([
+  { name: 'Modules__Loyalty__Enabled', value: string(enableLoyalty) }
+], empty(customerAuthority) ? [] : [
+  { name: 'Security__Customers__Authority', value: customerAuthority }
+  { name: 'Security__Customers__Audiences__0', value: customerApiAudience }
+])
+var hostEnv = concat(entraEnv, customerEnv, apiEnv, [
   { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
   { name: 'ConnectionStrings__coffeeshop', value: 'Host=${postgres.outputs.fqdn};Database=coffeeshop;Username=${identity.outputs.name};Ssl Mode=Require' }
   { name: 'Postgres__EntraAuth', value: 'true' }

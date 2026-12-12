@@ -17,7 +17,7 @@ Business modules of the monolith. Each one is a future microservice (plan §3, [
 | Payments | [[src/Modules/Payments/README\|Payments]] | MVP | on | card payments (Stripe Terminal or fake PSP, T23), cash and drawer (T24), refunds (T25) | T23–T25 |
 | Barista | [[src/Modules/Barista/README\|Barista]] | MVP | on | done (tickets, KDS hub, SLA metrics); KDS UI in T21 | T21 |
 | Inventory | [[src/Modules/Inventory/README\|Inventory]] | 2 | on | scaffold | T29 |
-| Loyalty | [[src/Modules/Loyalty/README\|Loyalty]] | 2 | **off** | scaffold | T36 |
+| Loyalty | [[src/Modules/Loyalty/README\|Loyalty]] | 2 | **off** | done (customer profiles, points, rewards, export and erasure); customer UI in T37 | T37 |
 | Notifications | [[src/Modules/Notifications/README\|Notifications]] | 2 | **off** | empty | T38 |
 
 ## Event flow today
@@ -29,7 +29,9 @@ flowchart LR
     Payments -- PaymentSucceeded --> Ordering
     Ordering -- OrderPlaced, OrderCancelled --> Barista
     Ordering -- OrderCompleted --> Inventory
-    Ordering -- OrderCompleted --> Loyalty
+    Ordering -- OrderCompleted, OrderCreated, OrderPlaced, OrderCancelled --> Loyalty
+    Payments -- RefundIssued --> Loyalty
+    Loyalty -. PointsEarned, PointsReversed, RewardRedeemed .-> none2[no consumer yet]
     Inventory -. StockLevelLow .-> none1[no consumer yet]
     Barista -- OrderInProgress, OrderReady --> Ordering
 ```

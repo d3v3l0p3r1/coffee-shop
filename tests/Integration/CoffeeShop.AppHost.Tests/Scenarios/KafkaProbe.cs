@@ -64,4 +64,42 @@ internal static class KafkaProbe
 
         return found;
     }
+
+    /// <summary>Every message on every topic of the cluster but its internal ones (retry and dead-letter topics too), as text: key, headers and value.</summary>
+    public static IReadOnlyList<string> AllMessages(string bootstrap)
+    {
+        using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = bootstrap }).Build();
+        var topics = admin.GetMetadata(TimeSpan.FromSeconds(10)).Topics.Where(t => !t.Topic.StartsWith("__", StringComparison.Ordinal)).ToList();
+        using var consumer = new ConsumerBuilder<string, string>(new ConsumerConfig
+        {
+            BootstrapServers = bootstrap,
+            GroupId = $"e2e-{Guid.NewGuid():N}",
+            EnableAutoCommit = false,
+            EnablePartitionEof = true,
+        }).Build();
+        var partitions = topics.SelectMany(t => t.Partitions.Select(p => new TopicPartitionOffset(t.Topic, p.PartitionId, Offset.Beginning))).ToList();
+        consumer.Assign(partitions);
+        var messages = new List<string>();
+        var eof = new HashSet<(string, int)>();
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (eof.Count < partitions.Count && DateTime.UtcNow < deadline)
+        {
+            var result = consumer.Consume(TimeSpan.FromMilliseconds(500));
+            if (result is null)
+            {
+                continue;
+            }
+
+            if (result.IsPartitionEOF)
+            {
+                eof.Add((result.Topic, result.Partition.Value));
+                continue;
+            }
+
+            var headers = string.Join(";", result.Message.Headers.Select(h => $"{h.Key}={Encoding.UTF8.GetString(h.GetValueBytes())}"));
+            messages.Add($"{result.Topic} {result.Message.Key} {headers} {result.Message.Value}");
+        }
+
+        return messages;
+    }
 }

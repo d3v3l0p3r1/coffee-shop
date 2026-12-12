@@ -49,7 +49,7 @@ A1–A10 confirmed on 2026-12-07. A6 answered with a 4G/5G backup router and a p
 6. Device-local PIN verifier for offline staff switching (phase 2, with T30).
 7. Offline orders keep client prices when the menu changed in between (phase 2, with T30).
 8. Payments emails receipts in MVP; moved to Notifications in phase 2.
-9. Loyalty points on net sales before tax; inactive customer data deleted after 24 months.
+9. Loyalty points on net sales before tax; inactive customer data deleted after 24 months. Confirmed by the owner on 2026-12-12 together with: points never expire at launch; all three stay configurable (`Modules:Loyalty`).
 10. No new Kafka topics after MVP (9 of 10 event hubs on Event Hubs Standard).
 11. Shared order types (`OrderLine`, enums) live in `CoffeeShop.Ordering.Contracts`; the host maps the PSP webhook and POS bootstrap.
 12. Host runs one replica in MVP; scale-out needs T40 (Redis backplane) or T44 (extraction).
