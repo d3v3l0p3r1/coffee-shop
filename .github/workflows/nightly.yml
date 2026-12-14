@@ -46,7 +46,7 @@ jobs:
         run: |
           dotnet test --project tests/E2E/CoffeeShop.Pos.E2ETests -c Release --no-build \
             --results-directory "$GITHUB_WORKSPACE/TestResults/ui" --report-trx
-      - uses: dorny/test-reporter@v2
+      - uses: dorny/test-reporter@v3
         if: ${{ !cancelled() }}
         with:
           name: playwright test results
